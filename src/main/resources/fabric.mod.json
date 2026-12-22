@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "vclip",
   "name": "VClip",
+  "icon": "assets/vclip/icon.png",
   "description": "Instant replay for Minecraft with a local H.264 clip library.",
   "version": "${version}",
   "environment": "client",

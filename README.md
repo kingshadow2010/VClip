@@ -1,16 +1,18 @@
+<img src="src/main/resources/assets/vclip/icon.png" width="120" alt="VClip icon">
+
 # VClip 2.1.0
 
 VClip keeps a rolling video of recent gameplay in memory. Press **F8** to save the preceding seconds as an H.264 MP4. Play can continue during the save. **F7** opens the dashboard.
 
 ![VClip running in Minecraft at 1280 × 720](docs/images/overview.png)
 
-[My Clips](docs/images/clips.png) · [Recording](docs/images/recording.png) · [Benchmark report](benchmarks/REPORT.md) · [Compatibility](docs/Compatibility.md) · [Engineering notes and audit](docs/Architecture.md)
+[My Clips](docs/images/clips.png) · [Recording](docs/images/recording.png) · [Compatibility](docs/Compatibility.md) · [Engineering notes and audit](docs/Architecture.md)
 
 ## Installation
 
 1. Use a **Minecraft 1.21.11** client instance with **Java 21**, **Fabric Loader 0.19.3** and **Fabric API 0.141.7+1.21.11**. These are the tested versions. Keep the mod off dedicated servers. Disable the previous ClipX JAR in this instance to avoid two recorders competing for keys and graphics resources. Keep its settings and videos.
 2. Close Minecraft. Open the instance's game folder, the one containing `mods` and `options.txt`. For a standard launcher this is usually `.minecraft`. For a launcher with profiles, use the selected profile's folder.
-3. On Windows x64 put only **dist/vclip-2.1.0-windows-x64.jar** in the instance's **mods** folder. Disable earlier VClip and ClipX JARs. The first launch extracts both tools offline into `%USERPROFILE%\.vclip\runtime\gyan-9.1-win64` (allow 211 MiB). Other profiles reuse this cache. Leave the FFmpeg setting blank for automatic setup. The smaller standard build in `build/libs` requires external tools.
+3. Download [vclip-2.1.0.jar](https://github.com/kingshadow2010/VClip/releases/download/v2.1.0/vclip-2.1.0.jar) and put it in the **mods** folder. Disable older VClip and ClipX JARs. This release requires [FFmpeg and ffprobe](#ffmpeg-and-ffprobe). On Windows put both executables in `vclip/bin/` inside the game folder.
 4. Enter a world and let the replay timer start. After the desired amount of gameplay, press F8. Find the video in **F7 → My Clips** or the instance's **clips** directory. The first clip can be shorter while the history fills. Click a thumbnail to launch your local MP4 player. The folder icon opens its location. The trash icon asks before permanently deleting the file.
 
 ### FFmpeg and ffprobe
@@ -60,4 +62,4 @@ $env:VCLIP_TEST_FFMPEG = (Resolve-Path '.\dist\install\vclip\bin\ffmpeg.exe').Pa
 .\gradlew.bat runClient
 ```
 
-For a standalone checkout, set VCLIP_TEST_FFMPEG to your installed FFmpeg instead. On Linux or macOS run `./gradlew clean build`. Without the variable the external codec tests are skipped. The normal development client uses `run` and the usual FFmpeg search paths. See the [benchmark procedure](benchmarks/REPORT.md) for the separate automated client. The test report is in `build/reports/tests/test/index.html`.
+For a standalone checkout, set VCLIP_TEST_FFMPEG to your installed FFmpeg instead. On Linux or macOS run `./gradlew clean build`. Without the variable the external codec tests are skipped. The normal development client uses `run` and the usual FFmpeg search paths. The test report is in `build/reports/tests/test/index.html`.
