@@ -108,6 +108,62 @@ class ReliabilityTest {
             Thread.sleep(10);
         }
     }
+    @Test void hardwareStallBacksOffWithoutEditingPreferences() {
+        var recovery=new ReplayEngine.Recovery();
+        var cfg=new Settings();
+        cfg.fps=60;
+        assertTrue(recovery.backOff("h264_qsv",60,true));
+        assertTrue(recovery.software);
+        assertEquals(30,recovery.profile(cfg).fps);
+        assertTrue(recovery.backOff("libx264",30,true));
+        assertEquals(24,recovery.profile(cfg).fps);
+        assertFalse(recovery.backOff("libx264",24,true));
+        assertEquals(60,cfg.fps);
+        recovery.reset();
+        assertFalse(recovery.software);
+        assertEquals(60,recovery.profile(cfg).fps);
+    }
+
+    @Test void overloadRestartsAtLowerRateAcrossWorldChanges() throws Exception {
+        String ff=System.getenv("VCLIP_TEST_FFMPEG");
+        Assumptions.assumeTrue(ff!=null);
+        var cfg=new Settings();
+        cfg.fps=60;
+        cfg.quality="high";
+        cfg.encoderType="software";
+        cfg.ffmpeg=ff;
+        ConfigStore.write(root.resolve("config/vclip.json"),cfg);
+        try (var engine=new ReplayEngine(root)) {
+            engine.world(true,false);
+            await(()->engine.live()!=null);
+            var first=engine.live().video();
+            long start=System.nanoTime();
+            first.frames.submit(first.frames.acquire(),start);
+            await(()->first.submitted()==1);
+            first.frames.submit(first.frames.acquire(),start+3_000_000_000L);
+            await(()->engine.live()!=null && engine.live().video()!=first);
+            var recovered=engine.live().video();
+            assertEquals(30,recovered.cfg.fps);
+            assertEquals(60,engine.settings().fps);
+            for(int i=0;i<40;i++){
+                int target=i;
+                await(()->recovered.submitted()>=target);
+                recovered.frames.submit(recovered.frames.acquire(),start+Math.round(i*1e9/30));
+            }
+            await(()->recovered.ring.seconds()>1);
+            engine.world(true,true);
+            engine.save();
+            await(()->!engine.saving());
+            assertEquals(1,Storage.scan(cfg.folder(root)).size());
+            engine.levelChanged();
+            engine.world(true,false);
+            await(()->engine.live()!=null && engine.live().video()!=recovered);
+            assertEquals(30,engine.live().video().cfg.fps);
+            engine.retry();
+            await(()->engine.live()!=null && engine.live().video().cfg.fps==60);
+        }
+    }
+
     @Test void repairEncoderAndSaveWhilePaused() throws Exception {
         String ff=System.getenv("VCLIP_TEST_FFMPEG");
         Assumptions.assumeTrue(ff!=null);

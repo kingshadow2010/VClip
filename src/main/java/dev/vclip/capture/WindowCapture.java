@@ -13,7 +13,7 @@ public final class WindowCapture implements AutoCloseable {
     private final Thread reader, errors;
     private final Processes.Tail tail=new Processes.Tail();
     private final Timeline clock;
-    private volatile boolean closed;
+    private volatile boolean closed, receivedFrame;
     private volatile String problem;
     private volatile long last;
 
@@ -41,6 +41,7 @@ public final class WindowCapture implements AutoCloseable {
                     if(in.readNBytes(frame.pixels,0,frame.pixels.length)!=frame.pixels.length)
                         throw new EOFException("Window capture ended");
                     last=clock.time(System.nanoTime());
+                    receivedFrame=true;
                     if (!closed && !clock.paused()) {
                         queue.submit(frame,last);
                         frame=null;
@@ -55,7 +56,9 @@ public final class WindowCapture implements AutoCloseable {
 
     public String error() {
         if(problem!=null) return "VulkanMod capture: "+problem+" "+tail;
-        return clock.time(System.nanoTime())-last>5_000_000_000L ?
+        // Creating the D3D device and starting FFmpeg can take longer than a live frame gap.
+        long timeout=TimeUnit.SECONDS.toNanos(receivedFrame ? 5 : 12);
+        return clock.time(System.nanoTime())-last>timeout ?
             "No frames from Windows Graphics Capture. Try windowed mode." : null;
     }
 

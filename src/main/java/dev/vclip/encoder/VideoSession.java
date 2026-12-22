@@ -19,8 +19,9 @@ public final class VideoSession implements AutoCloseable {
     private final Thread writer, reader, errors;
     private final Processes.Tail tail = new Processes.Tail();
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
-    private volatile boolean closing;
-    private volatile long origin, submitted, repeated, writingSince;
+    private volatile boolean closing, overloaded;
+    private volatile long origin, submitted, repeated;
+    private final WriteWatchdog watchdog = new WriteWatchdog();
 
     public VideoSession(Settings cfg, Tools tools, String codec) throws IOException {
         this(cfg, tools, codec, false);
@@ -64,33 +65,56 @@ public final class VideoSession implements AutoCloseable {
                     frames.release(frame);
                     continue;
                 }
-                if (target - submitted > 2L * cfg.fps)
+                if (target - submitted > 2L * cfg.fps) {
+                    overloaded = true;
                     throw new IOException("Capture interrupted for over two seconds");
-                writingSince = System.nanoTime();
-                while (submitted < target && !closing) {
-                    pipe.write(previous.pixels);
-                    repeated++;
-                    submitted++;
                 }
-                pipe.write(frame.pixels);
-                pipe.flush();
-                submitted++;
-                writingSince = 0;
+                while (submitted < target && !closing) {
+                    send(pipe, previous);
+                    repeated++;
+                }
+                if (closing) break;
+                send(pipe, frame);
                 if (previous != null) frames.release(previous);
                 previous = frame;
             }
         } catch (Exception e) { if (!closing) failure.compareAndSet(null,e); }
     }
 
+    private void send(OutputStream pipe, FrameQueue.Frame frame) throws IOException {
+        watchdog.begin(System.nanoTime());
+        try {
+            pipe.write(frame.pixels);
+            pipe.flush();
+            submitted++;
+        } finally {
+            watchdog.finish();
+        }
+    }
+
+    // One timer per pipe write. Catch-up can span many successful frames.
+    static final class WriteWatchdog {
+        private volatile long start;
+        void begin(long now) { start = now; }
+        void finish() { start = 0; }
+        boolean stalled(long now) {
+            long since = start;
+            return since != 0 && now - since > TimeUnit.SECONDS.toNanos(4);
+        }
+    }
+
     public long submitted() { return submitted; }
     public long repeated() { return repeated; }
     public long origin() { return origin; }
+    public boolean overloaded() { return overloaded; }
     public String error() {
         Throwable cause = failure.get();
         if (cause != null || !process.isAlive())
             return (cause == null ? "Encoder exited" : cause.toString()) + " " + tail;
-        long now = System.nanoTime(), start = writingSince;
-        if (start != 0 && now-start > 4_000_000_000L) return "FFmpeg input stalled";
+        if (watchdog.stalled(System.nanoTime())) {
+            overloaded = true;
+            return "FFmpeg input stalled (" + codec + ")";
+        }
         if (submitted > 2L*cfg.fps && (!ring.hasKeyframe() || submitted-ring.count()>3L*cfg.fps))
             return "No decodable IDR frames. Check bitrate and memory.";
         return null;

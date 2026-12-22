@@ -37,7 +37,38 @@ public final class ReplayEngine implements AutoCloseable {
     private volatile String blocked="", status="Starting", diagnostics="", audioError="";
     private volatile Notice notice=new Notice("",0);
     private volatile long retryAt;
-    private boolean fallback;
+    private final Recovery recovery = new Recovery();
+
+    // Keep overload decisions across level changes. Explicit Retry restores the requested profile.
+    static final class Recovery {
+        boolean software;
+        int fpsLimit = Integer.MAX_VALUE;
+
+        void reset() {
+            software = false;
+            fpsLimit = Integer.MAX_VALUE;
+        }
+
+        boolean backOff(String codec, int fps, boolean overloaded) {
+            boolean change = !codec.equals("libx264");
+            software = true;
+            if (overloaded && fps > 30) {
+                fpsLimit = 30;
+                change = true;
+            } else if (overloaded && !change && fps > 24) {
+                fpsLimit = 24;
+                change = true;
+            }
+            return change;
+        }
+
+        Settings profile(Settings requested) {
+            if (requested.fps <= fpsLimit) return requested;
+            Settings effective = requested.copy();
+            effective.fps = fpsLimit;
+            return effective;
+        }
+    }
     private int failures;
     public volatile long lastSaveMs, snapshotBytes;
 
@@ -92,10 +123,16 @@ public final class ReplayEngine implements AutoCloseable {
             notice(reason);
         }
     }
+    public void levelChanged(){
+        control.execute(()->{
+            retryAt=0;
+            stop();
+        });
+    }
     public void retry(){
         control.execute(()->{
             blocked="";
-            fallback=false;
+            recovery.reset();
             retryAt=0;
             failures=0;
             stop();
@@ -115,7 +152,7 @@ public final class ReplayEngine implements AutoCloseable {
                 if (restart) {
                     stop();
                     retryAt=0;
-                    fallback=false;
+                    recovery.reset();
                     failures=0;
                 }
                 config=next;
@@ -148,26 +185,37 @@ public final class ReplayEngine implements AutoCloseable {
             if(!world || !config.recordingEnabled || !blocked.isEmpty()) { stop(); return; }
             if(windowCapture!=null && !windowCapture.targets(windowHandle)) stop();
             if(live!=null){
+                String problem=live.video.error();
+                if(problem!=null && !paused) {
+                    VideoSession failed=live.video;
+                    LOG.warn("Encoder {} at {} FPS failed after {} frames ({} repeats): {}",
+                            failed.codec, failed.cfg.fps, failed.submitted(), failed.repeated(), problem);
+                    if (recovery.backOff(failed.codec, failed.cfg.fps, failed.overloaded())) {
+                        stop();
+                        retryAt=0;
+                        status="Recovering";
+                        diagnostics=problem;
+                        notice("Restarting replay with software at "+recovery.profile(config).fps+" FPS");
+                        return;
+                    }
+                    throw new IllegalStateException(problem);
+                }
                 if (windowCapture!=null && !paused) {
                     String issue=windowCapture.error();
                     if(issue!=null) throw new IllegalStateException(issue);
-                }
-                String problem=live.video.error();
-                if(problem!=null && !paused) {
-                    fallback=true;
-                    throw new IllegalStateException(problem);
                 }
                 if(live.video.ring.seconds()>0 && !status.equals("Active")) {
                     status="Active";
                     notice("Replay buffer started · "+live.video.codec);
                 }
-                if(live.video.ring.count()>config.fps*10L) failures=0;
+                if(live.video.ring.count()>live.video.cfg.fps*10L) failures=0;
                 return;
             }
             if(System.nanoTime()<retryAt || paused) return;
             status="Testing encoders";
             Tools tools=Tools.find(config,game);
-            String codec=tools.select(config,fallback,s->{
+            Settings profile=recovery.profile(config);
+            String codec=tools.select(profile,recovery.software,s->{
                 diagnostics=s;
                 if(config.verbose) LOG.info("{}",s);
             });
@@ -175,14 +223,14 @@ public final class ReplayEngine implements AutoCloseable {
             diagnostics=codec.equals("libx264") && !config.encoderType.equals("software") ?
                 "Hardware unavailable · using libx264" : "Encoder ready · "+codec;
             Timeline clock=new Timeline();
-            VideoSession session=new VideoSession(config,tools,codec,windowMode());
+            VideoSession session=new VideoSession(profile,tools,codec,windowMode());
             try {
                 audioError="";
                 if(windowMode()) windowCapture=new WindowCapture(windowHandle,session,clock);
-                AudioHistory audio=new AudioHistory(config,clock,s->{ audioError=s; notice(s); });
+                AudioHistory audio=new AudioHistory(profile,clock,s->{ audioError=s; notice(s); });
                 live=new Live(session,clock,audio);
                 status="Warming up";
-                LOG.info("Started {} {}x{} {}fps {} kbps",codec,config.width(),config.height(),config.fps,config.kbps());
+                LOG.info("Started {} {}x{} {}fps {} kbps",codec,profile.width(),profile.height(),profile.fps,profile.kbps());
             } catch (Exception e) {session.close(); throw e;}
         } catch (InterruptedException e) {Thread.currentThread().interrupt();}
         catch (Exception e) {
@@ -210,6 +258,10 @@ public final class ReplayEngine implements AutoCloseable {
         if(active==null || active.video.ring.seconds()==0){notice("No frames ready · "+status());return;}
         AtomicBoolean cancel=new AtomicBoolean();
         if(!saving.compareAndSet(null,cancel)){notice("Already saving a clip");return;}
+        if(cfg.fps!=active.video.cfg.fps) {
+            cfg=cfg.copy();
+            cfg.fps=active.video.cfg.fps;
+        }
         if(!cfg.captureKey().equals(active.video.cfg.captureKey())) cfg=active.video.cfg;
         final Settings target=cfg;
         long requested=active.timeline.time(System.nanoTime());

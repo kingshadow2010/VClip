@@ -57,7 +57,7 @@ public final class VClip implements ClientModInitializer {
     private static void update(Minecraft mc) {
         var window=mc.getWindow();
         if(level!=mc.level) {
-            if (level!=null) engine.retry();
+            if (level!=null) engine.levelChanged();
             level=mc.level;
         }
         boolean pause=mc.isPaused() || window.isMinimized() || !mc.isWindowActive()

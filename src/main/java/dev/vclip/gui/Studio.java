@@ -134,7 +134,7 @@ public final class Studio extends Preferences {
         text(live==null?engine.status()+"   ·   "+engine.diagnostics():"Capture pauses here and resumes when you return to play.",
             x+24,y+59,14,SUB,false,w-215);
         int gap=(w-210)/4;
-        String[] values={label(cfg.quality),cfg.width()+" × "+cfg.height(),cfg.fps+" FPS",live==null?"Offline":codec(live.video().codec)};
+        String[] values={label(cfg.quality),cfg.width()+" × "+cfg.height(),(live==null?cfg.fps:live.video().cfg.fps)+" FPS",live==null?"Offline":codec(live.video().codec)};
         String[] titles={"Profile","Resolution","Frame rate","Encoder"};
         for(int i=0;i<4;i++){
             text(titles[i],x+24+gap*i,y+hero-51,13,SUB,false,gap-4);
