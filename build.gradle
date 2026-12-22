@@ -1,0 +1,102 @@
+plugins {
+    id 'fabric-loom' version '1.15.5'
+}
+
+version = '2.1.0'
+group = 'dev.vclip'
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        vclip {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+    runs {
+        client {
+            vmArgs '-Xmx1400m', '-Xms256m'
+        }
+    }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.21.11'
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.19.3'
+    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.7+1.21.11'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+processResources {
+    inputs.property 'version', project.version
+    def bench = project.hasProperty('bench')
+    inputs.property 'bench', bench
+    filesMatching('fabric.mod.json') {
+        expand version: project.version
+        if (bench) filter { line -> line.replace('"dev.vclip.VClip"', '"dev.vclip.VClip", "dev.vclip.Benchmark"') }
+    }
+}
+
+if (project.hasProperty('bench')) {
+    // The unattended runner must never be distributed as an ordinary mod.
+    tasks.named('remapJar') { enabled = false }
+    sourceSets.client.java.srcDir 'src/bench/java'
+    loom.runs.client {
+        runDir 'run/bench'
+        programArgs '--width', '1280', '--height', '720'
+        if (project.hasProperty('windowBench')) vmArg '-Dvclip.windowCapture=true'
+        if (project.hasProperty('softwareBench')) vmArg '-Dvclip.softwareBench=true'
+        if (project.hasProperty('uiBench')) vmArg '-Dvclip.uiBench=true'
+        if (project.hasProperty('vkBench')) {
+            vmArg "-Dfabric.addMods=${file('.tools/vulkan.jar').absolutePath}"
+        }
+        if (project.hasProperty('fastBench')) {
+            vmArg '-Dvclip.fastBench=true'
+            // Fabric remaps VulkanMod and nested native dependencies on first launch.
+            vmArg(project.hasProperty('vkBench') ? '-Xmx1400m' : '-Xmx768m')
+            vmArg '-XX:+UseSerialGC'
+        }
+        if (project.hasProperty('compat')) {
+            vmArg "-Dfabric.addMods=${file('.tools/compat').absolutePath}"
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+    maxHeapSize = '384m'
+    testLogging { events 'passed', 'skipped', 'failed'; showStandardStreams = true }
+}
+
+// Personal offline package. The ordinary build remains codec-free.
+if (!project.hasProperty('bench')) {
+    tasks.register('windowsJar', Zip) {
+        dependsOn remapJar
+        archiveFileName = "vclip-${project.version}-windows-x64.jar"
+        destinationDirectory = layout.projectDirectory.dir('dist')
+        from({ zipTree(tasks.remapJar.archiveFile.get().asFile) })
+        def binaries = file('dist/install/vclip/bin')
+        def names = ['ffmpeg.exe','ffprobe.exe','LICENSE','README.txt']
+        doFirst {
+            names.each { if (!new File(binaries,it).isFile()) throw new GradleException("Missing $it in $binaries") }
+        }
+        from(binaries) {
+            include names
+            into 'dev/vclip/native/win64'
+        }
+    }
+}
