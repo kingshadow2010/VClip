@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.vclip.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["PresentMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

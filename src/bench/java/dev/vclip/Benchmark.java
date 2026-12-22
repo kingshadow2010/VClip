@@ -1,0 +1,167 @@
+package dev.vclip;
+
+import dev.vclip.keybind.Keys;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.*;
+import net.minecraft.client.input.*;
+import dev.vclip.gui.Dashboard;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import java.lang.management.ManagementFactory;
+import java.nio.file.*;
+import java.util.*;
+
+public final class Benchmark implements ClientModInitializer {
+    private boolean started;
+    private long joined, last;
+    private int stage;
+    private int page;
+    private long savingSince;
+    private int frames;
+    private long nextPage;
+    private Process screenshot;
+    private long screenshotDeadline;
+    private static final String WORLD="VClip-benchmark";
+    private final com.sun.management.OperatingSystemMXBean os=(com.sun.management.OperatingSystemMXBean)
+        ManagementFactory.getOperatingSystemMXBean();
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("vclip","sample"),(g,delta)->{
+                if(VClip.engine().saving()){
+                    if(savingSince==0) savingSince=System.nanoTime();
+                    frames++;
+                }else if(savingSince!=0){
+                    long elapsed=System.nanoTime()-savingSince;
+                    System.out.printf(Locale.ROOT,"VCLIP_DURING_SAVE %d frames in %.3fs = %.1f FPS%n",frames,elapsed/1e9,frames*1e9/elapsed);
+                    savingSince=0;frames=0;
+                }
+            });
+    }
+    private void tick(Minecraft mc) {
+        if (!started && mc.screen instanceof TitleScreen && mc.getOverlay()==null) {
+            if (!Path.of("").toAbsolutePath().endsWith(Path.of("run","bench"))) throw new IllegalStateException("Wrong benchmark folder");
+            started=true;
+            Keys bindings=Keys.register();
+            if (bindings!=Keys.register() || Arrays.stream(mc.options.keyMappings).filter(k->k.getName().startsWith("key.vclip.")).count()!=4)
+                throw new IllegalStateException("Key registration failed");
+            if(Keys.conflict(mc,bindings.open) || Keys.conflict(mc,bindings.save))throw new IllegalStateException("Default conflict");
+            var previous=KeyBindingHelper.getBoundKeyOf(bindings.save);
+            bindings.save.setKey(KeyBindingHelper.getBoundKeyOf(bindings.open));
+            if(!Keys.conflict(mc,bindings.open))throw new IllegalStateException("Conflict missed");
+            bindings.save.setKey(previous);
+            KeyMapping.resetMapping();
+            System.out.println("VCLIP_KEYS "+bindings.save.saveString()+" conflict="+Keys.conflict(mc,bindings.save));
+            mc.options.pauseOnLostFocus=false;
+            mc.options.enableVsync().set(false);
+            mc.options.framerateLimit().set(Boolean.getBoolean("vclip.fastBench")?240:120);
+            mc.options.renderDistance().set(4);
+            mc.options.simulationDistance().set(5);
+            var flow=mc.createWorldOpenFlows();
+            if(Files.exists(Path.of("saves",WORLD,"level.dat"))) flow.openWorld(WORLD,mc::stop);
+            else {
+                var data=WorldDataConfiguration.DEFAULT;
+                flow.createFreshLevel(WORLD,new LevelSettings(WORLD,GameType.CREATIVE,false,Difficulty.PEACEFUL,
+                        true,new GameRules(data.enabledFeatures()),data),
+                        new WorldOptions(1234567L,false,false),WorldPresets::createNormalWorldDimensions,mc.screen);
+            }
+        }
+        if(mc.player==null || mc.level==null || mc.getOverlay()!=null) return;
+        mc.setWindowActive(true);
+        mc.getFramerateLimitTracker().onInputReceived();
+        if(mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen && stage<6) mc.setScreen(null);
+        if(mc.screen!=null && stage<6) return;
+        var engine=VClip.engine();
+        long now=System.nanoTime();
+        if(joined==0){joined=now+15_000_000_000L; configure(engine,false,30);}
+        double t=(now-joined)/1e9;
+        if (Boolean.getBoolean("vclip.uiBench") && stage==0 && t>-10) {
+            stage=5;
+            joined=now-86_000_000_000L;
+        }
+        if ((t<0 || t>12) && stage<6) mc.player.setYRot((float)(t*29));
+        if(now-last>1_000_000_000L) {
+            last=now;
+            var live=engine.live();
+            System.out.printf(Locale.ROOT,"VCLIP_SAMPLE %d %.2f %d %.2f %d %d %d %d %d %d %s %s %s %s%n",
+                stage,t,mc.getFps(),os.getProcessCpuLoad()*100,(Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())>>20,
+                live==null?0:live.video().submitted(),live==null?0:live.video().ring.count(),
+                live==null?0:live.video().repeated(),live==null?0:live.video().frames.dropped.sum(),
+                live==null?0:live.video().ring.bytes(),engine.saving(),java.time.LocalTime.now().withNano(0),
+                mc.getFramerateLimitTracker().getThrottleReason(),engine.status());
+        }
+        if(Boolean.getBoolean("vclip.fastBench")) {
+            mc.player.setYRot((float)(t*35));
+            switch(stage) {
+                case 0 -> {if(t>0){configure(engine,true,60);stage++;}}
+                case 1 -> {if(t>25){click(Keys.register().save);stage++;}}
+                case 2 -> {if(t>30 && !engine.saving()){configure(engine,true,120);stage++;}}
+                case 3 -> {if(t>55){click(Keys.register().save);stage++;}}
+                case 4 -> {if(t>60 && !engine.saving()){stage++;mc.stop();}}
+            }
+            return;
+        }
+        switch(stage) {
+            case 0 -> {if(t>12) stage++;}
+            case 1 -> {if(t>19) {stage++;configure(engine,true,30);}}
+            case 2 -> {if(t>57) {stage++;click(Keys.register().save);}}
+            case 3 -> {if(t>62 && !engine.saving()) {stage++;configure(engine,true,60);}}
+            case 4 -> {if(t>80) {stage++;click(Keys.register().save);}}
+            case 5 -> {if(t>85 && !engine.saving()) {stage++;click(Keys.register().open);}}
+            case 6 -> {
+                if(t>89 && now>nextPage){
+                    if(!(mc.screen instanceof Dashboard d)) throw new IllegalStateException("Dashboard failed");
+                    if (screenshot!=null) {
+                        if (screenshot.isAlive()) {
+                            if (now<screenshotDeadline) return;
+                            screenshot.destroyForcibly();
+                            throw new IllegalStateException("Dashboard capture timed out on page "+page);
+                        }
+                        if (screenshot.exitValue()!=0) throw new IllegalStateException("Dashboard capture failed on page "+page);
+                        screenshot=null;
+                    } else if (VClip.engine().windowMode()) {
+                        // VulkanMod's render target screenshot can be black even when presentation succeeds.
+                        long hwnd=org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(mc.getWindow().handle());
+                        try {
+                            screenshot=new ProcessBuilder(System.getenv("VCLIP_TEST_FFMPEG"),"-nostdin","-v","error",
+                                "-filter_complex","gfxcapture=hwnd="+hwnd+":capture_cursor=0:capture_border=0,hwdownload,format=bgra",
+                                "-frames:v","1","-y","dashboard-vk-"+page+".png").inheritIO().start();
+                            screenshotDeadline=now+10_000_000_000L;
+                            return;
+                        } catch(java.io.IOException e) { throw new IllegalStateException(e); }
+                    } else Screenshot.grab(mc.gameDirectory,"dashboard-"+page+".png",mc.getMainRenderTarget(),1,
+                            msg->System.out.println("VCLIP_UI "+msg.getString()));
+                    page++;
+                    if(page<7) {
+                        int y=132+47*page+(page>=2?32:0);
+                        d.mouseClicked(new MouseButtonEvent(80*d.width/1280.,y*d.height/720.,new MouseButtonInfo(0,0)),false);
+                    }else if(page==7) for(int i=0;i<10;i++)d.mouseScrolled(0,0,0,-1);
+                    else {d.onClose();stage++;}
+                    nextPage=now+1_300_000_000L;
+                }
+            }
+            case 7 -> {if(now>nextPage+2_000_000_000L) {stage++;mc.stop();}}
+        }
+    }
+    private static void click(KeyMapping key) {
+        KeyMapping.click(KeyBindingHelper.getBoundKeyOf(key));
+    }
+    private static void configure(ReplayEngine engine,boolean enabled,int fps) {
+        // Keep all benchmark output inside the isolated instance, even on first migration.
+        var c=new dev.vclip.config.Settings();
+        c.ffmpeg=System.getenv().getOrDefault("VCLIP_TEST_FFMPEG","");
+        c.recordingEnabled=enabled;
+        if (Boolean.getBoolean("vclip.softwareBench")) c.encoderType="software";
+        c.fps=fps;
+        if (fps==120) c.resolution="480p";
+        c.clipDurationSeconds=fps==30?30:5;
+        c.verbose=true;
+        engine.apply(c);
+    }
+}

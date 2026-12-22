@@ -1,0 +1,247 @@
+package dev.vclip;
+
+import dev.vclip.audio.AudioHistory;
+import dev.vclip.capture.Timeline;
+import dev.vclip.capture.WindowCapture;
+import dev.vclip.config.*;
+import dev.vclip.encoder.*;
+import dev.vclip.storage.*;
+import java.nio.file.Path;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.function.Consumer;
+import org.slf4j.*;
+
+public final class ReplayEngine implements AutoCloseable {
+    public record Live(VideoSession video, Timeline timeline, AudioHistory audio) implements AutoCloseable {
+        public void close() { try { audio.close(); } finally { video.close(); } }
+    }
+    public record Notice(String text, long until) {}
+    private static final Logger LOG=LoggerFactory.getLogger("VClip");
+    private final ScheduledExecutorService control=Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon().name("VClip control").factory());
+    private final ExecutorService saves=Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("VClip save").factory());
+    private final AtomicReference<AtomicBoolean> saving=new AtomicReference<>();
+    private final AtomicBoolean applying=new AtomicBoolean();
+    private final Path game;
+    private final ConfigStore files;
+    public final Library library;
+    private volatile Settings config=new Settings();
+    private volatile Live live;
+    private volatile long windowHandle;
+    private WindowCapture windowCapture;
+    public void captureWindow(long hwnd) { windowHandle=hwnd; }
+    public boolean windowMode() { return windowHandle!=0; }
+    private volatile boolean world, closed, initialized, paused;
+    private volatile String blocked="", status="Starting", diagnostics="", audioError="";
+    private volatile Notice notice=new Notice("",0);
+    private volatile long retryAt;
+    private boolean fallback;
+    private int failures;
+    public volatile long lastSaveMs, snapshotBytes;
+
+    public ReplayEngine(Path game) {
+        this.game=game;
+        files=new ConfigStore(game,Path.of(System.getProperty("user.home")));
+        library=new Library(game,this::notice);
+        control.execute(()->{
+            try { config=files.load(); }
+            catch (Exception e) {
+                config.recordingEnabled=false;
+                error("Settings invalid. Original kept",e);
+            }
+            initialized=true;
+            library.refresh(config);
+        });
+        control.scheduleWithFixedDelay(this::reconcile,100,200,TimeUnit.MILLISECONDS);
+    }
+    public Settings settings(){ return config; }
+    public Live live(){ return live; }
+    public boolean saving(){ return saving.get()!=null; }
+    public boolean applying(){ return applying.get(); }
+    public Notice notice(){ return notice; }
+    public String diagnostics(){ return diagnostics; }
+    public String audioError(){ return audioError; }
+    public String status(){
+        if (!blocked.isEmpty()) return blocked;
+        if (!config.recordingEnabled) return "Disabled";
+        if (!world) return "Waiting for world";
+        if (live!=null && paused) return "Paused";
+        return status;
+    }
+    public void notice(String message){
+        notice=new Notice(message,System.nanoTime()+config.noticeSeconds*1_000_000_000L);
+        LOG.info("{}",message);
+    }
+    private void error(String context, Exception e){
+        diagnostics=context+": "+e.getMessage();
+        LOG.error(context,e);
+        notice(diagnostics);
+    }
+    public void world(boolean inGame,boolean pause){
+        world=inGame;
+        paused=pause;
+        Live l=live;
+        if(l!=null) l.timeline.pause(pause,System.nanoTime());
+    }
+    public void block(String reason){
+        if (!blocked.equals(reason)) {
+            blocked=reason;
+            diagnostics=reason;
+            notice(reason);
+        }
+    }
+    public void retry(){
+        control.execute(()->{
+            blocked="";
+            fallback=false;
+            retryAt=0;
+            failures=0;
+            stop();
+            library.refresh(config);
+        });
+    }
+    public void apply(Settings draft){
+        apply(draft,()->{});
+    }
+    public void apply(Settings draft,Runnable onFailure){
+        Settings next=draft.copy().validate();
+        if (!initialized || !applying.compareAndSet(false,true)) {notice("Settings busy");onFailure.run();return;}
+        control.execute(()->{
+            try {
+                ConfigStore.write(files.file,next);
+                boolean restart=!next.captureKey().equals(config.captureKey());
+                if (restart) {
+                    stop();
+                    retryAt=0;
+                    fallback=false;
+                    failures=0;
+                }
+                config=next;
+                library.refresh(config);
+                notice("Settings saved");
+            } catch (Exception e) {error("Could not save settings",e);onFailure.run();}
+            finally {applying.set(false);}
+        });
+    }
+    public void transfer(boolean export,Consumer<Settings> imported){
+        control.execute(()->{
+            try {
+                if (export) {
+                    ConfigStore.write(files.transfer,config);
+                    notice("Exported config/vclip-transfer.json");
+                } else {
+                    Settings draft=ConfigStore.read(files.transfer);
+                    draft.cleanup=false;
+                    draft.audioMode="off";
+                    draft.ffmpeg=config.ffmpeg;
+                    imported.accept(draft);
+                }
+            } catch (Exception e) {error("Configuration transfer failed",e);}
+        });
+    }
+
+    private void reconcile(){
+        if(closed) return;
+        try {
+            if(!world || !config.recordingEnabled || !blocked.isEmpty()) { stop(); return; }
+            if(windowCapture!=null && !windowCapture.targets(windowHandle)) stop();
+            if(live!=null){
+                if (windowCapture!=null && !paused) {
+                    String issue=windowCapture.error();
+                    if(issue!=null) throw new IllegalStateException(issue);
+                }
+                String problem=live.video.error();
+                if(problem!=null && !paused) {
+                    fallback=true;
+                    throw new IllegalStateException(problem);
+                }
+                if(live.video.ring.seconds()>0 && !status.equals("Active")) {
+                    status="Active";
+                    notice("Replay buffer started · "+live.video.codec);
+                }
+                if(live.video.ring.count()>config.fps*10L) failures=0;
+                return;
+            }
+            if(System.nanoTime()<retryAt || paused) return;
+            status="Testing encoders";
+            Tools tools=Tools.find(config,game);
+            String codec=tools.select(config,fallback,s->{
+                diagnostics=s;
+                if(config.verbose) LOG.info("{}",s);
+            });
+            if (closed || !world) return;
+            diagnostics=codec.equals("libx264") && !config.encoderType.equals("software") ?
+                "Hardware unavailable · using libx264" : "Encoder ready · "+codec;
+            Timeline clock=new Timeline();
+            VideoSession session=new VideoSession(config,tools,codec,windowMode());
+            try {
+                audioError="";
+                if(windowMode()) windowCapture=new WindowCapture(windowHandle,session,clock);
+                AudioHistory audio=new AudioHistory(config,clock,s->{ audioError=s; notice(s); });
+                live=new Live(session,clock,audio);
+                status="Warming up";
+                LOG.info("Started {} {}x{} {}fps {} kbps",codec,config.width(),config.height(),config.fps,config.kbps());
+            } catch (Exception e) {session.close(); throw e;}
+        } catch (InterruptedException e) {Thread.currentThread().interrupt();}
+        catch (Exception e) {
+            stop();
+            status="Encoder error";
+            retryAt=System.nanoTime()+Math.min(60,3L<<Math.min(5,failures++))*1_000_000_000L;
+            error("Replay unavailable",e);
+        }
+    }
+
+    private void stop(){
+        Live old=live;
+        live=null;
+        if(windowCapture!=null){windowCapture.close();windowCapture=null;}
+        if(old!=null) {old.close(); notice("Replay buffer stopped");}
+        status="Idle";
+    }
+    public void cancel(){
+        AtomicBoolean token=saving.get();
+        if(token!=null) token.set(true);
+    }
+    public void save(){
+        Settings cfg=config;
+        Live active=live;
+        if(active==null || active.video.ring.seconds()==0){notice("No frames ready · "+status());return;}
+        AtomicBoolean cancel=new AtomicBoolean();
+        if(!saving.compareAndSet(null,cancel)){notice("Already saving a clip");return;}
+        if(!cfg.captureKey().equals(active.video.cfg.captureKey())) cfg=active.video.cfg;
+        final Settings target=cfg;
+        long requested=active.timeline.time(System.nanoTime());
+        boolean frozen=paused;
+        notice("Saving clip…");
+        saves.execute(()->{
+            long start=System.nanoTime();
+            try {
+                var clip=active.video.snapshot(requested,frozen);
+                byte[] pcm=active.audio.mix(clip);
+                snapshotBytes=clip.bytes()+pcm.length;
+                var entry=Muxer.save(active.video.tools,target,target.folder(game),clip,pcm,cancel);
+                if(target.resetAfterSave) active.video.ring.saved(clip);
+                lastSaveMs=(System.nanoTime()-start)/1000000;
+                LOG.info("Saved {} frames ({}s, {} bytes) in {} ms",clip.frames(),clip.seconds(),entry.bytes(),lastSaveMs);
+                notice("Clip saved · "+entry.name()+(target.audioTracks()>0 && pcm.length==0 ? " · video only" : ""));
+                library.refresh(config);
+            } catch(Exception ex){
+                if(cancel.get()) notice("Save cancelled");
+                else error("Clip failed",ex);
+            } finally {snapshotBytes=0;saving.set(null);}
+        });
+    }
+    public void close(){
+        closed=true;
+        control.execute(this::stop);
+        control.shutdown();
+        saves.shutdown();
+        try {
+            if(!control.awaitTermination(4,TimeUnit.SECONDS)) {control.shutdownNow(); stop();}
+            if(!saves.awaitTermination(12,TimeUnit.SECONDS)) {cancel(); saves.shutdownNow(); saves.awaitTermination(2,TimeUnit.SECONDS);}
+        } catch(InterruptedException e){ Thread.currentThread().interrupt(); cancel(); }
+        finally {library.close();}
+    }
+}

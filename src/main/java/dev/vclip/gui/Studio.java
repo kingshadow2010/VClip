@@ -1,0 +1,224 @@
+package dev.vclip.gui;
+
+import dev.vclip.ReplayEngine;
+import dev.vclip.config.Settings;
+import dev.vclip.storage.*;
+import java.awt.*;
+import java.awt.geom.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.List;
+
+public final class Studio extends Preferences {
+    private static final String[] PAGES={"Overview","My Clips","Recording","Audio","Performance","Storage","Settings"};
+    private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("MMM d, yyyy   HH:mm",Locale.ENGLISH);
+    private final Runnable close;
+    private String search="", order="Newest first";
+    private int offset;
+    private List<Storage.Entry> cached, results;
+    private String filter;
+
+    public Studio(ReplayEngine engine, Runnable close, Runnable controls){
+        this.engine=engine;this.close=close;this.controls=controls;
+        openFile=engine.library::open;
+        draft=engine.settings().copy();
+        engine.library.refresh(engine.settings());
+    }
+    public boolean changed(){return dirty || imported!=null;}
+    public boolean redraw(){return changed() || System.nanoTime()<animateUntil;}
+    public void escape(){
+        if(modal!=null) modal=null;
+        else if(edited) confirm("Discard unsaved changes?","Your saved configuration will stay in place.","Discard",close);
+        else close.run();
+        dirty=true;
+    }
+    public void draw(Graphics2D draw,int width,int height,int mouseX,int mouseY,String binding) {
+        begin(draw,mouseX,mouseY);
+        if(imported!=null){draft=imported;imported=null;edited=true;engine.notice("Import staged · review before applying");}
+        W=width;H=height;
+        int side=W<1080?178:206;
+        x=side+28;w=W-x-28;
+        round(0,0,W,H,0,BG);
+        round(0,0,side,H,0,NAV);
+        round(side-1,0,1,H,0,LINE);
+        g.setColor(new Color(0x8868ff));
+        g.fillPolygon(new int[]{24,34,43,38,35},new int[]{28,28,48,57,57},5);
+        g.setColor(new Color(0xb6a4ff));
+        g.fillPolygon(new int[]{36,49,59,45},new int[]{57,28,28,57},4);
+        text("VClip",68,41,25,INK,true,100);
+        int yy=102;
+        for(int i=0;i<PAGES.length;i++){
+            if(i==0 || i==2){
+                if(i==2) yy+=23;
+                text(i==0?"WORKSPACE":"PREFERENCES",27,yy-13,11,MUTED,true,140);
+                yy+=9;
+            }
+            int index=i;
+            boolean hot=hit(14,yy,side-28,42,"",()->{
+                page=index;scroll=0;
+                if(index==3)engine.library.inputs();
+                if(index<2)engine.library.refresh(engine.settings());
+            });
+            if(i==page || hot) round(14,yy,side-28,42,9,i==page?0x322950:tint(NAV,FIELD));
+            int color=i==page?0xc4b4ff:hot?INK:SUB;
+            icon(PAGES[i],27,yy+11,20,color);
+            text(PAGES[i],59,yy+21,15,color,i==page,side-76);
+            yy+=47;
+        }
+        round(22,H-76,side-44,1,0,LINE);
+        if(hit(14,H-61,side-28,44,"Minecraft Controls",controls))round(14,H-61,side-28,44,9,FIELD);
+        icon("keys",27,H-49,20,SUB);text("Keybinds",59,H-39,14,SUB,true,112);
+        text(PAGES[page],x,42,26,INK,true,w-240);
+        int bx=W-241;
+        boolean busy=engine.saving();
+        boolean hot=hit(bx,23,163,39,busy?"Cancel the current save":"Save buffered gameplay",busy?engine::cancel:engine::save);
+        round(bx,23,163,39,10,hot?tint(PURPLE,0x906bff):PURPLE);
+        icon(busy?"close":"save",bx+14,33,19,INK);
+        text(busy?"Cancel save":"Save clip",bx+42,42,15,INK,true,114);
+        if(!busy){round(bx+117,31,36,23,6,0x6042c9);center(binding,bx+119,42,32,12,INK,true);}
+        iconButton("close","Close",W-58,26,this::escape);
+        var lib=engine.library.index;
+        if(page==0)overview(lib);
+        else if(page==1)library(lib);
+        else preferences();
+        if(edited || engine.applying()) {
+            round(x-1,H-67,w+2,67,0,BG);
+            round(x,H-67,w,1,0,LINE);
+            text(engine.applying()?"Applying…":"Unsaved changes",x,H-34,14,LILAC,true,w-260);
+            button("Revert",W-269,H-52,102,36,false,()->{draft=engine.settings().copy();edited=false;});
+            button("Apply changes",W-157,H-52,129,36,true,this::apply);
+        }
+        var n=engine.notice();
+        if(n.until()>System.nanoTime() && modal==null) {
+            int nw=Math.min(w,length(n.text(),14,true)+40), left=x+(w-nw)/2,top=H-(edited?115:57);
+            round(left,top,nw,39,10,0x414358);
+            center(n.text(),left+10,top+19,nw-20,14,INK,true);
+        }
+        if(modal!=null)dialog();
+        tooltip(W,H);
+        g=null;
+    }
+    private void overview(Library.Index index){
+        var cfg=engine.settings();
+        var live=engine.live();
+        double secs=live==null?0:live.video().ring.displaySeconds();
+        int hero=H<660?142:166;
+        int y=83;
+        panel(x,y,w,hero);
+        var old=g.getClip();
+        g.clip(new RoundRectangle2D.Double(x+1,y+1,w-2,hero-2,28,28));
+        g.setPaint(new GradientPaint(x+w/3f,y,new Color(CARD),x+w,y+hero,new Color(0x2c2456)));
+        g.fillRect(x,y,w,hero);
+        g.setStroke(new BasicStroke(1.1f));
+        for(int j=0;j<29;j++){
+            g.setColor(new Color(140,119,255,42+j*2));
+            var line=new Path2D.Double();
+            line.moveTo(x+w*.45,y+hero+4);
+            line.curveTo(x+w*.66,y+hero-j*5,x+w*.72,y+hero+j*2,x+w,y+13+j*3);
+            g.draw(line);
+        }
+        g.setClip(old);
+        int cx=x+w-103,cy=y+hero/2,r=hero/2-26;
+        dot(cx,cy,r*2+8,0x241e44);
+        g.setStroke(new BasicStroke(7,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(0x463c74));g.drawOval(cx-r,cy-r,2*r,2*r);
+        g.setColor(new Color(0xb19cff));g.drawArc(cx-r,cy-r,2*r,2*r,90,-(int)(360*secs/cfg.clipDurationSeconds));
+        center((int)secs+"s",cx-r,cy-8,2*r,23,INK,true);
+        center("of "+cfg.clipDurationSeconds+"s",cx-r,cy+16,2*r,13,SUB,false);
+        text("Replay buffer",x+24,y+31,21,INK,true,150);
+        int col=secs>0?MINT:LILAC;
+        round(x+181,y+19,112,25,12,secs>0?0x173932:0x302b4a);
+        dot(x+195,y+32,7,col);
+        text(secs>0?"Ready":engine.status(),x+206,y+31,13,col,true,81);
+        text(live==null?engine.status()+"   ·   "+engine.diagnostics():"Capture pauses here and resumes when you return to play.",
+            x+24,y+59,14,SUB,false,w-215);
+        int gap=(w-210)/4;
+        String[] values={label(cfg.quality),cfg.width()+" × "+cfg.height(),cfg.fps+" FPS",live==null?"Offline":codec(live.video().codec)};
+        String[] titles={"Profile","Resolution","Frame rate","Encoder"};
+        for(int i=0;i<4;i++){
+            text(titles[i],x+24+gap*i,y+hero-51,13,SUB,false,gap-4);
+            text(values[i],x+24+gap*i,y+hero-27,15,INK,true,gap-3);
+        }
+        y+=hero+14;
+        int cell=(w-28)/3;
+        stat(x,y,cell,"Performance","Buffer memory",bytes(memory())+" / "+cfg.memoryMiB+" MiB");
+        stat(x+cell+14,y,cell,"Storage","Free space",bytes(index.free()));
+        stat(x+2*(cell+14),y,w-2*(cell+14),"My Clips","Saved clips",""+index.entries().size());
+        y+=102;
+        text("Recent clips",x,y,19,INK,true,w-150);
+        button("View all  ›",x+w-98,y-16,98,32,false,()->{page=1;offset=0;});
+        y+=32;
+        grid(index.entries(),0,3,1,y,Math.min(290,H-y-(edited?74:19)));
+    }
+    private void stat(int x,int y,int w,String id,String title,String value){
+        panel(x,y,w,72);
+        round(x+14,y+17,38,38,11,0x302b49);
+        icon(id,x+23,y+26,20,LILAC);
+        text(title,x+65,y+23,13,SUB,false,w-73);
+        text(value,x+65,y+47,16,INK,true,w-73);
+    }
+    private void library(Library.Index lib){
+        int sw=w-384;
+        button(search.isBlank()?"Search by filename…":"Find   "+search,x,83,sw,37,false,
+            ()->edit("Search clips","Enter part of a filename or clear to show all",search,s->{search=s;offset=0;}));
+        button(order,x+sw+12,83,143,37,false,()->choose("Sort clips",List.of("Newest first","Oldest first","Largest first","Smallest first"),order,s->{order=s;offset=0;}));
+        button("Refresh",x+sw+167,83,88,37,false,()->engine.library.refresh(engine.settings()));
+        button("Open folder",x+sw+267,83,117,37,false,()->openFile.accept(lib.folder()));
+        if(cached!=lib.entries() || !Objects.equals(filter,search+"\n"+order)){
+            cached=lib.entries();filter=search+"\n"+order;
+            Comparator<Storage.Entry> by=order.startsWith("Newest")||order.startsWith("Oldest")
+                ?Comparator.comparingLong(Storage.Entry::created):Comparator.comparingLong(Storage.Entry::bytes);
+            if(order.startsWith("Newest")||order.startsWith("Largest"))by=by.reversed();
+            results=cached.stream().filter(e->e.name().toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT))).sorted(by).toList();
+        }
+        int cols=w>1140?4:3, bottom=H-(edited?102:36),rows=Math.max(1,(bottom-164)/202),per=cols*rows;
+        offset=Math.min(offset/per,Math.max(0,results.size()-1)/per)*per;
+        grid(results,offset,cols,rows,140,Math.min(310,(bottom-154)/rows-12));
+        text(results.size()+" results    ·    "+bytes(lib.used())+" in folder",x,bottom,14,SUB,false,w-220);
+        if(offset>0)iconButton("back","Previous page",W-192,bottom-16,()->offset-=per);
+        center((offset/per+1)+"   /   "+Math.max(1,(results.size()+per-1)/per),W-154,bottom,82,14,INK,true);
+        if(offset+per<results.size())iconButton("next","Next page",W-60,bottom-16,()->offset+=per);
+    }
+    private void grid(List<Storage.Entry> files,int first,int cols,int rows,int y,int h){
+        if(files.isEmpty()){
+            panel(x,y,w,h);
+            icon("My Clips",x+w/2-15,y+h/2-43,30,LILAC);
+            center(page==1&&!search.isEmpty()?"No matching clips":"No clips yet",x,y+h/2+7,w,17,INK,true);
+            center(page==1&&!search.isEmpty()?"Try a different filename":"Saved replays will appear here",x,y+h/2+31,w,14,SUB,false);
+        }
+        int cw=(w+14)/cols-14;
+        for(int i=0;i<cols*rows && first+i<files.size();i++) {
+            var entry=files.get(first+i);
+            var detail=engine.library.detail(entry);
+            var info=detail==null?null:detail.info();
+            int left=x+(i%cols)*(cw+14),top=y+(i/cols)*(h+12),ph=h-79;
+            panel(left,top,cw,h);
+            boolean hot=hit(left,top,cw,h,length(entry.name(),14,true)>cw-24?entry.name():"",()->openFile.accept(entry.path()));
+            Shape old=g.getClip();
+            g.clip(new RoundRectangle2D.Double(left+1,top+1,cw-2,h-2,28,28));
+            round(left,top,cw,ph,0,0x232532);
+            if(detail!=null && detail.image()!=null){
+                var img=detail.image();
+                double scale=Math.max(cw/288.,ph/162.);
+                int iw=(int)Math.ceil(288*scale),ih=(int)Math.ceil(162*scale);
+                g.clipRect(left,top,cw,ph);
+                g.drawImage(img,left+(cw-iw)/2,top+(ph-ih)/2,iw,ih,null);
+            }else center(detail==null?"Preview pending":"Preview unavailable",left,top+ph/2,cw,13,SUB,false);
+            if(hot){
+                g.setColor(new Color(0,0,0,80));g.fillRect(left,top,cw,ph);
+                dot(left+cw/2,top+ph/2,38,PURPLE);icon("play",left+cw/2-10,top+ph/2-10,20,INK);
+            }
+            g.setClip(old);
+            if(info!=null) {
+                round(left+cw-65,top+ph-29,55,21,6,0x101116);
+                center(String.format(Locale.ROOT,"%.1fs",info.duration()),left+cw-65,top+ph-19,55,12,INK,true);
+            }
+            text(entry.name(),left+12,top+ph+17,14,INK,true,cw-24);
+            text((info==null?"—":info.width()+"×"+info.height())+"   ·   "+bytes(entry.bytes()),left+12,top+ph+39,12,SUB,false,cw-75);
+            text(DATE.format(Instant.ofEpochMilli(entry.created()).atZone(ZoneId.systemDefault())),left+12,top+ph+60,12,MUTED,false,cw-75);
+            iconButton("folder","Open location",left+cw-70,top+ph+32,()->openFile.accept(entry.path().getParent()));
+            iconButton("trash","Delete clip",left+cw-38,top+ph+32,()->confirm("Permanently delete clip?",entry.name(),"Delete",()->engine.library.delete(engine.settings(),entry)));
+        }
+    }
+}

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "vclip",
+  "name": "VClip",
+  "description": "Instant replay for Minecraft with a local H.264 clip library.",
+  "version": "${version}",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.vclip.VClip"] },
+  "mixins": ["vclip.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": ">=0.141.1"
+  }
+}

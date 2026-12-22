@@ -1,0 +1,139 @@
+package dev.vclip.gui;
+
+import java.awt.*;
+import java.awt.geom.*;
+import java.util.*;
+import java.util.List;
+
+/** A retained hit map and a cached, high DPI drawing surface. Coordinates are design pixels. */
+abstract class Canvas {
+    static final int BG=0x101116, NAV=0x15161d, CARD=0x1b1d26, FIELD=0x262834, LINE=0x2b2e3a,
+        INK=0xf6f6fc, SUB=0xa6a9bc, MUTED=0x9296ac, PURPLE=0x7455e9, LILAC=0xb4a2ff,
+        MINT=0x61dfbb, RED=0xff8793;
+    Graphics2D g;
+    int mx,my;
+    boolean dirty=true;
+    private int clipTop,clipBottom;
+    private record Hit(Rectangle area,Runnable action){}
+    private final List<Hit> hits=new ArrayList<>();
+    private final Map<Integer,Font> fonts=new HashMap<>();
+    private String previous="",hover="",tip="";
+    private long changed;
+    long animateUntil;
+
+    void begin(Graphics2D draw, int mouseX,int mouseY) {
+        g=draw; mx=mouseX; my=mouseY;
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        resetHits();
+        clipTop=0; clipBottom=9999; dirty=false;
+        previous=hover; hover="";
+    }
+    void resetHits(){ hits.clear(); tip=""; }
+    void clip(int x,int top,int w,int bottom){
+        clipTop=top;clipBottom=bottom;
+        g.setClip(x,top,w,bottom-top);
+    }
+    public void click(int x,int y) {
+        for(int i=hits.size()-1;i>=0;i--) if(hits.get(i).area.contains(x,y)){
+            Runnable action=hits.get(i).action;
+            dirty=true;
+            hits.clear();
+            action.run();
+            return;
+        }
+    }
+    boolean hit(int x,int y,int w,int h,String hint,Runnable action) {
+        if(action==null || y+h<=clipTop || y>=clipBottom) return false;
+        var box=new Rectangle(x,Math.max(y,clipTop),w,Math.min(y+h,clipBottom)-Math.max(y,clipTop));
+        hits.add(new Hit(box,action));
+        if(!box.contains(mx,my)) return false;
+        hover=x+"-"+y;
+        if(!hover.equals(previous)){changed=System.nanoTime(); animateUntil=changed+125000000L;}
+        tip=hint;
+        return true;
+    }
+    int tint(int a,int b){
+        double p=Math.clamp((System.nanoTime()-changed)/125000000.0,.32,1);
+        int v=0;
+        for(int shift=0;shift<=16;shift+=8) v|=(int)(((a>>shift)&255)*(1-p)+((b>>shift)&255)*p)<<shift;
+        return v;
+    }
+    void tooltip(int W,int H){
+        if(tip.isEmpty()) return;
+        int w=Math.min(length(tip,13,false)+24,W-40);
+        int x=Math.clamp(mx-w/2,10,W-w-10),y=my>50?my-41:my+21;
+        round(x,y,w,30,8,0x393c4c);
+        text(tip,x+12,y+15,13,INK,false,w-24);
+    }
+    void round(int x,int y,int w,int h,int r,int color){
+        g.setColor(new Color(color)); g.fillRoundRect(x,y,w,h,r*2,r*2);
+    }
+    void panel(int x,int y,int w,int h){
+        round(x,y+2,w,h,15,0x0c0d12);
+        round(x,y,w,h,15,LINE);
+        round(x+1,y+1,w-2,h-2,14,CARD);
+    }
+    void dot(int x,int y,int d,int c){g.setColor(new Color(c));g.fillOval(x-d/2,y-d/2,d,d);}
+    Font font(int size,boolean bold){
+        return fonts.computeIfAbsent(size*2+(bold?1:0),i->new Font(
+            System.getProperty("os.name").startsWith("Windows")?"Segoe UI":"SansSerif",bold?Font.BOLD:Font.PLAIN,size));
+    }
+    int length(String s,int size,boolean bold){return g.getFontMetrics(font(size,bold)).stringWidth(s);}
+    void text(String s,int x,int cy,int size,int c,boolean bold,int max) {
+        if(s==null || max<=0) return;
+        g.setFont(font(size,bold));
+        FontMetrics m=g.getFontMetrics();
+        s=s.replace('\n',' ').replace('\r',' ');
+        if(m.stringWidth(s)>max){
+            int l=0,r=s.length();
+            while(l<r){int mid=(l+r+1)/2;if(m.stringWidth(s.substring(0,mid)+"…")<=max)l=mid;else r=mid-1;}
+            s=s.substring(0,l)+"…";
+        }
+        g.setColor(new Color(c));g.drawString(s,x,cy+(m.getAscent()-m.getDescent())/2);
+    }
+    void center(String s,int x,int cy,int w,int size,int c,boolean bold){
+        text(s,x+Math.max(0,(w-length(s,size,bold))/2),cy,size,c,bold,w);
+    }
+    void button(String s,int x,int y,int w,int h,boolean primary,Runnable action){
+        boolean hot=hit(x,y,w,h,"",action);
+        int bg=primary?PURPLE:FIELD;
+        round(x,y,w,h,9,hot?tint(bg,primary?0x896bff:0x383b4d):bg);
+        center(s,x+6,y+h/2,w-12,14,action==null?MUTED:INK,true);
+    }
+    void iconButton(String id,String label,int x,int y,Runnable action) {
+        boolean hot=hit(x,y,32,32,label,action);
+        if(hot)round(x,y,32,32,8,tint(CARD,FIELD));
+        icon(id,x+7,y+7,18,hot?(id.equals("trash")?RED:INK):SUB);
+    }
+    private void path(int... p){
+        var line=new Path2D.Double();
+        line.moveTo(p[0],p[1]);
+        for(int i=2;i<p.length;i+=2)line.lineTo(p[i],p[i+1]);
+        g.draw(line);
+    }
+    void icon(String id,int x,int y,int size,int c){
+        var transform=g.getTransform();g.translate(x,y);g.scale(size/24.,size/24.);
+        g.setColor(new Color(c));g.setStroke(new BasicStroke(1.85f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        switch(id){
+            case "Overview" -> { for(int i:new int[]{3,14}) for(int j:new int[]{3,14}) g.drawRoundRect(i,j,7,7,3,3); }
+            case "My Clips" -> {g.drawRoundRect(2,7,20,14,4,4);path(5,3,19,3);path(10,11,15,14,10,17,10,11);}
+            case "Recording" -> {g.drawOval(2,2,20,20);g.fillOval(8,8,8,8);}
+            case "Audio" -> {for(int i=0;i<5;i++){int v=new int[]{3,7,10,5,2}[i];path(2+5*i,12-v,2+5*i,12+v);}}
+            case "Performance" -> {g.drawArc(2,4,20,20,-28,236);path(12,14,17,9);g.fillOval(10,12,4,4);}
+            case "Storage" -> {path(2,15,5,5,19,5,22,15);g.drawRoundRect(2,13,20,7,4,4);path(6,16,8,16);}
+            case "Settings" -> {for(int i=0;i<3;i++){int a=6+i*6,b=i==1?8:16;path(3,a,b-3,a);path(b+3,a,21,a);g.drawOval(b-2,a-2,4,4);}}
+            case "trash" -> {path(3,6,21,6);path(9,3,15,3);path(5,6,7,21,17,21,19,6);path(10,10,10,17);path(14,10,14,17);}
+            case "folder" -> path(2,19,2,5,9,5,12,8,22,8,22,19,2,19);
+            case "close" -> {path(6,6,18,18);path(6,18,18,6);}
+            case "back" -> path(15,5,8,12,15,19);
+            case "next" -> path(9,5,16,12,9,19);
+            case "play" -> g.fillPolygon(new int[]{6,20,6},new int[]{3,12,21},3);
+            case "save" -> {path(12,3,12,15);path(7,10,12,15,17,10);path(3,15,3,21,21,21,21,15);}
+            case "keys" -> {g.drawRoundRect(1,5,22,14,4,4);for(int i=5;i<22;i+=4)path(i,10,i,11);path(8,15,16,15);}
+        }
+        g.setTransform(transform);
+    }
+}

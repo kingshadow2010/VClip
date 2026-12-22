@@ -1,0 +1,98 @@
+package dev.vclip.gui;
+
+import dev.vclip.ReplayEngine;
+import dev.vclip.keybind.Keys;
+import java.awt.image.*;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+import net.minecraft.client.input.*;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.lwjgl.system.MemoryUtil;
+import static org.lwjgl.glfw.GLFW.*;
+
+/** Minecraft adapter. The dashboard is rasterized on changes, never during gameplay. */
+public final class Dashboard extends Screen {
+    private static final Identifier TEXTURE=Identifier.fromNamespaceAndPath("vclip","dashboard");
+    private final Studio ui;
+    private final Keys keys;
+    private BufferedImage image;
+    private DynamicTexture texture;
+    private int logicalWidth,logicalHeight,lastX,lastY;
+    private long next,nextHover;
+    public Dashboard(ReplayEngine engine,Keys keys){
+        super(Component.literal("VClip"));
+        this.keys=keys;
+        ui=new Studio(engine,super::onClose,()->minecraft.setScreen(new KeyBindsScreen(this,minecraft.options)));
+    }
+    @Override public boolean isPauseScreen(){return false;}
+    @Override public void onClose(){ui.escape();}
+    @Override public void removed(){
+        if(texture!=null){minecraft.getTextureManager().release(TEXTURE);texture=null;image=null;}
+    }
+    private int x(double p){return (int)(p*logicalWidth/width);}
+    private int y(double p){return (int)(p*logicalHeight/height);}
+    @Override public void render(GuiGraphics graphics,int mouseX,int mouseY,float delta){
+        var win=minecraft.getWindow();
+        int pw=win.getWidth(),ph=win.getHeight();
+        if(pw<=0 || ph<=0)return;
+        double ratio=Math.min(1,Math.min(1728./pw,1080./ph));
+        int tw=Math.max(1,(int)Math.round(pw*ratio)),th=Math.max(1,(int)Math.round(ph*ratio));
+        if(image==null || tw!=image.getWidth() || th!=image.getHeight()){
+            removed();
+            double scale=Math.min(Math.min(tw/960.,th/600.),Math.max(1,Math.max(tw/1350.,th/850.)));
+            logicalWidth=(int)Math.round(tw/scale);logicalHeight=(int)Math.round(th/scale);
+            image=new BufferedImage(tw,th,BufferedImage.TYPE_INT_ARGB);
+            texture=new DynamicTexture("VClip",tw,th,false);
+            minecraft.getTextureManager().register(TEXTURE,texture);
+            next=0;
+        }
+        int px=x(mouseX),py=y(mouseY);
+        long now=System.nanoTime();
+        if(now>=next || ui.changed() || (now>=nextHover && (ui.redraw() || px!=lastX || py!=lastY))){
+            var draw=image.createGraphics();
+            try {
+                draw.scale(tw/(double)logicalWidth,th/(double)logicalHeight);
+                ui.draw(draw,logicalWidth,logicalHeight,px,py,keys.save.getTranslatedKeyMessage().getString());
+            }finally{draw.dispose();}
+            int[] data=((DataBufferInt)image.getRaster().getDataBuffer()).getData();
+            for(int i=0;i<data.length;i++){
+                int c=data[i];
+                data[i]=(c&0xff00ff00)|((c&255)<<16)|((c>>16)&255);
+            }
+            MemoryUtil.memIntBuffer(texture.getPixels().getPointer(),data.length).put(data);
+            texture.upload();
+            next=now+250000000L;
+            nextHover=now+33333333L;
+            lastX=px;lastY=py;
+        }
+        graphics.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height,tw,th,tw,th);
+    }
+    @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
+        if(e.button()==0)ui.click(x(e.x()),y(e.y()));
+        return true;
+    }
+    @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
+        if(vertical!=0)ui.wheel(vertical);return true;
+    }
+    @Override public boolean charTyped(CharacterEvent event){
+        ui.input(event.codepointAsString());return true;
+    }
+    @Override public boolean keyPressed(KeyEvent e){
+        boolean ctrl=(e.modifiers()&(GLFW_MOD_CONTROL|GLFW_MOD_SUPER))!=0;
+        switch(e.key()){
+            case GLFW_KEY_ESCAPE->ui.escape();
+            case GLFW_KEY_ENTER,GLFW_KEY_KP_ENTER->ui.submit();
+            case GLFW_KEY_BACKSPACE,GLFW_KEY_DELETE->ui.backspace();
+            case GLFW_KEY_A->{if(ctrl)ui.selectAll();}
+            case GLFW_KEY_V->{if(ctrl && ui.editing())ui.input(minecraft.keyboardHandler.getClipboard());}
+            case GLFW_KEY_C->{if(ctrl&&!ui.selected().isEmpty())minecraft.keyboardHandler.setClipboard(ui.selected());}
+            case GLFW_KEY_PAGE_DOWN,GLFW_KEY_DOWN->ui.wheel(-1);
+            case GLFW_KEY_PAGE_UP,GLFW_KEY_UP->ui.wheel(1);
+        }
+        return true;
+    }
+}

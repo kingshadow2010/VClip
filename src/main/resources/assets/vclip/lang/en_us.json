@@ -1,0 +1,7 @@
+{
+  "key.category.vclip.controls": "VClip",
+  "key.vclip.save": "Save clip",
+  "key.vclip.toggle": "Toggle replay buffer",
+  "key.vclip.open": "Open VClip",
+  "key.vclip.cancel": "Cancel current save"
+}
