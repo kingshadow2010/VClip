@@ -1,0 +1,33 @@
+name: Build Windows media tools
+on:
+  push:
+    branches: [media-build]
+    paths: [native/build.sh, .github/workflows/media.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e
+        with:
+          msystem: UCRT64
+          install: >-
+            make diffutils curl tar gzip mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+      - shell: msys2 {0}
+        run: bash native/build.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-media
+          path: |
+            out/
+            work/ffmpeg/ffbuild/config.log
+          retention-days: 7
