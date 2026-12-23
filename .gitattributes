@@ -8,3 +8,4 @@ gradlew text eol=lf
 *.csv text eol=lf
 *.gradle text eol=lf
 *.ps1 text eol=crlf
+*.sh text eol=lf

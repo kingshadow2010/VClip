@@ -35,16 +35,20 @@ cp work/ffnvcodec.pc prefix/lib/pkgconfig/
 (cd work/x264 && ./configure --prefix="$prefix" --enable-static --disable-cli --disable-opencl && make -j4 && make install)
 cd work/ffmpeg
 ./configure --disable-autodetect --disable-network --disable-debug --disable-doc --disable-ffplay --disable-everything \
-  --enable-gpl --enable-version3 --enable-static --disable-shared --disable-w32threads \
+  --enable-gpl --enable-version3 --enable-static --disable-shared --enable-w32threads \
   --extra-cflags="-I$prefix/include" --extra-ldflags="-L$prefix/lib -static" --extra-libs="-lstdc++ -lole32 -luuid -ladvapi32 -lcfgmgr32" --pkg-config-flags=--static \
   --enable-zlib --enable-libx264 --enable-libvpl --enable-amf --enable-ffnvcodec --enable-nvenc --enable-d3d11va \
   --enable-protocol=file,pipe --enable-indev=lavfi --enable-demuxer=mov,h264,rawvideo,pcm_s16le \
-  --enable-muxer=mp4,null,rawvideo,image2 --enable-parser=h264,aac \
+  --enable-muxer=h264,mp4,null,rawvideo,image2 --enable-parser=h264,aac \
   --enable-encoder=rawvideo,wrapped_avframe,libx264,h264_qsv,h264_amf,h264_nvenc,aac,pcm_s16le,png \
   --enable-decoder=wrapped_avframe,h264,rawvideo,aac,pcm_s16le --enable-bsf=h264_metadata,setts,h264_mp4toannexb \
   --enable-filter=color,scale,pad,format,fps,null,anull,aresample,aformat,trim,atrim,gfxcapture,hwdownload,buffer,buffersink,abuffer,abuffersink
+grep -E "CONFIG_(GFXCAPTURE_FILTER|H264_MUXER|PCM_S16LE_DEMUXER|H264_QSV_ENCODER)" config_components.h
 make -j4
 cp ffmpeg.exe ffprobe.exe COPYING.GPLv3 "$root/out/bin/"
 ./ffmpeg.exe -hide_banner -encoders | grep h264
 ./ffmpeg.exe -hide_banner -filters | grep gfxcapture
 objdump -p ffmpeg.exe | grep 'DLL Name'
+./ffmpeg.exe -v error -f lavfi -i color=s=640x360:r=30 -frames:v 30 -c:v libx264 -bsf:v h264_metadata=aud=insert -f h264 sample.h264
+./ffmpeg.exe -v error -framerate 30 -f h264 -i sample.h264 -c:v copy -bsf:v setts=pts=N*40000:dts=N*40000:duration=40000 sample.mp4
+./ffprobe.exe -v error -show_streams sample.mp4
