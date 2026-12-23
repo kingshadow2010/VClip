@@ -1,6 +1,6 @@
 <img src="src/main/resources/assets/vclip/icon.png" width="120" alt="VClip icon">
 
-# VClip 2.1.1
+# VClip 1.0.1
 
 VClip keeps a rolling video of recent gameplay in memory. Press **F8** to save the preceding seconds as an H.264 MP4. Play can continue during the save. **F7** opens the dashboard.
 
@@ -12,7 +12,7 @@ VClip keeps a rolling video of recent gameplay in memory. Press **F8** to save t
 
 1. Use a **Minecraft 1.21.11** client instance with **Java 21**, **Fabric Loader 0.19.3** and **Fabric API 0.141.7+1.21.11**. These are the tested versions. Keep the mod off dedicated servers. Disable the previous ClipX JAR in this instance to avoid two recorders competing for keys and graphics resources. Keep its settings and videos.
 2. Close Minecraft. Open the instance's game folder, the one containing `mods` and `options.txt`. For a standard launcher this is usually `.minecraft`. For a launcher with profiles, use the selected profile's folder.
-3. Download [vclip-2.1.1.jar](https://github.com/kingshadow2010/VClip/releases/download/v2.1.1/vclip-2.1.1.jar) and put it in the **mods** folder. Disable older VClip and ClipX JARs. This release requires [FFmpeg and ffprobe](#ffmpeg-and-ffprobe). On Windows put both executables in `vclip/bin/` inside the game folder.
+3. Download [vclip-1.0.1.jar](https://github.com/kingshadow2010/VClip/releases/download/v1.0.1/vclip-1.0.1.jar) and put it in the **mods** folder. Disable older VClip and ClipX JARs. This release requires [FFmpeg and ffprobe](#ffmpeg-and-ffprobe). On Windows put both executables in `vclip/bin/` inside the game folder.
 4. Enter a world and let the replay timer start. After the desired amount of gameplay, press F8. Find the video in **F7 → My Clips** or the instance's **clips** directory. The first clip can be shorter while the history fills. Click a thumbnail to launch your local MP4 player. The folder icon opens its location. The trash icon asks before permanently deleting the file.
 
 ### FFmpeg and ffprobe
