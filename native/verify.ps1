@@ -1,6 +1,6 @@
 # Run after gradlew.bat clean build windowsJar with Java 21 on PATH.
 $ErrorActionPreference = "Stop"
-$jar = (Resolve-Path "dist/vclip-2.1.2-windows-x64.jar").Path
+$jar = (Resolve-Path "dist/vclip-1.0.2-windows-x64.jar").Path
 $cache = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { "$HOME/.gradle" }
 $gson = (Get-ChildItem "$cache/caches/modules-2/files-2.1/com.google.code.gson/gson" -Recurse -Filter "gson-2.13.2.jar" | Select-Object -First 1).FullName
 if (!$gson) { throw "Build the mod first to populate Gradle's dependency cache" }

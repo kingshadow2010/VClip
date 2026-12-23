@@ -1,6 +1,6 @@
 <img src="src/main/resources/assets/vclip/icon.png" width="120" alt="VClip icon">
 
-# VClip 2.1.2
+# VClip 1.0.2
 
 VClip keeps a rolling video of recent gameplay in memory. Press **F8** to save the preceding seconds as an H.264 MP4. Play can continue during the save. **F7** opens the dashboard.
 
@@ -14,8 +14,8 @@ VClip keeps a rolling video of recent gameplay in memory. Press **F8** to save t
 2. Close Minecraft. Open the instance's game folder, the one containing `mods` and `options.txt`. For a standard launcher this is usually `.minecraft`. For a launcher with profiles, use the selected profile's folder.
 3. Choose **one** JAR and put it in the instance's **mods** folder. Disable previous VClip and ClipX JARs. Keep your settings and clips.
 
-   * **[Windows x64 with FFmpeg included](https://github.com/kingshadow2010/VClip/releases/download/v2.1.2/vclip-2.1.2-windows-x64.jar)**. No separate FFmpeg installation, administrator access, PATH change or first-run download is needed. VClip extracts FFmpeg and ffprobe into a versioned directory under `%USERPROFILE%\.vclip\runtime` and verifies both against SHA-256 checksums. Allow a little extra time on first use. Clear any old manual FFmpeg override in F7 Settings to use the included pair.
-   * **[Standard JAR](https://github.com/kingshadow2010/VClip/releases/download/v2.1.2/vclip-2.1.2.jar)** for external tools on other platforms or your own FFmpeg installation. Follow the instructions below.
+   * **[Windows x64 with FFmpeg included](https://github.com/kingshadow2010/VClip/releases/download/v1.0.2/vclip-1.0.2-windows-x64.jar)**. No separate FFmpeg installation, administrator access, PATH change or first-run download is needed. VClip extracts FFmpeg and ffprobe into a versioned directory under `%USERPROFILE%\.vclip\runtime` and verifies both against SHA-256 checksums. Allow a little extra time on first use. Clear any old manual FFmpeg override in F7 Settings to use the included pair.
+   * **[Standard JAR](https://github.com/kingshadow2010/VClip/releases/download/v1.0.2/vclip-1.0.2.jar)** for external tools on other platforms or your own FFmpeg installation. Follow the instructions below.
 4. Enter a world and let the replay timer start. After the desired amount of gameplay, press F8. Find the video in **F7 → My Clips** or the instance's **clips** directory. The first clip can be shorter while the history fills. Click a thumbnail to launch your local MP4 player. The folder icon opens its location. The trash icon asks before permanently deleting the file.
 
 ### External FFmpeg and ffprobe (standard JAR only)

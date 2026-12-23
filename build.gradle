@@ -4,7 +4,7 @@ plugins {
     id 'fabric-loom' version '1.15.5'
 }
 
-version = '2.1.2'
+version = '1.0.2'
 group = 'dev.vclip'
 
 loom {
