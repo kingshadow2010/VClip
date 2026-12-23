@@ -108,23 +108,7 @@ class ReliabilityTest {
             Thread.sleep(10);
         }
     }
-    @Test void hardwareStallBacksOffWithoutEditingPreferences() {
-        var recovery=new ReplayEngine.Recovery();
-        var cfg=new Settings();
-        cfg.fps=60;
-        assertTrue(recovery.backOff("h264_qsv",60,true));
-        assertTrue(recovery.software);
-        assertEquals(30,recovery.profile(cfg).fps);
-        assertTrue(recovery.backOff("libx264",30,true));
-        assertEquals(24,recovery.profile(cfg).fps);
-        assertFalse(recovery.backOff("libx264",24,true));
-        assertEquals(60,cfg.fps);
-        recovery.reset();
-        assertFalse(recovery.software);
-        assertEquals(60,recovery.profile(cfg).fps);
-    }
-
-    @Test void overloadRestartsAtLowerRateAcrossWorldChanges() throws Exception {
+    @Test void gapPreservesEncoderAndRateAcrossToggle() throws Exception {
         String ff=System.getenv("VCLIP_TEST_FFMPEG");
         Assumptions.assumeTrue(ff!=null);
         var cfg=new Settings();
@@ -140,27 +124,46 @@ class ReliabilityTest {
             long start=System.nanoTime();
             first.frames.submit(first.frames.acquire(),start);
             await(()->first.submitted()==1);
-            first.frames.submit(first.frames.acquire(),start+3_000_000_000L);
-            await(()->engine.live()!=null && engine.live().video()!=first);
-            var recovered=engine.live().video();
-            assertEquals(30,recovered.cfg.fps);
-            assertEquals(60,engine.settings().fps);
-            for(int i=0;i<40;i++){
-                int target=i;
-                await(()->recovered.submitted()>=target);
-                recovered.frames.submit(recovered.frames.acquire(),start+Math.round(i*1e9/30));
-            }
-            await(()->recovered.ring.seconds()>1);
             engine.world(true,true);
-            engine.save();
-            await(()->!engine.saving());
-            assertEquals(1,Storage.scan(cfg.folder(root)).size());
-            engine.levelChanged();
+            Thread.sleep(500); // span multiple control ticks during dimension loading
+            assertSame(first,engine.live().video());
+            assertTrue(engine.live().timeline().paused());
             engine.world(true,false);
-            await(()->engine.live()!=null && engine.live().video()!=recovered);
-            assertEquals(30,engine.live().video().cfg.fps);
-            engine.retry();
-            await(()->engine.live()!=null && engine.live().video().cfg.fps==60);
+            assertFalse(engine.live().timeline().paused());
+            first.frames.submit(first.frames.acquire(),start+3_000_000_000L);
+            await(()->first.submitted()==2);
+            assertSame(first,engine.live().video());
+            assertEquals(179,first.held());
+            assertEquals(60,first.cfg.fps);
+            for(int i=1;i<=240;i++){
+                int target=i+1;
+                await(()->first.submitted()>=target);
+                if (i%60==0) {
+                    engine.world(true,true);
+                    Thread.sleep(500);
+                    assertSame(first,engine.live().video());
+                    assertTrue(engine.live().timeline().paused());
+                    engine.world(true,false);
+                    assertFalse(engine.live().timeline().paused());
+                }
+                first.frames.submit(first.frames.acquire(),start+3_000_000_000L+Math.round(i*2e9/60));
+            }
+            await(()->first.ring.seconds()>6);
+            assertEquals(start,first.snapshot().startNs());
+            assertSame(first,engine.live().video());
+            var clip=first.snapshot();
+            assertTrue(clip.frames()>clip.units().size()-clip.trim());
+            var entry=Muxer.save(first.tools,cfg,root,clip,new byte[clip.frames()*1600],new AtomicBoolean());
+            Processes.run(List.of(first.tools.ffmpeg(),"-v","error","-xerror","-i",entry.path().toString(),"-f","null","-"),30);
+            cfg.recordingEnabled=false;
+            engine.apply(cfg.copy());
+            await(()->engine.live()==null && !engine.applying());
+            cfg.recordingEnabled=true;
+            engine.apply(cfg.copy());
+            await(()->engine.live()!=null);
+            assertEquals(60,engine.live().video().cfg.fps);
+            engine.disconnect();
+            await(()->engine.live()==null);
         }
     }
 

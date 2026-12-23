@@ -11,12 +11,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Muxer {
     private Muxer() {}
+
+    // Piecewise offsets keep regular spans compact. A balanced tree bounds expression
+    // depth even for a long clip with irregular delivery. N is the packet number.
+    private static String offset(Snapshot clip, List<Integer> changes, int lo, int hi) {
+        if (hi-lo==1) {
+            int i=changes.get(lo);
+            return Long.toString(clip.units().get(i).index()-i-clip.units().get(clip.trim()).index());
+        }
+        int mid=(lo+hi)>>>1;
+        return "if(lt(N,"+changes.get(mid)+"),"+offset(clip,changes,lo,mid)+","+offset(clip,changes,mid,hi)+")";
+    }
     public static Storage.Entry save(Tools tools, Settings cfg, Path folder, Snapshot clip, byte[] pcm,
                                      AtomicBoolean cancel) throws IOException, InterruptedException {
         Files.createDirectories(folder);
         long needed = (clip.bytes()+pcm.length)*2 + 8388608;
         if (Files.getFileStore(folder).getUsableSpace() < needed) throw new IOException("Not enough free disk space");
         Path temp = Files.createTempDirectory(folder,".vclip-");
+        Path timing = temp.resolve("timing.txt");
         Path video = temp.resolve("stream.h264"), audio = temp.resolve("audio.raw"), mp4 = temp.resolve("clip.part");
         try {
             try (var out = new BufferedOutputStream(Files.newOutputStream(video))) {
@@ -32,8 +44,18 @@ public final class Muxer {
                 Collections.addAll(cmd,"-f","s16le","-ar","48000","-ac","1","-i",audio.toString(),"-c:a","aac","-b:a","128k");
             }
             // A negative DTS/PTS for the preceding IDR gives decoders pre-roll via an MP4 edit list.
-            String step = "1/("+clip.fps()+"*TB)", pts = "(N-"+clip.trim()+")*"+step;
-            Collections.addAll(cmd,"-c:v","copy","-bsf:v","setts=pts="+pts+":dts="+pts+":duration="+step,
+            String step = "1/("+clip.fps()+"*TB)";
+            List<Integer> changes=new ArrayList<>(List.of(0));
+            for(int i=1;i<clip.units().size();i++)
+                if(clip.units().get(i).index()!=clip.units().get(i-1).index()+1) changes.add(i);
+            String pts="(N+("+offset(clip,changes,0,changes.size())+"))*"+step;
+            String filter="setts=ts='"+pts+"':duration="+step;
+            Collections.addAll(cmd,"-c:v","copy");
+            if(filter.length()>4000) {
+                Files.writeString(timing,filter);
+                Collections.addAll(cmd,"-/bsf:v",timing.toString());
+            } else Collections.addAll(cmd,"-bsf:v",filter);
+            Collections.addAll(cmd,
                     "-video_track_timescale",""+(clip.fps()*1000),"-avoid_negative_ts","disabled",
                     "-use_editlist","1","-movflags","+faststart","-f","mp4",mp4.toString());
             Processes.run(cmd,90,cancel);
@@ -46,7 +68,7 @@ public final class Muxer {
             if (cancel.get()) throw new IOException("Save cancelled");
             return Storage.publish(mp4,cfg,folder,LocalDateTime.now());
         } finally {
-            for (Path p : List.of(video,audio,mp4,temp)) try { Files.deleteIfExists(p); }
+            for (Path p : List.of(video,audio,mp4,timing,temp)) try { Files.deleteIfExists(p); }
             catch (IOException e) { System.getLogger("VClip").log(System.Logger.Level.WARNING,"Temporary file: "+p,e); }
         }
     }

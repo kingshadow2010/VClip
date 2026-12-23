@@ -6,6 +6,7 @@ import dev.vclip.keybind.Keys;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -18,13 +19,21 @@ public final class VClip implements ClientModInitializer {
     private static final GlCapture capture=new GlCapture();
     private static ReplayEngine engine;
     private static boolean vulkan;
-    private static Object level;
+    private static boolean connected;
+    private static long readbackRetry;
     public static ReplayEngine engine(){ return engine; }
     @Override public void onInitializeClient(){
         if(!initialized.compareAndSet(false,true)) return;
         var loader=FabricLoader.getInstance();
         engine=new ReplayEngine(loader.getGameDir().toAbsolutePath().normalize());
         vulkan=loader.isModLoaded("vulkanmod") || Boolean.getBoolean("vclip.windowCapture");
+        // ClientLevel and the local player can both change within one play connection.
+        ClientPlayConnectionEvents.JOIN.register((handler,sender,mc)->connected=true);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler,mc)->{
+            connected=false;
+            readbackRetry=0;
+            if(engine!=null) engine.disconnect();
+        });
         Keys keys=Keys.register();
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
             if(vulkan) {
@@ -35,7 +44,7 @@ public final class VClip implements ClientModInitializer {
                     if(hwnd!=0) {
                         engine.captureWindow(hwnd);
                         update(mc);
-                    } else engine.world(false,true);
+                    } else engine.world(connected,true);
                 }
             }
             keys.tick(mc,engine,()->mc.setScreen(new Dashboard(engine,keys)));
@@ -56,23 +65,20 @@ public final class VClip implements ClientModInitializer {
     }
     private static void update(Minecraft mc) {
         var window=mc.getWindow();
-        if(level!=mc.level) {
-            if (level!=null) engine.levelChanged();
-            level=mc.level;
-        }
         boolean pause=mc.isPaused() || window.isMinimized() || !mc.isWindowActive()
                 || mc.getOverlay()!=null || mc.screen instanceof Dashboard;
-        boolean inWorld=mc.level!=null && mc.player!=null;
-        engine.world(inWorld,pause);
+        boolean inWorld=connected && mc.level!=null && mc.player!=null;
+        engine.world(connected,pause || !inWorld);
         if(vulkan) return;
         var live=engine.live();
         if(live==null || !inWorld) {capture.close();return;}
-        if(pause) return;
+        if(pause || System.nanoTime()<readbackRetry) return;
         try {
             capture.present(live.video(),window.getWidth(),window.getHeight(),live.timeline().time(System.nanoTime()));
         } catch (RuntimeException | LinkageError ex) {
             LoggerFactory.getLogger("VClip").error("Capture stopped",ex);
-            engine.block("OpenGL readback failed · "+ex.getMessage());
+            readbackRetry=System.nanoTime()+2_000_000_000L;
+            engine.notice("Retrying OpenGL readback · "+ex.getMessage());
             capture.close();
         }
     }

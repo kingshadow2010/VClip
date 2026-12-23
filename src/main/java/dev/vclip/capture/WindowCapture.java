@@ -38,8 +38,11 @@ public final class WindowCapture implements AutoCloseable {
             while(!closed) {
                 FrameQueue.Frame frame=queue.awaitFree();
                 try {
-                    if(in.readNBytes(frame.pixels,0,frame.pixels.length)!=frame.pixels.length)
-                        throw new EOFException("Window capture ended");
+                    for(int off=0;off<frame.pixels.length;off+=65536) {
+                        int length=Math.min(65536,frame.pixels.length-off);
+                        if(in.readNBytes(frame.pixels,off,length)!=length)
+                            throw new EOFException("Window capture ended");
+                    }
                     last=clock.time(System.nanoTime());
                     receivedFrame=true;
                     if (!closed && !clock.paused()) {
@@ -49,7 +52,7 @@ public final class WindowCapture implements AutoCloseable {
                 } finally { if(frame!=null) queue.release(frame); }
             }
         } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
-        catch (IOException | RuntimeException ex) { if(!closed) problem=ex.toString(); }
+        catch (IOException | RuntimeException | OutOfMemoryError ex) { if(!closed) problem=ex.toString(); }
     }
 
     public boolean targets(long handle) { return hwnd==handle; }

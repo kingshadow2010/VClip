@@ -44,11 +44,12 @@ class WindowCaptureTest {
                     Thread.sleep(50);
                 }
                 assertTrue(video.ring.count()>=360);
-                assertTrue(video.submitted()-video.repeated()>10);
-                var result=Muxer.save(tools,s,root,video.snapshot(),new byte[0],new AtomicBoolean());
+                var clip=video.snapshot();
+                assertTrue(clip.frames()<=240 && clip.seconds()>1.8);
+                var result=Muxer.save(tools,s,root,clip,new byte[0],new AtomicBoolean());
                 String count=Processes.run(java.util.List.of(tools.ffprobe(),"-v","error","-count_frames",
                         "-show_entries","stream=nb_read_frames","-of","csv=p=0",result.path().toString()),20);
-                assertEquals("240",count);
+                assertEquals(""+(clip.units().size()-clip.trim()),count);
             }
         } finally {
             SwingUtilities.invokeAndWait(() -> { timer.stop(); frame.dispose(); });

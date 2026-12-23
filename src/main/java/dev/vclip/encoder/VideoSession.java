@@ -15,12 +15,14 @@ public final class VideoSession implements AutoCloseable {
     public final ReplayRing ring;
     public final FrameQueue frames;
     public final String inputFormat;
+    // All encoders run without B frames. Each access unit consumes one capture timestamp.
+    private final java.util.concurrent.ArrayBlockingQueue<Long> slots = new java.util.concurrent.ArrayBlockingQueue<>(512);
     private final Process process;
     private final Thread writer, reader, errors;
     private final Processes.Tail tail = new Processes.Tail();
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
-    private volatile boolean closing, overloaded;
-    private volatile long origin, submitted, repeated;
+    private volatile boolean closing;
+    private volatile long origin, submitted, held;
     private final WriteWatchdog watchdog = new WriteWatchdog();
 
     public VideoSession(Settings cfg, Tools tools, String codec) throws IOException {
@@ -40,10 +42,10 @@ public final class VideoSession implements AutoCloseable {
         reader = Thread.ofPlatform().daemon().name("VClip H.264").start(() -> {
             try (InputStream in = process.getInputStream()) {
                 new AccessUnits((data, key) -> {
-                    ring.append(data, key);
+                    ring.append(data, key, slots.remove());
                 }).read(in);
                 if (!closing) failure.compareAndSet(null, new IOException("Encoder stopped"));
-            } catch (Exception e) { if (!closing) failure.compareAndSet(null,e); }
+            } catch (Exception | OutOfMemoryError e) { if (!closing) failure.compareAndSet(null,e); }
         });
         writer = Thread.ofPlatform().daemon().name("VClip frames").start(this::feed);
     }
@@ -53,38 +55,38 @@ public final class VideoSession implements AutoCloseable {
     }
 
     private void feed() {
-        FrameQueue.Frame previous = null;
+        long nextSlot=0;
         try (OutputStream pipe = process.getOutputStream()) {
             while (!closing) {
                 var frame = frames.poll();
                 if (frame == null) continue;
-                if (previous == null) origin = frame.nanos;
+                if (nextSlot == 0) origin = frame.nanos;
                 long target = slot(frame.nanos, origin, cfg.fps);
-                if (target < submitted) {
+                if (target < nextSlot) {
                     frames.dropped.increment();
                     frames.release(frame);
                     continue;
                 }
-                if (target - submitted > 2L * cfg.fps) {
-                    overloaded = true;
-                    throw new IOException("Capture interrupted for over two seconds");
-                }
-                while (submitted < target && !closing) {
-                    send(pipe, previous);
-                    repeated++;
-                }
-                if (closing) break;
+                held += target-nextSlot;
+                // Let the player hold the previous picture for missed slots.
+                // Re-encoding those pixels here would starve incoming frames.
+                slots.add(target);
                 send(pipe, frame);
-                if (previous != null) frames.release(previous);
-                previous = frame;
+                frames.release(frame);
+                nextSlot = target+1;
             }
-        } catch (Exception e) { if (!closing) failure.compareAndSet(null,e); }
+        } catch (Exception | OutOfMemoryError e) { if (!closing) failure.compareAndSet(null,e); }
     }
 
     private void send(OutputStream pipe, FrameQueue.Frame frame) throws IOException {
         watchdog.begin(System.nanoTime());
         try {
-            pipe.write(frame.pixels);
+            // Windows FileOutputStream may allocate a native scratch buffer for
+            // each write. Bound it even at 4K and measure progress per chunk.
+            for (int off=0;off<frame.pixels.length;off+=65536) {
+                pipe.write(frame.pixels,off,Math.min(65536,frame.pixels.length-off));
+                watchdog.begin(System.nanoTime());
+            }
             pipe.flush();
             submitted++;
         } finally {
@@ -92,7 +94,7 @@ public final class VideoSession implements AutoCloseable {
         }
     }
 
-    // One timer per pipe write. Catch-up can span many successful frames.
+    // Only a lack of progress should trip the input watchdog.
     static final class WriteWatchdog {
         private volatile long start;
         void begin(long now) { start = now; }
@@ -104,28 +106,32 @@ public final class VideoSession implements AutoCloseable {
     }
 
     public long submitted() { return submitted; }
-    public long repeated() { return repeated; }
+    public long held() { return held; }
     public long origin() { return origin; }
-    public boolean overloaded() { return overloaded; }
+
     public String error() {
         Throwable cause = failure.get();
         if (cause != null || !process.isAlive())
             return (cause == null ? "Encoder exited" : cause.toString()) + " " + tail;
         if (watchdog.stalled(System.nanoTime())) {
-            overloaded = true;
             return "FFmpeg input stalled (" + codec + ")";
         }
         if (submitted > 2L*cfg.fps && (!ring.hasKeyframe() || submitted-ring.count()>3L*cfg.fps))
             return "No decodable IDR frames. Check bitrate and memory.";
         return null;
     }
-    public ReplayRing.Snapshot snapshot() { return ring.snapshot(origin); }
+    public ReplayRing.Snapshot snapshot() {
+        synchronized (ring) { return ring.snapshot(origin); }
+    }
     /** Let already captured PBO frames reach the encoder without including gameplay after the key press. */
     public ReplayRing.Snapshot snapshot(long requestedNs,boolean paused) throws InterruptedException {
-        long end=1+(long)Math.floor((requestedNs-origin)*(double)cfg.fps/1e9);
+        long base=origin;
+        long end=1+(long)Math.floor((requestedNs-base)*(double)cfg.fps/1e9);
         long deadline=System.nanoTime()+400_000_000L;
-        while(!paused && !closing && ring.count()<end && System.nanoTime()<deadline) Thread.sleep(4);
-        return ring.snapshot(origin,end);
+        while(!paused && !closing && ring.endSlot()<end && System.nanoTime()<deadline) Thread.sleep(4);
+        synchronized (ring) {
+            return ring.snapshot(base,end);
+        }
     }
 
     @Override public void close() {

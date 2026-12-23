@@ -124,7 +124,7 @@ abstract class Preferences extends Dialogs {
             number("Width","Even value · 160 to 3840 px",draft.customWidth,i->draft.customWidth=i);
             number("Height","Even value · 90 to 2160 px",draft.customHeight,i->draft.customHeight=i);
         }
-        options("Frame rate",draft.fps==120?"720p max · slower capture repeats frames":"Target frames per second",""+draft.fps,s->draft.fps=Integer.parseInt(s),"24","30","48","60","120");
+        options("Frame rate",draft.fps==120?"720p max · slower capture held slots frames":"Target frames per second",""+draft.fps,s->draft.fps=Integer.parseInt(s),"24","30","48","60","120");
         options("Video quality","Select Custom to enter a bitrate",draft.quality,s->draft.quality=s,
             "very_low","low","medium","high","ultra","custom");
         setting("Bitrate in Mbps","0.5 to 100 · editing switches to Custom",Double.toString(draft.kbps()/1000.),s->{draft.bitrateMbps=Double.parseDouble(s);draft.quality="custom";});
@@ -167,8 +167,8 @@ abstract class Preferences extends Dialogs {
         row+=14;section("LIVE DIAGNOSTICS");
         var live=engine.live();
         info("Estimated replay allocation",bytes(memory())+" including held snapshots   ·   Excludes driver, process and UI memory");
-        info("Frame pacing",live==null?engine.status():live.video().submitted()+" sent   ·   "+live.video().ring.count()+" encoded   ·   "+
-            live.video().repeated()+" repeated   ·   "+live.video().frames.dropped.sum()+" dropped");
+        info("Frame pacing",live==null?engine.status():live.video().ring.recentFps()+" FPS   /   "+live.video().submitted()+" sent   ·   "+live.video().ring.count()+" encoded   ·   "+
+            live.video().held()+" held   ·   "+live.video().frames.dropped.sum()+" dropped");
         info("Encoder", (live==null?"Idle":codec(live.video().codec))+"   ·   "+(engine.lastSaveMs>0?"Last save took "+engine.lastSaveMs+" ms":"No saves this session"));
         info("Frame source",engine.windowMode()?"Windows Graphics Capture":"OpenGL · asynchronous readback");
     }

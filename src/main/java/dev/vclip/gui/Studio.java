@@ -135,7 +135,7 @@ public final class Studio extends Preferences {
             x+24,y+59,14,SUB,false,w-215);
         int gap=(w-210)/4;
         String[] values={label(cfg.quality),cfg.width()+" × "+cfg.height(),(live==null?cfg.fps:live.video().cfg.fps)+" FPS",live==null?"Offline":codec(live.video().codec)};
-        String[] titles={"Profile","Resolution","Frame rate","Encoder"};
+        String[] titles={"Profile","Resolution","Target rate","Encoder"};
         for(int i=0;i<4;i++){
             text(titles[i],x+24+gap*i,y+hero-51,13,SUB,false,gap-4);
             text(values[i],x+24+gap*i,y+hero-27,15,INK,true,gap-3);

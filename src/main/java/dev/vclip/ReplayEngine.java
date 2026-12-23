@@ -37,38 +37,7 @@ public final class ReplayEngine implements AutoCloseable {
     private volatile String blocked="", status="Starting", diagnostics="", audioError="";
     private volatile Notice notice=new Notice("",0);
     private volatile long retryAt;
-    private final Recovery recovery = new Recovery();
-
-    // Keep overload decisions across level changes. Explicit Retry restores the requested profile.
-    static final class Recovery {
-        boolean software;
-        int fpsLimit = Integer.MAX_VALUE;
-
-        void reset() {
-            software = false;
-            fpsLimit = Integer.MAX_VALUE;
-        }
-
-        boolean backOff(String codec, int fps, boolean overloaded) {
-            boolean change = !codec.equals("libx264");
-            software = true;
-            if (overloaded && fps > 30) {
-                fpsLimit = 30;
-                change = true;
-            } else if (overloaded && !change && fps > 24) {
-                fpsLimit = 24;
-                change = true;
-            }
-            return change;
-        }
-
-        Settings profile(Settings requested) {
-            if (requested.fps <= fpsLimit) return requested;
-            Settings effective = requested.copy();
-            effective.fps = fpsLimit;
-            return effective;
-        }
-    }
+    private boolean softwareFallback;
     private int failures;
     public volatile long lastSaveMs, snapshotBytes;
 
@@ -123,16 +92,20 @@ public final class ReplayEngine implements AutoCloseable {
             notice(reason);
         }
     }
-    public void levelChanged(){
+    public void disconnect(){
+        world(false,true);
+        if(closed) return;
         control.execute(()->{
             retryAt=0;
+            softwareFallback=false;
+            failures=0;
             stop();
         });
     }
     public void retry(){
         control.execute(()->{
             blocked="";
-            recovery.reset();
+            softwareFallback=false;
             retryAt=0;
             failures=0;
             stop();
@@ -152,7 +125,7 @@ public final class ReplayEngine implements AutoCloseable {
                 if (restart) {
                     stop();
                     retryAt=0;
-                    recovery.reset();
+                    softwareFallback=false;
                     failures=0;
                 }
                 config=next;
@@ -183,30 +156,44 @@ public final class ReplayEngine implements AutoCloseable {
         if(closed) return;
         try {
             if(!world || !config.recordingEnabled || !blocked.isEmpty()) { stop(); return; }
-            if(windowCapture!=null && !windowCapture.targets(windowHandle)) stop();
+
             if(live!=null){
                 String problem=live.video.error();
                 if(problem!=null && !paused) {
                     VideoSession failed=live.video;
-                    LOG.warn("Encoder {} at {} FPS failed after {} frames ({} repeats): {}",
-                            failed.codec, failed.cfg.fps, failed.submitted(), failed.repeated(), problem);
-                    if (recovery.backOff(failed.codec, failed.cfg.fps, failed.overloaded())) {
+                    LOG.warn("Encoder {} at {} FPS failed after {} frames ({} held slots): {}",
+                            failed.codec, failed.cfg.fps, failed.submitted(), failed.held(), problem);
+                    if (!failed.codec.equals("libx264")) {
+                        softwareFallback=true;
                         stop();
                         retryAt=0;
                         status="Recovering";
                         diagnostics=problem;
-                        notice("Restarting replay with software at "+recovery.profile(config).fps+" FPS");
+                        notice("Restarting replay with software at "+config.fps+" FPS");
                         return;
                     }
                     throw new IllegalStateException(problem);
                 }
-                if (windowCapture!=null && !paused) {
-                    String issue=windowCapture.error();
-                    if(issue!=null) throw new IllegalStateException(issue);
+                if (windowMode() && !paused) {
+                    if(windowCapture!=null && (!windowCapture.targets(windowHandle) || windowCapture.error()!=null)) {
+                        LOG.warn("Reopening Windows capture: {}",windowCapture.error());
+                        windowCapture.close();
+                        windowCapture=null;
+                        retryAt=System.nanoTime()+1_000_000_000L;
+                        notice("Reconnecting window capture");
+                    }
+                    if(windowCapture==null && System.nanoTime()>=retryAt) {
+                        try {
+                            windowCapture=new WindowCapture(windowHandle,live.video,live.timeline);
+                        } catch(java.io.IOException ex) {
+                            retryAt=System.nanoTime()+5_000_000_000L;
+                            error("Retrying window capture",ex);
+                        }
+                    }
                 }
                 if(live.video.ring.seconds()>0 && !status.equals("Active")) {
                     status="Active";
-                    notice("Replay buffer started · "+live.video.codec);
+                    notice("Replay buffer started · "+live.video.codec+" · "+live.video.cfg.fps+" FPS");
                 }
                 if(live.video.ring.count()>live.video.cfg.fps*10L) failures=0;
                 return;
@@ -214,8 +201,8 @@ public final class ReplayEngine implements AutoCloseable {
             if(System.nanoTime()<retryAt || paused) return;
             status="Testing encoders";
             Tools tools=Tools.find(config,game);
-            Settings profile=recovery.profile(config);
-            String codec=tools.select(profile,recovery.software,s->{
+            Settings profile=config;
+            String codec=tools.select(profile,softwareFallback,s->{
                 diagnostics=s;
                 if(config.verbose) LOG.info("{}",s);
             });
@@ -229,6 +216,7 @@ public final class ReplayEngine implements AutoCloseable {
                 if(windowMode()) windowCapture=new WindowCapture(windowHandle,session,clock);
                 AudioHistory audio=new AudioHistory(profile,clock,s->{ audioError=s; notice(s); });
                 live=new Live(session,clock,audio);
+                clock.pause(paused,System.nanoTime());
                 status="Warming up";
                 LOG.info("Started {} {}x{} {}fps {} kbps",codec,profile.width(),profile.height(),profile.fps,profile.kbps());
             } catch (Exception e) {session.close(); throw e;}
@@ -258,10 +246,6 @@ public final class ReplayEngine implements AutoCloseable {
         if(active==null || active.video.ring.seconds()==0){notice("No frames ready · "+status());return;}
         AtomicBoolean cancel=new AtomicBoolean();
         if(!saving.compareAndSet(null,cancel)){notice("Already saving a clip");return;}
-        if(cfg.fps!=active.video.cfg.fps) {
-            cfg=cfg.copy();
-            cfg.fps=active.video.cfg.fps;
-        }
         if(!cfg.captureKey().equals(active.video.cfg.captureKey())) cfg=active.video.cfg;
         final Settings target=cfg;
         long requested=active.timeline.time(System.nanoTime());
