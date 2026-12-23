@@ -1,0 +1,40 @@
+name: Package media inputs
+on:
+  push:
+    branches: [media-build]
+    paths: [.github/workflows/compact.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wait for Windows compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in {1..80}; do
+            state=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/51292512242 --jq '.status')
+            if [ "$state" = completed ]; then break; fi
+            sleep 10
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51292512242
+          name: windows-media
+      - name: Keep AMD headers and license, omit unused SDK binaries and samples
+        run: |
+          tar xf out/media-source.tar
+          du -h sources/*
+          tar xzf sources/amf.tar.gz --wildcards '*/amf/public/include/*' '*/LICENSE.txt'
+          tar czf sources/amf.tar.gz AMF-*/amf/public/include AMF-*/LICENSE.txt
+          tar cf out/media-source.tar sources
+          du -h out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compact
+          path: out
+          retention-days: 7
