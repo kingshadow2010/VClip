@@ -8,7 +8,11 @@ export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 export CFLAGS="-O2"
 export LDFLAGS="-static"
 fetch() {
-  curl -fsSL --retry 4 "https://codeload.github.com/$2/tar.gz/$3" -o "sources/$1.tar.gz"
+  if [[ -n "${VCLIP_SOURCES:-}" ]]; then
+    cp "$VCLIP_SOURCES/$1.tar.gz" "sources/$1.tar.gz"
+  else
+    curl -fsSL --retry 4 "https://codeload.github.com/$2/tar.gz/$3" -o "sources/$1.tar.gz"
+  fi
   mkdir -p "work/$1"
   tar xzf "sources/$1.tar.gz" -C "work/$1" --strip-components=1
 }
@@ -18,6 +22,8 @@ fetch nv FFmpeg/nv-codec-headers f2053071ea93137255b6dcf42e9b4c9e0965a44e
 fetch amf GPUOpen-LibrariesAndSDKs/AMF 57ee0cfb0e1a08d9041f77435653794c1b012be0
 fetch vpl intel/libvpl ec718e8ede859f16d29c3cdeba3a3025031bc83d
 fetch zlib madler/zlib da607da739fa6047df13e66a2af6b8bec7c2a498
+# Only AMF's public headers are used. Exclude the SDK samples and binary payloads.
+tar czf sources/amf.tar.gz -C work amf/amf/public/include amf/LICENSE.txt
 cp native/build.sh .github/workflows/media.yml sources/
 pacman -Q >sources/toolchain.txt
 tar cf out/media-source.tar sources

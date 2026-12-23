@@ -1,8 +1,10 @@
+import java.security.MessageDigest
+import java.security.DigestInputStream
 plugins {
     id 'fabric-loom' version '1.15.5'
 }
 
-version = '2.1.1'
+version = '2.1.2'
 group = 'dev.vclip'
 
 loom {
@@ -82,21 +84,37 @@ test {
     testLogging { events 'passed', 'skipped', 'failed'; showStandardStreams = true }
 }
 
-// Personal offline package. The ordinary build remains codec-free.
+// Build the small external-tools JAR as usual, plus a self-contained Windows variant.
 if (!project.hasProperty('bench')) {
+    def binaries = file('dist/windows-media')
+    def pins = file('native/checksums.sha256')
     tasks.register('windowsJar', Zip) {
         dependsOn remapJar
         archiveFileName = "vclip-${project.version}-windows-x64.jar"
         destinationDirectory = layout.projectDirectory.dir('dist')
+        inputs.file(pins)
         from({ zipTree(tasks.remapJar.archiveFile.get().asFile) })
-        def binaries = file('dist/install/vclip/bin')
-        def names = ['ffmpeg.exe','ffprobe.exe','LICENSE','README.txt']
+        def names = ['ffmpeg.exe','ffprobe.exe','COPYING.GPLv3','NOTICE.txt']
         doFirst {
-            names.each { if (!new File(binaries,it).isFile()) throw new GradleException("Missing $it in $binaries") }
+            def expected = pins.readLines().collectEntries { line ->
+                def fields = line.tokenize()
+                [(fields[1]): fields[0]]
+            }
+            names.each { name ->
+                def binary = new File(binaries, name)
+                if (!binary.isFile()) throw new GradleException("Missing $binary")
+                def digest = MessageDigest.getInstance("SHA-256")
+                binary.withInputStream { stream ->
+                    new DigestInputStream(stream, digest).transferTo(OutputStream.nullOutputStream())
+                }
+                if (digest.digest().encodeHex().toString() != expected[name])
+                    throw new GradleException("Unexpected content for $name. Check native/checksums.sha256")
+            }
         }
         from(binaries) {
             include names
             into 'dev/vclip/native/win64'
         }
+        from(pins) { into 'dev/vclip/native/win64' }
     }
 }

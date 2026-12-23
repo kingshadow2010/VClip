@@ -144,7 +144,7 @@ class ReplayTest {
             Path folder=root.resolve("video"+fps);
             long start=System.nanoTime();
             try (var session=new VideoSession(cfg,tools,codec)) {
-                for(int i=0;i<fps*6+12;i++){
+                for(int i=0;i<fps*6+24;i++){
                     while(session.submitted()<i){
                         if(session.error()!=null) fail(session.error());
                         if(System.nanoTime()-start>60_000_000_000L) fail("timeout");
@@ -155,7 +155,8 @@ class ReplayTest {
                     java.util.Arrays.fill(f.pixels,(byte)(i%255));
                     session.frames.submit(f,start+Math.round(i*1e9/fps));
                 }
-                for(int i=0;i<100 && session.ring.count()<fps*6;i++) Thread.sleep(20);
+                // Cross the exact GOP boundary so the clip exercises pre-roll trimming even with encoder latency.
+                for(int i=0;i<100 && session.ring.count()<=fps*6;i++) Thread.sleep(20);
                 System.out.printf("720p%d %s: %d submitted / %d parsed in %.2fs, %d bytes, error=%s%n",
                     fps,codec,session.submitted(),session.ring.count(),(System.nanoTime()-start)/1e9,session.ring.bytes(),session.error());
                 var snapshot=session.snapshot();

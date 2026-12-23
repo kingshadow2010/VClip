@@ -8,8 +8,6 @@ import java.util.HexFormat;
 /** Called only by the replay and library workers. Publish verified files in one rename. */
 final class BundledTools {
     private static final String ROOT = "/dev/vclip/native/win64/";
-    private static final String FFMPEG = "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07";
-    private static final String FFPROBE = "df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08";
     private static Tools ready;
 
     static boolean available() {
@@ -19,14 +17,30 @@ final class BundledTools {
     }
 
     static synchronized Tools install() throws IOException {
-        Path dir = Path.of(System.getProperty("user.home"), ".vclip", "runtime", "gyan-9.1-win64");
-        Path ff = dir.resolve("ffmpeg.exe"), probe = dir.resolve("ffprobe.exe");
-        if (ready != null && Files.isExecutable(ff) && Files.isExecutable(probe)) return ready;
+        if (ready != null && Files.isExecutable(Path.of(ready.ffmpeg()))
+                && Files.isExecutable(Path.of(ready.ffprobe()))) return ready;
+        var hashes = new java.util.HashMap<String,String>();
+        try (InputStream input = BundledTools.class.getResourceAsStream(ROOT+"checksums.sha256")) {
+            if (input == null) throw new IOException("Missing VClip runtime checksums. Reinstall the Windows JAR.");
+            for (String line : new String(input.readAllBytes(), java.nio.charset.StandardCharsets.US_ASCII).lines().toList()) {
+                String[] parts = line.split(" +", 2);
+                if (parts.length != 2 || !parts[0].matches("[0-9a-f]{64}"))
+                    throw new IOException("Invalid VClip runtime checksums");
+                hashes.put(parts[1], parts[0]);
+            }
+        }
+        String ff = hashes.get("ffmpeg.exe"), probe = hashes.get("ffprobe.exe");
+        if (ff == null || probe == null) throw new IOException("Incomplete VClip runtime checksums");
+        Path dir = Path.of(System.getProperty("user.home"), ".vclip", "runtime",
+                "win64-" + ff.substring(0,12) + "-" + probe.substring(0,12));
         try {
             Files.createDirectories(dir);
-            ensure(ff, FFMPEG);
-            ensure(probe, FFPROBE);
-            return ready = new Tools(ff.toString(), probe.toString());
+            for (String name : new String[]{"COPYING.GPLv3", "NOTICE.txt", "ffmpeg.exe", "ffprobe.exe"}) {
+                String hash = hashes.get(name);
+                if (hash == null) throw new IOException("Missing checksum for " + name);
+                ensure(dir.resolve(name), hash);
+            }
+            return ready = new Tools(dir.resolve("ffmpeg.exe").toString(), dir.resolve("ffprobe.exe").toString());
         } catch (IOException ex) {
             throw new IOException("Cannot prepare FFmpeg in " + dir + ". Check free space and permissions. " + ex.getMessage(), ex);
         }
