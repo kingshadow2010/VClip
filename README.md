@@ -10,12 +10,23 @@ VClip keeps a rolling video of recent gameplay in memory. Press **F8** to save t
 
 ## Installation
 
-1. Use a **Minecraft 1.21.11** client instance with **Java 21**, **Fabric Loader 0.19.3** and **Fabric API 0.141.7+1.21.11**. These are the tested versions. Keep the mod off dedicated servers. Disable the previous ClipX JAR in this instance to avoid two recorders competing for keys and graphics resources. Keep its settings and videos.
+Choose the file for your exact Minecraft release. All files use mod version **1.0.4**. The five new ports are client builds with external media tools. They have not been playtested in Minecraft.
+
+| Minecraft | Java | Fabric API for that game version | File |
+| --- | --- | --- | --- |
+| 1.21 | 21 | 0.102.0 | vclip-mc1.21-1.0.4.jar |
+| 1.21.11 | 21 | 0.141.7 | vclip-1.0.4.jar or vclip-1.0.4-windows-x64.jar |
+| 26.1 | 25 | 0.145.1 | vclip-mc26.1-1.0.4.jar |
+| 26.2 | 25 | 0.161.2 | vclip-mc26.2-1.0.4.jar |
+| 26.3 | 25 | 0.170.0 | vclip-mc26.3-1.0.4.jar |
+| 26.4 | 25 | 0.169.4 | vclip-mc26.4-1.0.4.jar |
+
+1. Download from the [1.0.4 release](https://github.com/kingshadow2010/VClip/releases/tag/v1.0.4). Install Fabric Loader 0.20.1 or later and the matching Fabric API. The original 1.21.11 release also supports Loader 0.19.3. Keep the mod off dedicated servers. Disable the previous ClipX JAR in this instance to avoid two recorders competing for keys and graphics resources. Keep its settings and videos.
 2. Close Minecraft. Open the instance's game folder, the one containing `mods` and `options.txt`. For a standard launcher this is usually `.minecraft`. For a launcher with profiles, use the selected profile's folder.
 3. Choose **one** JAR and put it in the instance's **mods** folder. Disable previous VClip and ClipX JARs. Keep your settings and clips.
 
-   * **[Windows x64 with FFmpeg included](https://github.com/kingshadow2010/VClip/releases/download/v1.0.4/vclip-1.0.4-windows-x64.jar)**. No separate FFmpeg installation, administrator access, PATH change or first-run download is needed. VClip extracts FFmpeg and ffprobe into a versioned directory under `%USERPROFILE%\.vclip\runtime` and verifies both against SHA-256 checksums. Allow a little extra time on first use. Clear any old manual FFmpeg override in F7 Settings to use the included pair.
-   * **[Standard JAR](https://github.com/kingshadow2010/VClip/releases/download/v1.0.4/vclip-1.0.4.jar)** for external tools on other platforms or your own FFmpeg installation. Follow the instructions below.
+   * **1.21.11 only** [Windows x64 with FFmpeg included](https://github.com/kingshadow2010/VClip/releases/download/v1.0.4/vclip-1.0.4-windows-x64.jar). No separate FFmpeg installation, administrator access, PATH change or first-run download is needed. VClip extracts FFmpeg and ffprobe into a versioned directory under `%USERPROFILE%\.vclip\runtime` and verifies both against SHA-256 checksums. Allow a little extra time on first use. Clear any old manual FFmpeg override in F7 Settings to use the included pair.
+   * **Standard builds** use external FFmpeg and ffprobe. Choose the matching file in the table above or the original [1.21.11 standard JAR](https://github.com/kingshadow2010/VClip/releases/download/v1.0.4/vclip-1.0.4.jar) for external tools on other platforms or your own FFmpeg installation. Follow the instructions below.
 4. Enter a world and let the replay timer start. After the desired amount of gameplay, press F8. Find the video in **F7 → My Clips** or the instance's **clips** directory. The first clip can be shorter while the history fills. Click a thumbnail to launch your local MP4 player. The folder icon opens its location. The trash icon asks before permanently deleting the file.
 
 ### External FFmpeg and ffprobe (standard JAR only)
@@ -57,7 +68,7 @@ Open **Options → Controls → Key Binds → VClip** or click **Keybinds** on t
 
 ## Build and verify
 
-Use a JDK 21 with JAVA_HOME set, the included Gradle 9.2.1 wrapper and an internet connection for the first dependency resolution. The project uses Fabric Loom 1.15.5 and official Mojang mappings.
+Run Gradle 9.8.2 with JDK 25 and install a JDK 21 toolchain for the older releases. Fabric Loom 1.19.7 uses official mappings for 1.21 and 1.21.11 and the unobfuscated game for 26.x. The default target is 1.21.11. To build another target, run `./gradlew -Pmc=26.4 build` and replace 26.4 with an exact release from the table. Outputs go to `build/<mc>/libs/`. The Gradle adapter task generates client sources under the target build directory. Edit the original client code and gradle/ports.gradle together. Use the default target for the benchmark runner and bundled Windows build.
 
 ```powershell
 $env:VCLIP_TEST_FFMPEG = (Resolve-Path '.\dist\install\vclip\bin\ffmpeg.exe').Path
@@ -65,4 +76,6 @@ $env:VCLIP_TEST_FFMPEG = (Resolve-Path '.\dist\install\vclip\bin\ffmpeg.exe').Pa
 .\gradlew.bat runClient
 ```
 
-For a standalone checkout, set VCLIP_TEST_FFMPEG to your installed FFmpeg instead. On Linux or macOS run `./gradlew clean build`. Without the variable the external codec tests are skipped. The normal development client uses `run` and the usual FFmpeg search paths. The test report is in `build/reports/tests/test/index.html`.
+For a standalone checkout, set VCLIP_TEST_FFMPEG to your installed FFmpeg instead. On Linux or macOS run `./gradlew clean build`. Without the variable the external codec tests are skipped. The normal development client uses `run` and the usual FFmpeg search paths. The test report is in `build/<mc>/reports/tests/test/index.html`.
+
+Build each target sequentially in a shared checkout. After building all six, run `./gradle/verify-ports.ps1` from PowerShell to check the standard JARs and print SHA-256 hashes.

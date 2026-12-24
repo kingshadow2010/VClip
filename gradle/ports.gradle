@@ -1,0 +1,113 @@
+// Keep game API substitutions out of the recorder and fail on stale source anchors.
+def target = providers.gradleProperty('mc').get()
+def adapt = tasks.register('adaptClient') {
+    def input = file('src/client/java')
+    def output = layout.buildDirectory.dir('generated/client').get().asFile
+    inputs.dir input
+    inputs.file 'gradle/ports.gradle'
+    inputs.property 'target', target
+    outputs.dir output
+    doLast {
+        input.eachFileRecurse(groovy.io.FileType.FILES) { src ->
+            def dest = new File(output, input.toPath().relativize(src.toPath()).toString())
+            dest.parentFile.mkdirs()
+            def code = src.getText('UTF-8')
+            def edit = { String before, String after ->
+                if (!code.contains(before)) throw new GradleException("Missing $before in $src")
+                code = code.replace(before,after)
+            }
+            def client = src.name == 'VClip.java'
+            def keys = src.name == 'Keys.java'
+            def screen = src.name == 'Dashboard.java'
+            def hook = src.name == 'PresentMixin.java'
+            if (target == '1.21') {
+                if (screen || keys || client) edit('Identifier','ResourceLocation')
+                if (keys) edit('KeyMapping.Category category=KeyMapping.Category.register(ResourceLocation.fromNamespaceAndPath("vclip","controls"))','String category="key.category.vclip.controls"')
+                if (client) {
+                    edit('hud.HudElementRegistry','HudRenderCallback')
+                    edit('HudElementRegistry.addLast(ResourceLocation.fromNamespaceAndPath("vclip","status"),','HudRenderCallback.EVENT.register(')
+                    edit('getWindow().handle()', 'getWindow().getWindow()')
+                    edit('window.isMinimized()', 'org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(window.getWindow(),org.lwjgl.glfw.GLFW.GLFW_ICONIFIED)!=0')
+                }
+                if (screen) {
+                    edit('import net.minecraft.client.input.*;', '')
+                    edit('import net.minecraft.client.renderer.RenderPipelines;', '')
+                    edit('DynamicTexture("VClip",','DynamicTexture(')
+                    edit('MemoryUtil.memIntBuffer(texture.getPixels().getPointer(),data.length).put(data);','for(int i=0;i<data.length;i++) texture.getPixels().setPixelRGBA(i%tw,i/tw,data[i]);')
+                    edit('RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height','TEXTURE,0,0,width,height,0f,0f')
+                    edit('MouseButtonEvent e,boolean doubleClick','double mx,double my,int button')
+                    edit('e.button()==0)ui.click(x(e.x()),y(e.y()))','button==0)ui.click(x(mx),y(my))')
+                    edit('CharacterEvent event','char character,int modifiers')
+                    edit('event.codepointAsString()', 'String.valueOf(character)')
+                    edit('KeyEvent e','int key,int scan,int modifiers')
+                    edit('e.modifiers()', 'modifiers')
+                    edit('switch(e.key())','switch(key)')
+                }
+            } else {
+                def surfaces = target != '26.1'
+                def sdl = target in ['26.3','26.4']
+                if (hook) {
+                    def type = !surfaces ? 'com.mojang.blaze3d.systems.RenderSystem' :
+                        sdl ? 'com.mojang.renderpearl.backend.opengl.GlSurface' : 'com.mojang.blaze3d.opengl.GlSurface'
+                    edit('com.mojang.blaze3d.platform.Window',type)
+                    edit('Window.class',type.tokenize('.').last()+'.class')
+                    edit('updateDisplay', surfaces ? 'present' : 'flipFrame')
+                    if (!surfaces) edit('private void','private static void')
+                }
+                if (keys) {
+                    edit('keybinding.v1.KeyBindingHelper','keymapping.v1.KeyMappingHelper')
+                    edit('KeyBindingHelper.registerKeyBinding','KeyMappingHelper.registerKeyMapping')
+                    if (sdl) {
+                        edit('org.lwjgl.glfw.GLFW','com.mojang.blaze3d.platform.InputConstants')
+                        edit('GLFW.GLFW_KEY_UNKNOWN','InputConstants.UNKNOWN.getValue()')
+                        edit('GLFW.GLFW_KEY_', 'InputConstants.KEY_')
+                    }
+                }
+                if (client || screen) edit('GuiGraphics','GuiGraphicsExtractor')
+                if (surfaces && (client || keys)) edit('mc.screen','mc.gui.screen()')
+                if (client) {
+                    edit('g.drawString(', 'g.text(')
+                    if (target == '26.4') edit('(graphics,delta)->hud(graphics)','VClip::hud')
+                    if (surfaces) {
+                        edit('mc.options.hideGui','mc.gui.hud.isHidden()')
+                        edit('mc.getOverlay()', 'mc.gui.overlay()')
+                        edit('mc.setScreen(', 'mc.gui.setScreen(')
+                        def vk = sdl ? '(org.lwjgl.sdl.SDLVideo.SDL_GetWindowFlags(mc.getWindow().handle()) & org.lwjgl.sdl.SDLVideo.SDL_WINDOW_VULKAN)!=0' :
+                            'org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(mc.getWindow().handle(),org.lwjgl.glfw.GLFW.GLFW_CLIENT_API)==org.lwjgl.glfw.GLFW.GLFW_NO_API'
+                        edit('if(vulkan) {',"if(vulkan || ($vk)) {\n                vulkan=true;")
+                        edit('VulkanMod capture','Vulkan capture')
+                    }
+                    if (sdl) {
+                        edit('window.isMinimized()', 'window.isIconified()')
+                        edit('org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(mc.getWindow().handle())','org.lwjgl.sdl.SDLProperties.SDL_GetPointerProperty(org.lwjgl.sdl.SDLVideo.SDL_GetWindowProperties(mc.getWindow().handle()),org.lwjgl.sdl.SDLVideo.SDL_PROP_WINDOW_WIN32_HWND_POINTER,0L)')
+                    }
+                }
+                if (screen) {
+                    edit('void render(', 'void extractRenderState(')
+                    if (surfaces) edit('minecraft.setScreen(', 'minecraft.gui.setScreen(')
+                    if (sdl) {
+                        edit('org.lwjgl.glfw.GLFW.*','com.mojang.blaze3d.platform.InputConstants.*')
+                        edit('GLFW_', '')
+                        edit('e.button()==0','e.button()==MOUSE_BUTTON_LEFT')
+                        edit('KEY_ENTER,KEY_KP_ENTER','KEY_RETURN,KEY_NUMPADENTER')
+                        edit('KEY_PAGE_', 'KEY_PAGE')
+                    }
+                    if (target == '26.4') {
+                        edit('graphics,int mouseX,int mouseY,float delta){','graphics){\n        int mouseX=graphics.mouseX(), mouseY=graphics.mouseY();')
+                        edit('import net.minecraft.client.renderer.RenderPipelines;', 'import com.mojang.blaze3d.platform.NativeImage;')
+                        edit('import net.minecraft.client.renderer.texture.DynamicTexture;', 'import net.minecraft.client.renderer.texture.TextureResources;')
+                        edit('private DynamicTexture texture;', 'private NativeImage texture;\n    private TextureResources gpu;')
+                        edit('minecraft.getTextureManager().release(TEXTURE);','texture.close();if(gpu!=null){gpu.close();gpu=null;}')
+                        edit('new DynamicTexture("VClip",tw,th,false)','new NativeImage(tw,th,false)')
+                        edit('minecraft.getTextureManager().register(TEXTURE,texture);','')
+                        edit('texture.getPixels().getPointer()', 'texture.getPointer()')
+                        edit('texture.upload();','if(gpu==null)gpu=TextureResources.from2dImage(()->"VClip",texture);else texture.writeToGpuTexture(com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder(),gpu.texture());')
+                        edit('RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height,tw,th,tw,th','gpu.textureView(),gpu.sampler(),0,0,width,height,0f,1f,0f,1f')
+                    }
+                }
+            }
+            dest.setText(code,'UTF-8')
+        }
+    }
+}
+sourceSets.client.java.setSrcDirs([adapt])

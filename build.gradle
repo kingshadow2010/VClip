@@ -1,10 +1,19 @@
 import java.security.MessageDigest
 import java.security.DigestInputStream
 plugins {
-    id 'fabric-loom' version '1.15.5'
+    id 'net.fabricmc.fabric-loom' version '1.19.7' apply false
 }
 
+def mc = providers.gradleProperty('mc').getOrElse('1.21.11')
+def api = ['1.21':'0.102.0', '1.21.11':'0.141.7', '26.1':'0.145.1',
+           '26.2':'0.161.2', '26.3':'0.170.0', '26.4':'0.169.4'][mc]
+if (!api) throw new GradleException("Unsupported Minecraft target: $mc")
+def modern = mc.startsWith('26.')
+def jdk = modern ? 25 : 21
+apply plugin: (modern ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap')
 version = '1.0.4'
+base.archivesName = "vclip-mc${mc}"
+layout.buildDirectory = file("build/$mc")
 group = 'dev.vclip'
 
 loom {
@@ -25,22 +34,22 @@ loom {
 repositories { mavenCentral() }
 
 dependencies {
-    minecraft 'com.mojang:minecraft:1.21.11'
-    mappings loom.officialMojangMappings()
-    modImplementation 'net.fabricmc:fabric-loader:0.19.3'
-    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.7+1.21.11'
+    minecraft "com.mojang:minecraft:$mc"
+    if (!modern) mappings loom.officialMojangMappings()
+    add(modern ? "implementation" : "modImplementation", "net.fabricmc:fabric-loader:0.20.1")
+    add(modern ? "implementation" : "modImplementation", "net.fabricmc.fabric-api:fabric-api:$api+$mc")
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
 
 java {
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    toolchain.languageVersion = JavaLanguageVersion.of(jdk)
     withSourcesJar()
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-    options.release = 21
+    options.release = jdk
 }
 
 processResources {
@@ -48,7 +57,7 @@ processResources {
     def bench = project.hasProperty('bench')
     inputs.property 'bench', bench
     filesMatching('fabric.mod.json') {
-        expand version: project.version
+        expand version: project.version, mc: mc, api: api, jdk: jdk
         if (bench) filter { line -> line.replace('"dev.vclip.VClip"', '"dev.vclip.VClip", "dev.vclip.Benchmark"') }
     }
 }
@@ -80,12 +89,14 @@ if (project.hasProperty('bench')) {
 
 test {
     useJUnitPlatform()
+    inputs.property 'externalCodec', providers.environmentVariable('VCLIP_TEST_FFMPEG').orElse('')
+    inputs.property 'windowTest', providers.environmentVariable('VCLIP_TEST_WINDOW').orElse('')
     maxHeapSize = '384m'
     testLogging { events 'passed', 'skipped', 'failed'; showStandardStreams = true }
 }
 
 // Build the small external-tools JAR as usual, plus a self-contained Windows variant.
-if (!project.hasProperty('bench')) {
+if (mc == '1.21.11' && !project.hasProperty('bench')) {
     def binaries = file('dist/windows-media')
     def pins = file('native/checksums.sha256')
     tasks.register('windowsJar', Zip) {
@@ -118,3 +129,6 @@ if (!project.hasProperty('bench')) {
         from(pins) { into 'dev/vclip/native/win64' }
     }
 }
+
+
+if (mc != '1.21.11') apply from: 'gradle/ports.gradle'
