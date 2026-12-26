@@ -102,7 +102,7 @@ final class VideoWorkspace {
         ui.choose("H.264  /  AAC",options,"",v->{
             switch(options.indexOf(v)){
                 case 0 -> {
-                    s.player.stop();
+                    s.player.stop();s.status="";
                     var profile=new MovieExport.Profile(height==480?854:height*16/9,height,fps,rate,audio,hardware);
                     s.export.start(s.tools,ui.engine.library.media,s.cut(),profile,ui.engine.library.exports(ui.engine.settings()),
                             s.name==null?"VClip-edit":s.name,path->{ui.engine.notice("Exported · "+path.getFileName());refresh();});
@@ -200,7 +200,14 @@ final class VideoWorkspace {
         ui.button("+",w-54,y,34,34,false,()->ruler.zoom(true));
         String status=job.running||!job.status.isEmpty()?job.status:s.status;
         if(!s.status.isEmpty()&&!job.running)status=s.status;
-        ui.text(status.isEmpty()?"Silent preview   ·   Space to play   ·   Drag to move   ·   Click track names for controls":status,20,top-24,13,SUB,false,w-185);
+        boolean audible=s.cut().parts().stream().anyMatch(clip->clip.source().audio());
+        ui.button(s.player.sound?"Sound on":"Sound off",20,top-43,105,32,s.player.sound,audible?()->{
+            s.player.sound=!s.player.sound;
+            if(s.player.playing)s.preview(true);
+        }:null);
+        ui.text(status.isEmpty()?"Space to play   ·   Drag to move   ·   Click track names for controls":status,137,top-26,13,SUB,false,w-302);
+        String detail=status;
+        if(!status.isEmpty())ui.hit(137,top-42,w-302,32,"View status",()->ui.details("Studio status",detail));
         ui.text(s.cut().fps()+" FPS timeline",w-145,top-24,13,MINT,true,128);
         if(job.running)ui.round(0,top-4,(int)(w*job.progress),4,1,MINT);
         ruler.draw(top);

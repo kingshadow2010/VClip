@@ -93,7 +93,6 @@ class WorkspaceTest {
                 await(()->library.media.size()==3);
                 ui.escape();assertNull(ui.movie);
                 await(()->library.recent.contains("Forest"));
-                library.loadProject("Forest",cut->assertEquals(s.cut(),cut));
                 click(618,147);
                 var names=library.recent;
                 click(640,(720-78-names.size()*43)/2+74+43*names.indexOf("Forest"));

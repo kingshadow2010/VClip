@@ -21,18 +21,27 @@ final class Composition {
     }
     static List<String> build(Tools tools,Cut cut,Map<Source,Path> paths,int width,int height,int fps,
                               long seek,boolean preview,boolean single){
+        return graph(tools,cut,paths,width,height,fps,seek,preview,single,false);
+    }
+    static List<String> sound(Tools tools,Cut cut,Map<Source,Path> paths,long seek){
+        var args=graph(tools,cut,paths,0,0,0,seek,false,false,true);
+        if(!args.isEmpty())Collections.addAll(args,"-ac","2","-ar","48000","-c:a","pcm_s16le","-f","s16le","pipe:1");
+        return args;
+    }
+    private static List<String> graph(Tools tools,Cut cut,Map<Source,Path> paths,int width,int height,int fps,
+                              long seek,boolean preview,boolean single,boolean sound){
         long total=cut.duration()-seek;
         if(total<=0)throw new IllegalArgumentException("The timeline is empty");
         var args=new ArrayList<>(List.of(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-filter_complex_threads","2"));
         var filters=new ArrayList<String>();
-        filters.add("color=c=black:s="+width+"x"+height+":r="+fps+":d="+seconds(total)+"[base0]");
+        if(!sound)filters.add("color=c=black:s="+width+"x"+height+":r="+fps+":d="+seconds(total)+"[base0]");
         int input=0,layer=0;
         var audio=new ArrayList<String>();
         boolean solo=cut.tracks().stream().anyMatch(Track::solo);
         var sorted=cut.parts().stream().sorted(Comparator.comparingInt(Part::lane)).toList();
         for(var p:sorted){
             var track=cut.tracks().get(p.lane());
-            boolean visible=p.lane()<2&&!track.hidden();
+            boolean visible=!sound&&p.lane()<2&&!track.hidden();
             boolean audible=!preview&&p.source().audio()&&!track.mute()&&(!solo||track.solo())&&p.value(VOLUME)>0;
             if((!visible&&!audible)||p.end()<=seek||(single&&p.start()>seek))continue;
             long from=Math.max(seek,p.start()),start=from-seek,elapsed=from-p.start();
@@ -73,7 +82,9 @@ final class Composition {
                         "aformat=channel_layouts=stereo","atempo="+speed,"volume="+factor(p,VOLUME)));
                 if(p.value(NOISE_REDUCTION)>0)chain.add("afftdn");
                 chain.add("atrim=duration="+seconds(duration));
+                chain.add("asetpts=PTS+"+seconds(elapsed)+"/TB");
                 fades(p,chain,true);
+                chain.add("asetpts=PTS-STARTPTS");
                 chain.add("adelay="+Math.round(start*48000./SECOND)+"S:all=1");
                 String label="[a"+input+"]";
                 filters.add("["+input+":a:0]"+String.join(",",chain)+label);
@@ -81,10 +92,12 @@ final class Composition {
             }
             input++;
         }
+        if(sound&&audio.isEmpty())return List.of();
         if(layer==0&&audio.isEmpty()&&!preview)throw new IllegalArgumentException("Enable a video or audio track");
         if(!audio.isEmpty())filters.add(String.join("",audio)+"amix=inputs="+audio.size()+
                 ":normalize=0,alimiter=limit=0.98:level=false:latency=1,apad,atrim=duration="+seconds(total)+"[mix]");
-        Collections.addAll(args,"-filter_complex",String.join(";",filters),"-map","[base"+layer+"]");
+        Collections.addAll(args,"-filter_complex",String.join(";",filters));
+        if(!sound)Collections.addAll(args,"-map","[base"+layer+"]");
         if(!audio.isEmpty())Collections.addAll(args,"-map","[mix]");
         Collections.addAll(args,"-t",seconds(total));
         return args;

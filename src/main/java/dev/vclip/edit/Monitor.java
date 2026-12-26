@@ -17,6 +17,8 @@ public final class Monitor implements AutoCloseable {
     private volatile Process active;
     private volatile long generation;
     private Tools checked;
+    public volatile boolean sound;
+    private volatile Listen listen;
     public volatile boolean playing,loading;
     public volatile Frame frame;
 
@@ -25,6 +27,8 @@ public final class Monitor implements AutoCloseable {
         worker.getQueue().clear();
         Process child=active;
         if(child!=null)child.toHandle().destroyForcibly();
+        Listen monitor=listen;
+        if(monitor!=null)monitor.close();
         playing=false;loading=false;
     }
     public void request(Tools tools,List<Storage.Entry> media,Cut cut,long time,int width,boolean play,Consumer<String> failure){
@@ -37,7 +41,9 @@ public final class Monitor implements AutoCloseable {
             try{
                 if(!tools.equals(checked)){Composition.check(tools);checked=tools;}
                 int fps=Math.min(30,cut.fps()),height=width*9/16;
-                var args=Composition.build(tools,cut,Projects.resolve(cut,media),width,height,fps,start,true,!play);
+                var paths=Projects.resolve(cut,media);
+                var args=Composition.build(tools,cut,paths,width,height,fps,start,true,!play);
+                var mix=sound&&play?Composition.sound(tools,cut,paths,start):List.<String>of();
                 if(!play)Collections.addAll(args,"-frames:v","1");
                 Collections.addAll(args,"-an","-pix_fmt","bgr24","-threads","1","-f","rawvideo","pipe:1");
                 if(generation!=id)return;
@@ -45,7 +51,9 @@ public final class Monitor implements AutoCloseable {
                 active=child;
                 var errors=new Processes.Tail();
                 Thread reader=Processes.drain(child.getErrorStream(),errors);
-                try(var pipe=new DataInputStream(child.getInputStream())){
+                try(var pipe=new DataInputStream(child.getInputStream());
+                        var audio=mix.isEmpty()?null:new Listen(mix,message->{if(id==generation)failure.accept(message);})){
+                    listen=audio;
                     if(generation!=id)return;
                     long clock=0;
                     for(int i=0;generation==id;i++){
@@ -54,16 +62,25 @@ public final class Monitor implements AutoCloseable {
                         int n=pipe.readNBytes(pixels,0,pixels.length);
                         if(n==0&&i>0)break;
                         if(n!=pixels.length){reader.join(500);throw new IOException("Cannot decode preview · "+errors);}
-                        if(i==0)clock=System.nanoTime();
-                        long wait=clock+i*1_000_000_000L/fps-System.nanoTime();
-                        if(wait>0)TimeUnit.NANOSECONDS.sleep(wait);
+                        if(i==0){
+                            if(audio!=null)audio.begin();
+                            clock=System.nanoTime();
+                        }
+                        long due=i*1_000_000_000L/fps;
+                        while(id==generation){
+                            long elapsed=System.nanoTime()-clock;
+                            long wait=due-(audio==null?elapsed:audio.elapsed(elapsed));
+                            if(wait<=0)break;
+                            if(elapsed-due>3_000_000_000L)throw new IOException("Preview audio stalled");
+                            TimeUnit.NANOSECONDS.sleep(Math.min(wait,20_000_000L));
+                        }
                         if(generation!=id)return;
                         loading=false;
                         frame=new Frame(im,start+i*SECOND/fps);
                     }
                     if(generation==id&&(!child.waitFor(3,TimeUnit.SECONDS)||child.exitValue()!=0))
                         throw new IOException("Preview failed · "+errors);
-                }finally{child.toHandle().destroyForcibly();active=null;}
+                }finally{child.toHandle().destroyForcibly();active=null;listen=null;}
             }catch(InterruptedException e){Thread.currentThread().interrupt();}
             catch(Exception e){if(id==generation)failure.accept(Objects.toString(e.getMessage(),"Preview error"));}
             finally{if(id==generation){playing=false;loading=false;}}

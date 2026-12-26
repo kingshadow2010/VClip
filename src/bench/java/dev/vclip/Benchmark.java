@@ -143,12 +143,28 @@ public final class Benchmark implements ClientModInitializer {
                         int y=132+47*page+(page>=2?32:0);
                         d.mouseClicked(new MouseButtonEvent(80*d.width/1280.,y*d.height/720.,new MouseButtonInfo(0,0)),false);
                     }else if(page==7) for(int i=0;i<10;i++)d.mouseScrolled(0,0,0,-1);
-                    else {d.onClose();stage++;}
+                    else if(Boolean.getBoolean("vclip.uiBench")&&page<=14) {
+                        switch(page) {
+                            case 8 -> tap(d,80,179);
+                            case 9,12 -> {
+                                var entries=engine.library.media;
+                                int i=0;
+                                while(i<entries.size()&&dev.vclip.storage.Catalog.still(entries.get(i).path())!=(page==9))i++;
+                                if(i>=entries.size()||i>=6) {d.onClose();stage++;}
+                                else tap(d,477+344*(i%3),381+240*(i/3));
+                            }
+                            case 10,13 -> tap(d,640,311);
+                            case 11,14 -> d.onClose();
+                        }
+                    } else {d.onClose();stage++;}
                     nextPage=now+1_300_000_000L;
                 }
             }
             case 7 -> {if(now>nextPage+2_000_000_000L) {stage++;mc.stop();}}
         }
+    }
+    private static void tap(Dashboard d,int x,int y) {
+        d.mouseClicked(new MouseButtonEvent(x*d.width/1280.,y*d.height/720.,new MouseButtonInfo(0,0)),false);
     }
     private static void click(KeyMapping key) {
         KeyMapping.click(KeyBindingHelper.getBoundKeyOf(key));

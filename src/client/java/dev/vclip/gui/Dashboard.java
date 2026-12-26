@@ -32,6 +32,9 @@ public final class Dashboard extends Screen {
     @Override public void onClose(){ui.escape();}
     @Override public void removed(){
         ui.dispose();
+        releaseTexture();
+    }
+    private void releaseTexture(){
         if(texture!=null){minecraft.getTextureManager().release(TEXTURE);texture=null;image=null;}
     }
     private int x(double p){return (int)(p*logicalWidth/width);}
@@ -43,7 +46,7 @@ public final class Dashboard extends Screen {
         double ratio=Math.min(1,Math.min(1728./pw,1080./ph));
         int tw=Math.max(1,(int)Math.round(pw*ratio)),th=Math.max(1,(int)Math.round(ph*ratio));
         if(image==null || tw!=image.getWidth() || th!=image.getHeight()){
-            removed();
+            releaseTexture();
             double scale=Math.min(Math.min(tw/960.,th/600.),Math.max(1,Math.max(tw/1350.,th/850.)));
             logicalWidth=(int)Math.round(tw/scale);logicalHeight=(int)Math.round(th/scale);
             image=new BufferedImage(tw,th,BufferedImage.TYPE_INT_ARGB);

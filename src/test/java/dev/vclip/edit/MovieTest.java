@@ -56,6 +56,21 @@ class MovieTest {
             Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-i",done.get().toString(),"-f","null","-"),20);
         }
     }
+    @Test void audioSeekAndMute()throws Exception{
+        var paths=Projects.resolve(cut,media);
+        var args=Composition.sound(tools,cut,paths,SECOND);
+        var child=new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        try{
+            byte[] bytes=child.getInputStream().readNBytes(500000);
+            assertTrue(child.waitFor(10,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(0,child.exitValue());
+            assertEquals(2*48000*4,bytes.length);
+            int peak=0;
+            for(int i=1;i<bytes.length;i+=2)peak=Math.max(peak,Math.abs((int)bytes[i]));
+            assertTrue(peak>1);
+        }finally{child.toHandle().destroyForcibly();}
+        assertTrue(Composition.sound(tools,cut.track(0,new Track(false,false,true,false)),paths,0).isEmpty());
+    }
     @Test void cancelWhileEncoding()throws Exception{
         try(var job=new MovieExport()){
             var done=new AtomicReference<Path>();
