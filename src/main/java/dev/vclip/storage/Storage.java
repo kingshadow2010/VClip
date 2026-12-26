@@ -14,7 +14,7 @@ public final class Storage {
     private Storage() {}
     public record Entry(Path path, long bytes, long created, long modified) {
         public String name() { return path.getFileName().toString(); }
-        private Path receipt() { return path.resolveSibling("."+name()+".vclip"); }
+        Path receipt() { return path.resolveSibling("."+name()+".vclip"); }
         private String identity() { return name()+"\n"+bytes+"\n"+created+"\n"+modified; }
         public boolean owned() throws IOException {
             return Files.isRegularFile(receipt(), NOFOLLOW_LINKS) && Files.size(receipt()) < 1024

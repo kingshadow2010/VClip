@@ -105,11 +105,16 @@ public final class GlCapture implements AutoCloseable {
         glBindBuffer(GL_PIXEL_PACK_BUFFER,buffers[head]);
         var frame=queue.acquire();
         if (frame!=null) {
-            ByteBuffer map=glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,frame.pixels.length,GL_MAP_READ_BIT);
-            if (map==null) throw new IllegalStateException("Unable to map readback buffer");
-            try { map.get(frame.pixels); }
-            finally {
-                if (!glUnmapBuffer(GL_PIXEL_PACK_BUFFER)) throw new IllegalStateException("Corrupt GPU readback");
+            try {
+                ByteBuffer map=glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,frame.pixels.length,GL_MAP_READ_BIT);
+                if (map==null) throw new IllegalStateException("Unable to map readback buffer");
+                try { map.get(frame.pixels); }
+                finally {
+                    if (!glUnmapBuffer(GL_PIXEL_PACK_BUFFER)) throw new IllegalStateException("Corrupt GPU readback");
+                }
+            } catch(RuntimeException | LinkageError e) {
+                queue.release(frame);
+                throw e;
             }
             queue.submit(frame,times[head]);
         }

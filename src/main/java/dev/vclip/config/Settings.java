@@ -19,6 +19,8 @@ public final class Settings {
     public String audioMode = "off", microphone = "";
     public int micGain = 100, gameGain = 100;
     public String outputDirectory = "clips", filename = "VClip-{date}-{time}";
+    public String screenshotDirectory="screenshots/vclip",shotFormat="png",exportDirectory="vclip/exports";
+    public int shotEdge, jpegQuality=95;
     public long maxStorageBytes;
     public boolean cleanup;
     public int retentionDays;
@@ -82,6 +84,12 @@ public final class Settings {
         check(microphone != null && ffmpeg != null, "Missing device or FFmpeg setting");
         check(outputDirectory != null && !outputDirectory.isBlank(), "Enter a clips folder");
         Path.of(outputDirectory);
+        check(screenshotDirectory!=null&&!screenshotDirectory.isBlank()&&exportDirectory!=null&&!exportDirectory.isBlank(),"Choose media folders");
+        Path.of(screenshotDirectory);
+        Path.of(exportDirectory);
+        shotFormat=choice(shotFormat,"png","jpeg");
+        check(shotEdge==0||(shotEdge>=320&&shotEdge<=8192),"Choose 0 or 320–8192 pixels for screenshots");
+        check(jpegQuality>=1&&jpegQuality<=100,"JPEG quality must be 1–100");
         if (!ffmpeg.isBlank()) check(Path.of(ffmpeg).isAbsolute(), "Use an absolute FFmpeg path");
         check(filename != null && filename.length() <= 90 && !filename.isBlank() &&
             filename.replace("{date}","").replace("{time}","").matches("[\\p{L}\\p{N} _()-]*"),

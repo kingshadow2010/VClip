@@ -47,13 +47,13 @@ class StudioTest {
             click(1100,100);
             click(1190,101);
             click(300,210);
-            click(505,358);
+            click(505,378);
             assertEquals(java.util.List.of(clip.getParent(),clip,clip.getParent()),opened);
-            click(538,358);
+            click(538,378);
             assertNotNull(ui.modal);
             ui.escape();
             assertTrue(Files.exists(clip));
-            click(538,358);
+            click(538,378);
             ui.submit();
             await(()->!Files.exists(clip));
             page(2);

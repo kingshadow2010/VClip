@@ -15,6 +15,7 @@ public final class Keys {
     }
     private final KeyMapping.Category category=KeyMapping.Category.register(Identifier.fromNamespaceAndPath("vclip","controls"));
     public final KeyMapping save=bind("save",GLFW.GLFW_KEY_F8);
+    public final KeyMapping shot=bind("screenshot",GLFW.GLFW_KEY_F6);
     public final KeyMapping toggle=bind("toggle",GLFW.GLFW_KEY_UNKNOWN);
     public final KeyMapping open=bind("open",GLFW.GLFW_KEY_F7);
     public final KeyMapping cancel=bind("cancel",GLFW.GLFW_KEY_UNKNOWN);
@@ -38,6 +39,7 @@ public final class Keys {
         return true;
     }
     public void tick(Minecraft mc,ReplayEngine engine,Runnable show){
+        if(pressed(mc,shot,engine)) dev.vclip.capture.StillCapture.take(mc,engine);
         if(pressed(mc,save,engine)) engine.save();
         if(pressed(mc,toggle,engine)){
             var next=engine.settings().copy();

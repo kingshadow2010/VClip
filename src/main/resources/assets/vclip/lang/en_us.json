@@ -1,5 +1,6 @@
 {
   "key.category.vclip.controls": "VClip",
+  "key.vclip.screenshot": "Take screenshot",
   "key.vclip.save": "Save clip",
   "key.vclip.toggle": "Toggle replay buffer",
   "key.vclip.open": "Open VClip",

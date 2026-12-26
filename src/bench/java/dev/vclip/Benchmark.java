@@ -49,7 +49,7 @@ public final class Benchmark implements ClientModInitializer {
             if (!Path.of("").toAbsolutePath().endsWith(Path.of("run","bench"))) throw new IllegalStateException("Wrong benchmark folder");
             started=true;
             Keys bindings=Keys.register();
-            if (bindings!=Keys.register() || Arrays.stream(mc.options.keyMappings).filter(k->k.getName().startsWith("key.vclip.")).count()!=4)
+            if (bindings!=Keys.register() || Arrays.stream(mc.options.keyMappings).filter(k->k.getName().startsWith("key.vclip.")).count()!=5)
                 throw new IllegalStateException("Key registration failed");
             if(Keys.conflict(mc,bindings.open) || Keys.conflict(mc,bindings.save))throw new IllegalStateException("Default conflict");
             var previous=KeyBindingHelper.getBoundKeyOf(bindings.save);
@@ -92,7 +92,7 @@ public final class Benchmark implements ClientModInitializer {
             System.out.printf(Locale.ROOT,"VCLIP_SAMPLE %d %.2f %d %.2f %d %d %d %d %d %d %s %s %s %s%n",
                 stage,t,mc.getFps(),os.getProcessCpuLoad()*100,(Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())>>20,
                 live==null?0:live.video().submitted(),live==null?0:live.video().ring.count(),
-                live==null?0:live.video().repeated(),live==null?0:live.video().frames.dropped.sum(),
+                live==null?0:live.video().held(),live==null?0:live.video().frames.dropped.sum(),
                 live==null?0:live.video().ring.bytes(),engine.saving(),java.time.LocalTime.now().withNano(0),
                 mc.getFramerateLimitTracker().getThrottleReason(),engine.status());
         }
@@ -108,7 +108,7 @@ public final class Benchmark implements ClientModInitializer {
             return;
         }
         switch(stage) {
-            case 0 -> {if(t>12) stage++;}
+            case 0 -> {if(t>12) {click(Keys.register().shot);stage++;}}
             case 1 -> {if(t>19) {stage++;configure(engine,true,30);}}
             case 2 -> {if(t>57) {stage++;click(Keys.register().save);}}
             case 3 -> {if(t>62 && !engine.saving()) {stage++;configure(engine,true,60);}}

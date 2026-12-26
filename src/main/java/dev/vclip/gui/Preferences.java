@@ -191,6 +191,13 @@ abstract class Preferences extends Dialogs {
         number("Retention in days","0 keeps clips indefinitely unless over quota",draft.retentionDays,i->draft.retentionDays=i);
         toggle("Automatic cleanup","Delete eligible VClip files oldest first on save",draft.cleanup,b->draft.cleanup=b);
         info("Protected by default","With cleanup off, a full quota prevents new saves. Manually added files are excluded from cleanup.");
+        row+=14;
+        section("SCREENSHOTS & EXPORTS");
+        setting("Screenshot folder","Relative to this instance or an absolute path",draft.screenshotDirectory,s->draft.screenshotDirectory=s);
+        options("Screenshot format","PNG is lossless",draft.shotFormat,s->draft.shotFormat=s,"png","jpeg");
+        number("Longest edge","0 keeps native size · 320 to 8192 pixels, never upscale",draft.shotEdge,i->draft.shotEdge=i);
+        number("JPEG quality","1 to 100 · applies to JPEG output",draft.jpegQuality,i->draft.jpegQuality=i);
+        setting("Export folder","Edited copies are stored separately",draft.exportDirectory,s->draft.exportDirectory=s);
     }
     private void advanced(){
         section("HUD & CONTROLS");

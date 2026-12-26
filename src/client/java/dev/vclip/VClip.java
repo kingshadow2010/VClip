@@ -52,6 +52,7 @@ public final class VClip implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("vclip","status"),(graphics,delta)->hud(graphics));
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{
             capture.close();
+            dev.vclip.capture.StillCapture.stop();
             ReplayEngine old=engine;
             engine=null;
             old.close();

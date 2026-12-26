@@ -147,6 +147,7 @@ abstract class Canvas {
             case "Performance" -> {g.drawArc(2,4,20,20,-28,236);path(12,14,17,9);g.fillOval(10,12,4,4);}
             case "Storage" -> {path(2,15,5,5,19,5,22,15);g.drawRoundRect(2,13,20,7,4,4);path(6,16,8,16);}
             case "Settings" -> {for(int i=0;i<3;i++){int a=6+i*6,b=i==1?8:16;path(3,a,b-3,a);path(b+3,a,21,a);g.drawOval(b-2,a-2,4,4);}}
+            case "more" -> {for(int i=5;i<20;i+=7)g.fillOval(i-2,10,4,4);}
             case "trash" -> {path(3,6,21,6);path(9,3,15,3);path(5,6,7,21,17,21,19,6);path(10,10,10,17);path(14,10,14,17);}
             case "folder" -> path(2,19,2,5,9,5,12,8,22,8,22,19,2,19);
             case "close" -> {path(6,6,18,18);path(6,18,18,6);}

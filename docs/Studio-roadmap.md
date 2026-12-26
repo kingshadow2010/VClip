@@ -26,6 +26,8 @@ Base commit 19802d4 on main. The 1.21.11 build uses official mappings, Java 21 b
 
 Compile and run relevant tests after each change set. Never publish a work-in-progress build as 2.0.
 
+* Stage 3 compiled the client and benchmark runner. Four interface tests and three media tests passed, including PNG orientation and exact RGB values, JPEG dimensions, malformed data, changed-file batch protection, duplicate names and v2 configuration defaults. F6 uses the game's own framebuffer capture API. Game-level verification is tracked separately.
+
 ## Verification journal
 
 * Baseline clean build passed with 20 tests and one optional Windows capture test skipped. Three software/encoder integration outputs were finalized. See the test runner output for exact timings.

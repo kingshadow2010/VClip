@@ -1,6 +1,7 @@
 package dev.vclip.storage;
 
 import dev.vclip.encoder.*;
+import dev.vclip.media.Pictures;
 import dev.vclip.config.Settings;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -24,10 +25,33 @@ public final class Library implements AutoCloseable {
     private final Path game;
     private volatile Tools tools;
     public volatile Index index;
+    public volatile List<Storage.Entry> media=List.of();
+    public volatile List<Storage.Entry> filtered=List.of();
+    private final java.util.concurrent.atomic.AtomicLong revision=new java.util.concurrent.atomic.AtomicLong();
+    private final ThreadPoolExecutor previews=new ThreadPoolExecutor(1,1,15,TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(16),Thread.ofPlatform().daemon().name("VClip preview").factory());
+    public Path shots(Settings cfg){return game.resolve(cfg.screenshotDirectory).toAbsolutePath().normalize();}
+    public Path exports(Settings cfg){return game.resolve(cfg.exportDirectory).toAbsolutePath().normalize();}
+    private List<Path> roots(Settings cfg){return List.of(cfg.folder(game),shots(cfg),exports(cfg));}
+    public void search(Settings cfg,String query,String order,String kind){
+        long id=revision.incrementAndGet();
+        var files=media;
+        if(query.isEmpty()&&order.equals("Newest first")&&kind.equals("All media")){
+            filtered=files;
+            return;
+        }
+        filtered=List.of();
+        execute(()->{
+            if(revision.get()!=id)return;
+            var result=Catalog.search(files,query,order,kind,exports(cfg));
+            if(revision.get()==id)filtered=result;
+        });
+    }
     public volatile List<String> devices=List.of();
 
     public Library(Path game, Consumer<String> notice) {
         this.game=game;
+        previews.allowCoreThreadTimeOut(true);
         this.notice=notice;
         index=new Index(game.resolve("clips"),List.of(),0,-1);
     }
@@ -37,6 +61,8 @@ public final class Library implements AutoCloseable {
             List<Storage.Entry> files=Storage.scan(folder);
             long free=Files.getFileStore(folder).getUsableSpace();
             long used=files.stream().mapToLong(Storage.Entry::bytes).sum();
+            try{media=Catalog.collect(files,shots(cfg),exports(cfg));}
+            catch(IOException e){media=files;notice.accept("Media folders · "+e.getMessage());}
             index=new Index(folder,files,used,free);
             if (free<Math.max(512L<<20,3*cfg.estimate()) || (cfg.maxStorageBytes>0 && used>.9*cfg.maxStorageBytes))
                 notice.accept("Storage nearly full");
@@ -44,16 +70,25 @@ public final class Library implements AutoCloseable {
                 Tools found=Tools.find(cfg,game);
                 if (!found.equals(tools)) cache.clear();
                 tools=found;
-            } catch (IOException missing) { tools=null; notice.accept(missing.getMessage()); }
+            } catch (IOException missing) { if(tools!=null)cache.clear();tools=null; notice.accept(missing.getMessage()); }
         });
     }
     public void inputs() { execute(()->devices=dev.vclip.audio.AudioHistory.devices()); }
-    public void delete(Settings cfg, Storage.Entry file) {
+    public void delete(Settings cfg,List<Storage.Entry> items){
+        var files=List.copyOf(items);
         execute(()->{
-            Storage.delete(cfg.folder(game),file);
+            try{
+                Catalog.delete(files,roots(cfg));
+                files.forEach(cache::remove);
+                notice.accept(files.size()+" deleted");
+            } finally{refresh(cfg);}
+        });
+    }
+    public void rename(Settings cfg,Storage.Entry file,String stem){
+        execute(()->{
+            Catalog.rename(file,stem,roots(cfg));
             cache.remove(file);
             refresh(cfg);
-            notice.accept("Clip deleted");
         });
     }
     public void open(Path p) {
@@ -67,10 +102,19 @@ public final class Library implements AutoCloseable {
     public Detail detail(Storage.Entry file) {
         Detail detail=cache.get(file);
         Tools current=tools;
-        if (detail==null && current!=null && worker.getQueue().size()<10 && pending.add(file)) {
-            execute(()->{
+        boolean picture=Catalog.still(file.path());
+        if(detail==null && !picture && current==null)return new Detail(null,null,"FFmpeg unavailable");
+        if(detail==null && previews.getQueue().size()<14 && pending.add(file)){
+            try{previews.execute(()->{
                 MediaInfo info=null;
                 try {
+                    if(!file.equals(Catalog.inspect(file.path())))throw new IOException("File changed");
+                    if(picture){
+                        var img=Pictures.read(file.path(),320);
+                        info=new MediaInfo("image",img.width(),img.height(),0,false,0);
+                        cache.put(file,new Detail(info,img.pixels(),null));
+                        return;
+                    }
                     info=MediaInfo.probe(current,file.path());
                     Path png=Files.createTempFile("vclip-preview-", ".png");
                     try {
@@ -80,11 +124,12 @@ public final class Library implements AutoCloseable {
                             "scale=288:162:force_original_aspect_ratio=decrease,pad=288:162:(ow-iw)/2:(oh-ih)/2",png.toString()),12);
                         cache.put(file,new Detail(info,ImageIO.read(png.toFile()),null));
                     } finally { Files.deleteIfExists(png); }
-                } catch (IOException e) {
+                } catch(InterruptedException e){ Thread.currentThread().interrupt(); }
+                catch (IOException | RuntimeException e) {
                     cache.put(file,new Detail(info,null,e.getMessage()));
                     System.getLogger("VClip").log(System.Logger.Level.WARNING,"Preview failed for "+file.name(),e);
                 } finally { pending.remove(file); }
-            });
+            });}catch(RejectedExecutionException stopped){pending.remove(file);}
         }
         return detail;
     }
@@ -101,5 +146,5 @@ public final class Library implements AutoCloseable {
             });
         } catch (RejectedExecutionException e) { notice.accept("Library busy"); }
     }
-    public void close() { worker.shutdownNow(); }
+    public void close() { previews.shutdownNow(); pending.clear(); worker.shutdownNow(); }
 }

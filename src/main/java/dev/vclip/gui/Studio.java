@@ -17,7 +17,17 @@ public final class Studio extends Preferences {
     private String search="", order="Newest first";
     private int offset;
     private List<Storage.Entry> cached, results;
-    private String filter;
+    private String filter,kind="All media";
+    private boolean listView,selecting;
+    private final Set<Storage.Entry> selection=new LinkedHashSet<>();
+    private int pageSize;
+    @Override public void wheel(double d){
+        if(modal==null&&page==1&&results!=null){
+            if(d>0)offset=Math.max(0,offset-pageSize);
+            else if(offset+pageSize<results.size())offset+=pageSize;
+            clearFocus();dirty=true;
+        }else super.wheel(d);
+    }
 
     public Studio(ReplayEngine engine, Runnable close, Runnable controls){
         this.engine=engine;this.close=close;this.controls=controls;
@@ -174,27 +184,93 @@ public final class Studio extends Preferences {
         button(order,x+sw+12,83,143,37,false,()->choose("Sort clips",List.of("Newest first","Oldest first","Largest first","Smallest first"),order,s->{order=s;offset=0;}));
         button("Refresh",x+sw+167,83,88,37,false,()->engine.library.refresh(engine.settings()));
         button("Open folder",x+sw+267,83,117,37,false,()->openFile.accept(lib.folder()));
-        if(cached!=lib.entries() || !Objects.equals(filter,search+"\n"+order)){
-            cached=lib.entries();filter=search+"\n"+order;
-            Comparator<Storage.Entry> by=order.startsWith("Newest")||order.startsWith("Oldest")
-                ?Comparator.comparingLong(Storage.Entry::created):Comparator.comparingLong(Storage.Entry::bytes);
-            if(order.startsWith("Newest")||order.startsWith("Largest"))by=by.reversed();
-            results=cached.stream().filter(e->e.name().toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT))).sorted(by).toList();
+        var media=engine.library.media;
+        String key=search+"\n"+order+"\n"+kind;
+        if(cached!=media||!key.equals(filter)){
+            if(cached!=media)selection.clear();
+            cached=media;filter=key;
+            engine.library.search(engine.settings(),search,order,kind);
         }
-        int cols=w>1140?4:3, bottom=H-(edited?102:36),rows=Math.max(1,(bottom-164)/202),per=cols*rows;
+        results=engine.library.filtered;
+        button(kind,x,130,120,33,false,()->choose("Show",List.of("All media","Videos","Images","Exports"),kind,s->{kind=s;offset=0;selection.clear();}));
+        button(listView?"Grid view":"List view",x+128,130,108,33,false,()->listView=!listView);
+        button(selecting?"Done":"Select",x+244,130,87,33,selecting,()->{selection.clear();selecting=!selecting;});
+        int cols=listView?1:w>1140?4:3,bottom=H-(edited?102:36);
+        int rows=Math.max(1,(bottom-185)/(listView?68:204)),per=cols*rows;
+        pageSize=per;
         offset=Math.min(offset/per,Math.max(0,results.size()-1)/per)*per;
-        grid(results,offset,cols,rows,140,Math.min(310,(bottom-154)/rows-12));
-        text(results.size()+" results    ·    "+bytes(lib.used())+" in folder",x,bottom,14,SUB,false,w-220);
+        if(selecting){
+            button("Select page",x+340,130,112,33,false,results.isEmpty()?null:()->selection.addAll(results.subList(offset,Math.min(offset+per,results.size()))));
+            button("Delete ("+selection.size()+")",x+460,130,112,33,false,selection.isEmpty()?null:()->remove(List.copyOf(selection)));
+        }
+        if(listView&&!results.isEmpty())list(results,offset,rows);
+        else grid(results,offset,cols,rows,176,Math.min(310,(bottom-185)/rows-12));
+        text(results.size()+" results    ·    "+bytes(lib.used())+" of clips",x,bottom,14,SUB,false,w-220);
         if(offset>0)iconButton("back","Previous page",W-192,bottom-16,()->offset-=per);
         center((offset/per+1)+"   /   "+Math.max(1,(results.size()+per-1)/per),W-154,bottom,82,14,INK,true);
         if(offset+per<results.size())iconButton("next","Next page",W-60,bottom-16,()->offset+=per);
+    }
+    private void remove(List<Storage.Entry> items){
+        String hint=items.size()==1?items.getFirst().name():"This permanently removes "+items.size()+" original files.";
+        confirm("Permanently delete media?",hint,"Delete",()->{engine.library.delete(engine.settings(),items);selection.clear();});
+    }
+    private void pick(Storage.Entry entry){
+        if(page==1&&selecting){if(!selection.add(entry))selection.remove(entry);}
+        else openFile.accept(entry.path());
+    }
+    private void actions(Storage.Entry entry,int right,int top){
+        iconButton("more","Media actions",right-102,top,()->optionsFor(entry));
+        iconButton("folder","Open location",right-70,top,()->openFile.accept(entry.path().getParent()));
+        iconButton("trash","Delete file",right-38,top,()->remove(List.of(entry)));
+    }
+    private void optionsFor(Storage.Entry entry){
+        choose(entry.name(),List.of("Open","Details","Rename"),"",choice->{
+            if(choice.equals("Open"))openFile.accept(entry.path());
+            if(choice.equals("Rename"))edit("Rename","Keep the existing extension",entry.name().substring(0,entry.name().lastIndexOf('.')),
+                    name->engine.library.rename(engine.settings(),entry,name));
+            if(choice.equals("Details")){
+                var d=engine.library.detail(entry);
+                var m=d==null?null:d.info();
+                String desc=m==null?(d==null?"Loading metadata":d.error()):describe(m)+" · "+m.codec()+(m.audio()?" · audio":"");
+                details(entry.name(),desc+" · "+entry.bytes()+" bytes · "+entry.path());
+            }
+        });
+    }
+    private String describe(MediaInfo info){
+        if(info==null)return "—";
+        String dimensions=info.width()+"×"+info.height();
+        return info.duration()>0?dimensions+String.format(Locale.ROOT," · %.1fs",info.duration())+
+                (info.fps()>0?String.format(Locale.ROOT," · %.2f fps",info.fps()):""):dimensions;
+    }
+    private void list(List<Storage.Entry> files,int first,int count){
+        LocalDate previous=null;
+        for(int i=0;i<count&&first+i<files.size();i++){
+            var e=files.get(first+i);
+            var d=engine.library.detail(e);
+            int y=176+i*68;
+            var date=Instant.ofEpochMilli(e.created()).atZone(ZoneId.systemDefault());
+            boolean hot=hit(x,y,w,62,e.name(),()->pick(e));
+            round(x,y,w,62,9,selection.contains(e)?0x372d5a:hot?FIELD:CARD);
+            if(d!=null&&d.image()!=null){
+                var im=d.image();
+                double factor=Math.min(84./im.getWidth(),48./im.getHeight());
+                int iw=(int)(im.getWidth()*factor),ih=(int)(im.getHeight()*factor);
+                g.drawImage(im,x+52-iw/2,y+31-ih/2,iw,ih,null);
+            }
+            text(e.name(),x+105,y+19,15,INK,true,w-372);
+            text(describe(d==null?null:d.info())+"  ·  "+bytes(e.bytes()),x+105,y+42,13,SUB,false,w-372);
+            if(!date.toLocalDate().equals(previous))text(date.toLocalDate().toString(),x+w-245,y+20,13,LILAC,true,124);
+            previous=date.toLocalDate();
+            text(date.toLocalTime().toString().substring(0,5),x+w-245,y+41,13,MUTED,false,124);
+            actions(e,x+w,y+15);
+        }
     }
     private void grid(List<Storage.Entry> files,int first,int cols,int rows,int y,int h){
         if(files.isEmpty()){
             panel(x,y,w,h);
             icon("My Clips",x+w/2-15,y+h/2-43,30,LILAC);
-            center(page==1&&!search.isEmpty()?"No matching clips":"No clips yet",x,y+h/2+7,w,17,INK,true);
-            center(page==1&&!search.isEmpty()?"Try a different filename":"Saved replays will appear here",x,y+h/2+31,w,14,SUB,false);
+            center(page==1?"No matching media":"No clips yet",x,y+h/2+7,w,17,INK,true);
+            center(page==1?"Change the filter or capture a clip or screenshot":"Saved replays will appear here",x,y+h/2+31,w,14,SUB,false);
         }
         int cw=(w+14)/cols-14;
         for(int i=0;i<cols*rows && first+i<files.size();i++) {
@@ -203,14 +279,14 @@ public final class Studio extends Preferences {
             var info=detail==null?null:detail.info();
             int left=x+(i%cols)*(cw+14),top=y+(i/cols)*(h+12),ph=h-79;
             panel(left,top,cw,h);
-            boolean hot=hit(left,top,cw,h,length(entry.name(),14,true)>cw-24?entry.name():"",()->openFile.accept(entry.path()));
+            boolean hot=hit(left,top,cw,h,length(entry.name(),14,true)>cw-24?entry.name():"",()->pick(entry));
             Shape old=g.getClip();
             g.clip(new RoundRectangle2D.Double(left+1,top+1,cw-2,h-2,28,28));
             round(left,top,cw,ph,0,0x232532);
             if(detail!=null && detail.image()!=null){
                 var img=detail.image();
-                double scale=Math.max(cw/288.,ph/162.);
-                int iw=(int)Math.ceil(288*scale),ih=(int)Math.ceil(162*scale);
+                double scale=Math.min(cw/(double)img.getWidth(),ph/(double)img.getHeight());
+                int iw=(int)Math.ceil(img.getWidth()*scale),ih=(int)Math.ceil(img.getHeight()*scale);
                 g.clipRect(left,top,cw,ph);
                 g.drawImage(img,left+(cw-iw)/2,top+(ph-ih)/2,iw,ih,null);
             }else center(detail==null?"Preview pending":"Preview unavailable",left,top+ph/2,cw,13,SUB,false);
@@ -219,15 +295,18 @@ public final class Studio extends Preferences {
                 dot(left+cw/2,top+ph/2,38,PURPLE);icon("play",left+cw/2-10,top+ph/2-10,20,INK);
             }
             g.setClip(old);
-            if(info!=null) {
+            if(page==1&&selection.contains(entry)) {
+                round(left+8,top+8,74,23,6,PURPLE);
+                center("Selected",left+8,top+19,74,12,INK,true);
+            }
+            if(info!=null&&info.duration()>0) {
                 round(left+cw-65,top+ph-29,55,21,6,0x101116);
                 center(String.format(Locale.ROOT,"%.1fs",info.duration()),left+cw-65,top+ph-19,55,12,INK,true);
             }
             text(entry.name(),left+12,top+ph+17,14,INK,true,cw-24);
-            text((info==null?"—":info.width()+"×"+info.height())+"   ·   "+bytes(entry.bytes()),left+12,top+ph+39,12,SUB,false,cw-75);
-            text(DATE.format(Instant.ofEpochMilli(entry.created()).atZone(ZoneId.systemDefault())),left+12,top+ph+60,12,MUTED,false,cw-75);
-            iconButton("folder","Open location",left+cw-70,top+ph+32,()->openFile.accept(entry.path().getParent()));
-            iconButton("trash","Delete clip",left+cw-38,top+ph+32,()->confirm("Permanently delete clip?",entry.name(),"Delete",()->engine.library.delete(engine.settings(),entry)));
+            text((info==null?"—":info.width()+"×"+info.height())+"   ·   "+bytes(entry.bytes()),left+12,top+ph+39,12,SUB,false,cw-108);
+            text(DATE.format(Instant.ofEpochMilli(entry.created()).atZone(ZoneId.systemDefault())),left+12,top+ph+60,12,MUTED,false,cw-108);
+            actions(entry,left+cw,top+ph+32);
         }
     }
 }

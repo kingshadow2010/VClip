@@ -6,10 +6,17 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
-public record MediaInfo(String codec, int width, int height, double duration, boolean audio) {
+public record MediaInfo(String codec, int width, int height, double duration, boolean audio, double fps) {
+    private static double rate(JsonObject stream){
+        if(!stream.has("avg_frame_rate"))return 0;
+        String[] fraction=stream.get("avg_frame_rate").getAsString().split("/");
+        if(fraction.length!=2)return 0;
+        double rate=Double.parseDouble(fraction[0])/Double.parseDouble(fraction[1]);
+        return rate>0&&Double.isFinite(rate)?rate:0;
+    }
     public static MediaInfo probe(Tools tools, Path path) throws IOException, InterruptedException {
         String data = Processes.run(List.of(tools.ffprobe(), "-v","error","-protocol_whitelist","file",
-                "-f","mov","-show_entries","stream=codec_name,codec_type,width,height,duration",
+                "-f","mov","-show_entries","stream=codec_name,codec_type,width,height,duration,avg_frame_rate",
                 "-of","json",path.toAbsolutePath().toString()), 15);
         try {
             JsonObject video = null;
@@ -22,7 +29,7 @@ public record MediaInfo(String codec, int width, int height, double duration, bo
             }
             if (video == null) throw new IOException("Missing video stream");
             return new MediaInfo(video.get("codec_name").getAsString(), video.get("width").getAsInt(),
-                    video.get("height").getAsInt(), video.get("duration").getAsDouble(), audio);
+                    video.get("height").getAsInt(), video.get("duration").getAsDouble(), audio,rate(video));
         } catch (RuntimeException e) { throw new IOException("Invalid ffprobe metadata: "+data,e); }
     }
 }
