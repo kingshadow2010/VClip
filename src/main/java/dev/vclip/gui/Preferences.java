@@ -66,11 +66,16 @@ abstract class Preferences extends Dialogs {
         }
     }
     private void section(String title){
-        text(title,x,row+12,13,LILAC,true,w);
+        text(title,x,row+12,12,LILAC,true,w);
+        int inset=length(title,12,true)+16;
+        round(x+inset,row+12,w-inset,1,0,LINE);
         row+=34;
     }
     private void line(String title,String hint,int width){
-        round(x,row,w,60,10,CARD);
+        boolean hot=mx>=x&&mx<x+w&&my>=row&&my<row+60&&modal==null;
+        round(x,row,w,60,10,hot?0x1e2230:CARD);
+        if(length(hint,13,false)>w-width-55)
+            hit(x,row,w-width-38,60,hint,()->details(title,hint));
         text(title,x+18,row+19,15,INK,true,w-width-55);
         text(hint,x+18,row+41,13,SUB,false,w-width-55);
     }

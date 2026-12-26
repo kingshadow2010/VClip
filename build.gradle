@@ -11,7 +11,7 @@ if (!api) throw new GradleException("Unsupported Minecraft target: $mc")
 def modern = mc.startsWith('26.')
 def jdk = modern ? 25 : 21
 apply plugin: (modern ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap')
-version = '1.0.4'
+version = '2.0.0-dev.1'
 base.archivesName = "vclip-mc${mc}"
 layout.buildDirectory = file("build/$mc")
 group = 'dev.vclip'

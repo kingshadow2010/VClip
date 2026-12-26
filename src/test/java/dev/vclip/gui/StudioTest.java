@@ -190,4 +190,26 @@ class StudioTest {
             ui.escape();assertEquals(1,closed.get());
         }
     }
+
+    @Test void keyboardAndSurface() throws Exception {
+        var cfg=new Settings();
+        cfg.recordingEnabled=false;
+        ConfigStore.write(root.resolve("config/vclip.json"),cfg);
+        try(var engine=new ReplayEngine(root)){
+            await(()->!engine.settings().recordingEnabled);
+            ui=new Studio(engine,()->{},()->{});
+            render();
+            ui.tab(false);ui.tab(false);ui.submit();
+            assertEquals(1,ui.page);
+            render();ui.tab(false);ui.tab(true);ui.tab(true);
+            assertTrue(ui.redraw());
+            ui.clearFocus();
+            for(int i=0;i<7;i++){
+                ui.page=i;
+                render();
+                var dir=Files.createDirectories(Path.of("build","review"));
+                javax.imageio.ImageIO.write(image,"png",dir.resolve("studio-"+i+".png").toFile());
+            }
+        }
+    }
 }

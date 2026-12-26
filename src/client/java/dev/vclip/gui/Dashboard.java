@@ -84,6 +84,7 @@ public final class Dashboard extends Screen {
     @Override public boolean keyPressed(KeyEvent e){
         boolean ctrl=(e.modifiers()&(GLFW_MOD_CONTROL|GLFW_MOD_SUPER))!=0;
         switch(e.key()){
+            case GLFW_KEY_TAB->ui.tab((e.modifiers()&GLFW_MOD_SHIFT)!=0);
             case GLFW_KEY_ESCAPE->ui.escape();
             case GLFW_KEY_ENTER,GLFW_KEY_KP_ENTER->ui.submit();
             case GLFW_KEY_BACKSPACE,GLFW_KEY_DELETE->ui.backspace();

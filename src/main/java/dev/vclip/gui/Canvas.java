@@ -7,9 +7,9 @@ import java.util.List;
 
 /** A retained hit map and a cached, high DPI drawing surface. Coordinates are design pixels. */
 abstract class Canvas {
-    static final int BG=0x101116, NAV=0x15161d, CARD=0x1b1d26, FIELD=0x262834, LINE=0x2b2e3a,
-        INK=0xf6f6fc, SUB=0xa6a9bc, MUTED=0x9296ac, PURPLE=0x7455e9, LILAC=0xb4a2ff,
-        MINT=0x61dfbb, RED=0xff8793;
+    static final int BG=0x0c0e14, NAV=0x11131c, CARD=0x181b26, FIELD=0x242838, LINE=0x2b3040,
+        INK=0xf5f6ff, SUB=0xb5bdd1, MUTED=0x98a2ba, PURPLE=0x6842d9, LILAC=0xbdaaff,
+        MINT=0x5be3c3, RED=0xff8793;
     Graphics2D g;
     int mx,my;
     boolean dirty=true;
@@ -19,6 +19,20 @@ abstract class Canvas {
     private final Map<Integer,Font> fonts=new HashMap<>();
     private String previous="",hover="",tip="";
     private long changed;
+    private int focus=-1;
+    public void tab(boolean backwards){
+        if(hits.isEmpty())return;
+        focus=focus<0?(backwards?hits.size()-1:0):Math.floorMod(focus+(backwards?-1:1),hits.size());
+        dirty=true;
+    }
+    void clearFocus(){focus=-1;}
+    boolean activate(){
+        if(focus<0||focus>=hits.size())return false;
+        var action=hits.get(focus).action;
+        clearFocus();resetHits();dirty=true;
+        action.run();
+        return true;
+    }
     long animateUntil;
 
     void begin(Graphics2D draw, int mouseX,int mouseY) {
@@ -37,6 +51,7 @@ abstract class Canvas {
         g.setClip(x,top,w,bottom-top);
     }
     public void click(int x,int y) {
+        clearFocus();
         for(int i=hits.size()-1;i>=0;i--) if(hits.get(i).area.contains(x,y)){
             Runnable action=hits.get(i).action;
             dirty=true;
@@ -62,6 +77,13 @@ abstract class Canvas {
         return v;
     }
     void tooltip(int W,int H){
+        if(focus>=0 && focus<hits.size()){
+            var a=hits.get(focus).area;
+            g.setColor(new Color(MINT));
+            g.setStroke(new BasicStroke(2));
+            g.drawRoundRect(a.x-2,a.y-2,a.width+4,a.height+4,16,16);
+            return;
+        }
         if(tip.isEmpty()) return;
         int w=Math.min(length(tip,13,false)+24,W-40);
         int x=Math.clamp(mx-w/2,10,W-w-10),y=my>50?my-41:my+21;
@@ -119,7 +141,7 @@ abstract class Canvas {
         g.setColor(new Color(c));g.setStroke(new BasicStroke(1.85f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
         switch(id){
             case "Overview" -> { for(int i:new int[]{3,14}) for(int j:new int[]{3,14}) g.drawRoundRect(i,j,7,7,3,3); }
-            case "My Clips" -> {g.drawRoundRect(2,7,20,14,4,4);path(5,3,19,3);path(10,11,15,14,10,17,10,11);}
+            case "Media library","My Clips" -> {g.drawRoundRect(2,7,20,14,4,4);path(5,3,19,3);path(10,11,15,14,10,17,10,11);}
             case "Recording" -> {g.drawOval(2,2,20,20);g.fillOval(8,8,8,8);}
             case "Audio" -> {for(int i=0;i<5;i++){int v=new int[]{3,7,10,5,2}[i];path(2+5*i,12-v,2+5*i,12+v);}}
             case "Performance" -> {g.drawArc(2,4,20,20,-28,236);path(12,14,17,9);g.fillOval(10,12,4,4);}

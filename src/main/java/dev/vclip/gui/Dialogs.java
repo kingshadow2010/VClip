@@ -45,6 +45,7 @@ abstract class Dialogs extends Canvas {
         select=false;dirty=true;
     }
     public void submit(){
+        if(activate())return;
         if(modal==null || (modal.choices!=null && !modal.choices.isEmpty()))return;
         Modal active=modal;
         modal=null;dirty=true;
@@ -55,6 +56,7 @@ abstract class Dialogs extends Canvas {
         }
     }
     public void wheel(double d){
+        clearFocus();
         int step=d>0?-1:1;
         if(modal!=null){
             if(modal.choices!=null)start=Math.clamp(start+step,0,Math.max(0,modal.choices.size()-8));
@@ -87,8 +89,12 @@ abstract class Dialogs extends Canvas {
         if(editing()){
             round(left+24,y+94,width-48,41,8,select?0x453773:FIELD);
             String display=m.accept==null?value:value+"│";
-            int skip=0;
-            while(skip<display.length() && length(display.substring(skip),15,false)>width-73)skip++;
+            int skip=0,end=display.length();
+            while(skip<end){
+                int mid=(skip+end)>>>1;
+                if(length(display.substring(mid),15,false)>width-73)skip=mid+1;
+                else end=mid;
+            }
             text(display.substring(skip),left+36,y+114,15,INK,false,width-72);
             text(problem,left+24,y+151,13,RED,false,width-48);
         }

@@ -11,7 +11,7 @@ import java.util.*;
 import java.util.List;
 
 public final class Studio extends Preferences {
-    private static final String[] PAGES={"Overview","My Clips","Recording","Audio","Performance","Storage","Settings"};
+    private static final String[] PAGES={"Overview","Media library","Recording","Audio","Performance","Storage","Settings"};
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("MMM d, yyyy   HH:mm",Locale.ENGLISH);
     private final Runnable close;
     private String search="", order="Newest first";
@@ -28,6 +28,7 @@ public final class Studio extends Preferences {
     public boolean changed(){return dirty || imported!=null;}
     public boolean redraw(){return changed() || System.nanoTime()<animateUntil;}
     public void escape(){
+        clearFocus();
         if(modal!=null) modal=null;
         else if(edited) confirm("Discard unsaved changes?","Your saved configuration will stay in place.","Discard",close);
         else close.run();
@@ -47,6 +48,8 @@ public final class Studio extends Preferences {
         g.setColor(new Color(0xb6a4ff));
         g.fillPolygon(new int[]{36,49,59,45},new int[]{57,28,28,57},4);
         text("VClip",68,41,25,INK,true,100);
+        round(135,31,34,21,6,0x2c2548);
+        center("2.0",135,41,34,12,LILAC,true);
         int yy=102;
         for(int i=0;i<PAGES.length;i++){
             if(i==0 || i==2){
@@ -61,7 +64,8 @@ public final class Studio extends Preferences {
                 if(index<2)engine.library.refresh(engine.settings());
             });
             if(i==page || hot) round(14,yy,side-28,42,9,i==page?0x322950:tint(NAV,FIELD));
-            int color=i==page?0xc4b4ff:hot?INK:SUB;
+            if(i==page)round(14,yy+9,3,24,2,LILAC);
+            int color=i==page?0xd7ccff:hot?INK:SUB;
             icon(PAGES[i],27,yy+11,20,color);
             text(PAGES[i],59,yy+21,15,color,i==page,side-76);
             yy+=47;
@@ -71,6 +75,7 @@ public final class Studio extends Preferences {
         icon("keys",27,H-49,20,SUB);text("Keybinds",59,H-39,14,SUB,true,112);
         text(PAGES[page],x,42,26,INK,true,w-240);
         int bx=W-241;
+        round(x,73,w,1,0,LINE);
         boolean busy=engine.saving();
         boolean hot=hit(bx,23,163,39,busy?"Cancel the current save":"Save buffered gameplay",busy?engine::cancel:engine::save);
         round(bx,23,163,39,10,hot?tint(PURPLE,0x906bff):PURPLE);
@@ -92,7 +97,9 @@ public final class Studio extends Preferences {
         var n=engine.notice();
         if(n.until()>System.nanoTime() && modal==null) {
             int nw=Math.min(w,length(n.text(),14,true)+40), left=x+(w-nw)/2,top=H-(edited?115:57);
-            round(left,top,nw,39,10,0x414358);
+            round(left,top,nw,39,10,0x33384e);
+            round(left+8,top+11,3,17,2,LILAC);
+            hit(left,top,nw,39,n.text(),()->details("VClip",n.text()));
             center(n.text(),left+10,top+19,nw-20,14,INK,true);
         }
         if(modal!=null)dialog();
@@ -108,37 +115,37 @@ public final class Studio extends Preferences {
         panel(x,y,w,hero);
         var old=g.getClip();
         g.clip(new RoundRectangle2D.Double(x+1,y+1,w-2,hero-2,28,28));
-        g.setPaint(new GradientPaint(x+w/3f,y,new Color(CARD),x+w,y+hero,new Color(0x2c2456)));
+        g.setPaint(new GradientPaint(x,y,new Color(0x242137),x+w,y+hero,new Color(0x171c2d)));
         g.fillRect(x,y,w,hero);
-        g.setStroke(new BasicStroke(1.1f));
-        for(int j=0;j<29;j++){
-            g.setColor(new Color(140,119,255,42+j*2));
-            var line=new Path2D.Double();
-            line.moveTo(x+w*.45,y+hero+4);
-            line.curveTo(x+w*.66,y+hero-j*5,x+w*.72,y+hero+j*2,x+w,y+13+j*3);
-            g.draw(line);
-        }
         g.setClip(old);
-        int cx=x+w-103,cy=y+hero/2,r=hero/2-26;
-        dot(cx,cy,r*2+8,0x241e44);
-        g.setStroke(new BasicStroke(7,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-        g.setColor(new Color(0x463c74));g.drawOval(cx-r,cy-r,2*r,2*r);
-        g.setColor(new Color(0xb19cff));g.drawArc(cx-r,cy-r,2*r,2*r,90,-(int)(360*secs/cfg.clipDurationSeconds));
-        center((int)secs+"s",cx-r,cy-8,2*r,23,INK,true);
-        center("of "+cfg.clipDurationSeconds+"s",cx-r,cy+16,2*r,13,SUB,false);
-        text("Replay buffer",x+24,y+31,21,INK,true,150);
-        int col=secs>0?MINT:LILAC;
-        round(x+181,y+19,112,25,12,secs>0?0x173932:0x302b4a);
-        dot(x+195,y+32,7,col);
-        text(secs>0?"Ready":engine.status(),x+206,y+31,13,col,true,81);
-        text(live==null?engine.status()+"   ·   "+engine.diagnostics():"Capture pauses here and resumes when you return to play.",
-            x+24,y+59,14,SUB,false,w-215);
-        int gap=(w-210)/4;
-        String[] values={label(cfg.quality),cfg.width()+" × "+cfg.height(),(live==null?cfg.fps:live.video().cfg.fps)+" FPS",live==null?"Offline":codec(live.video().codec)};
-        String[] titles={"Profile","Resolution","Target rate","Encoder"};
+        int inset=22;
+        boolean ready=secs>0;
+        int col=ready?MINT:LILAC;
+        dot(x+inset+4,y+26,9,col);
+        text("REPLAY  /  "+(ready?"READY":engine.status().toUpperCase(Locale.ROOT)),x+inset+18,y+26,12,col,true,w-250);
+        String info=live==null?engine.diagnostics():"Capture resumes when you return to play";
+        if(info.isBlank())info=cfg.recordingEnabled?"Join a world to start capturing":"Enable the buffer in Recording";
+        text(info,x+inset,y+50,14,SUB,false,w-235);
+        String counter=String.format(Locale.ROOT,"%02d:%02d",(int)secs/60,(int)secs%60);
+        int right=x+w-inset;
+        String duration=" / "+cfg.clipDurationSeconds+" s";
+        int dx=right-length(duration,15,false);
+        text(counter,dx-length(counter,30,true)-3,y+34,30,INK,true,139);
+        text(duration,dx,y+39,15,SUB,false,120);
+        int track=w-2*inset,ty=y+hero-78;
+        round(x+inset,ty,track,6,3,0x3a3c55);
+        int filled=(int)(track*Math.clamp(secs/cfg.clipDurationSeconds,0,1));
+        if(filled>0)round(x+inset,ty,filled,6,3,MINT);
+        for(int i=1;i<12;i++)round(x+inset+i*track/12,ty,2,6,0,CARD);
+        int gap=track/4;
+        Settings actual=live==null?cfg:live.video().cfg;
+        String[] values={label(actual.quality),actual.width()+" × "+actual.height(),actual.fps+" FPS",live==null?"Offline":codec(live.video().codec)};
+        String[] titles={"Profile","Frame size","Target rate","Encoder"};
         for(int i=0;i<4;i++){
-            text(titles[i],x+24+gap*i,y+hero-51,13,SUB,false,gap-4);
-            text(values[i],x+24+gap*i,y+hero-27,15,INK,true,gap-3);
+            int ix=x+inset+gap*i;
+            if(i>0)round(ix-13,y+hero-53,1,35,0,0x37394e);
+            text(titles[i],ix,y+hero-47,13,SUB,false,gap-16);
+            text(values[i],ix,y+hero-25,16,INK,true,gap-16);
         }
         y+=hero+14;
         int cell=(w-28)/3;
@@ -147,12 +154,14 @@ public final class Studio extends Preferences {
         stat(x+2*(cell+14),y,w-2*(cell+14),"My Clips","Saved clips",""+index.entries().size());
         y+=102;
         text("Recent clips",x,y,19,INK,true,w-150);
-        button("View all  ›",x+w-98,y-16,98,32,false,()->{page=1;offset=0;});
+        button("Library  ›",x+w-98,y-16,98,32,false,()->{page=1;offset=0;});
         y+=32;
         grid(index.entries(),0,3,1,y,Math.min(290,H-y-(edited?74:19)));
     }
     private void stat(int x,int y,int w,String id,String title,String value){
         panel(x,y,w,72);
+        if(hit(x,y,w,72,"Open "+id,()->{page=id.equals("Performance")?4:id.equals("Storage")?5:1;scroll=0;}))
+            round(x+1,y+1,w-2,70,14,tint(CARD,FIELD));
         round(x+14,y+17,38,38,11,0x302b49);
         icon(id,x+23,y+26,20,LILAC);
         text(title,x+65,y+23,13,SUB,false,w-73);

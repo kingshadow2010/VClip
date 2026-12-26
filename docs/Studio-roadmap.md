@@ -1,0 +1,32 @@
+# VClip Studio · 2.0 development
+
+Base commit 19802d4 on main. The 1.21.11 build uses official mappings, Java 21 bytecode, Loader 0.20.1 and API 0.141.7. Loom runs under JDK 25 on this workstation. Preserve the pins. The 1.21 and 26.x ports rewrite client sources at build time and require separate checks.
+
+## Audit and decisions
+
+* Keep the guarded Fabric initializer, Controls mappings, presentation hook, triple PBO readback, window capture path and replay engine. The encoder writes H.264 access units into a byte and time bounded ring. Save snapshots retain a preceding keyframe. The muxer verifies a temporary MP4 before publication. Keep the gameplay clock separate from editor time.
+* Keep the audio clock, WASAPI playback and opt-in Java Sound mic. Current mono mixdown cannot recover isolated voices later. Desktop loopback includes all sounds on the selected output. Never enable new recording sources during migration.
+* Keep staged JSON edits, the Java2D canvas, cached texture and reverse-order hit map. Add keyboard focus, shared typography and responsive controls. Existing dialogs repeatedly measure long strings and pointer-only choices limit accessibility.
+* Library discovery and previews share one bounded worker. Missing tools leave previews pending, rejected work can strand a pending key, and per-frame sorting runs on the UI thread. Separate discovery, filtering and bounded preview work. Keep replay quota and receipt-based retention isolated from originals, images and exports.
+* Bundled Windows FFmpeg supports very few filters. Use Java image processing and probe actual capabilities before video edits. Never invoke project-supplied commands or filters. User media stays local. Cap decode dimensions, queues and history. Write derived files under unique names.
+* Baseline tests cover replay timing, failures, migration, retention, muxing and GUI interactions. The optional benchmark can launch a development game and create a world. Use an isolated run directory. No player profile changes.
+
+## Sequence and acceptance gates
+
+1. Audit sources, Gradle, ports, native build, tests and docs. Run a clean offline baseline including real FFmpeg integration.
+2. Modernize the shell, overview, dialogs and preference controls with shared tokens. Verify small and wide layouts, keyboard paths, apply and revert.
+3. Add independent one-shot screenshots and a unified media index. Verify orientation, collision protection, search, metadata, batch actions and isolation from replay cleanup.
+4. Add a non-destructive still workflow with bounded previews, adjustments, annotations, history and full-size export. Test transforms and source preservation.
+5. Add a versioned project store, timeline model, decoder, seeking and playback. Test time arithmetic, missing sources and recovery.
+6. Implement track editing, effects, audio and export jobs. Gate controls on capabilities. Verify cancellation, duration, synchronization and playback with real media.
+7. Integrate lifecycle, shortcuts, audio routing and diagnostics. Test shutdown, world changes and recording during edits.
+8. Profile CPU, memory, render cadence and encoder throughput. Compare to the same hardware and scenes with capture off. Check renderer and game targets independently.
+9. Exercise every shipped control and failure path. Run clean builds and in-game smoke tests. Record gaps and measured results.
+10. Prepare guides, actual screenshots, dependency metadata, changelog and checksummed artifacts. Keep development builds separate from public releases until all gates pass.
+
+Compile and run relevant tests after each change set. Never publish a work-in-progress build as 2.0.
+
+## Verification journal
+
+* Baseline clean build passed with 20 tests and one optional Windows capture test skipped. Three software/encoder integration outputs were finalized. See the test runner output for exact timings.
+* Stage 2 build and all four StudioTest cases passed. The suite exercises settings, resizing at 960×600, keyboard navigation, clip actions and draft recovery. The dashboard uses a segmented replay clock with current session settings. Tab and Shift+Tab traverse visible actions. Enter activates them. Test renders go to build/review. The first overview render was inspected at 1280×720.
