@@ -1,0 +1,208 @@
+package dev.vclip.gui;
+
+import dev.vclip.edit.*;
+import dev.vclip.storage.*;
+import java.util.*;
+import java.util.function.Supplier;
+import static dev.vclip.edit.Cut.*;
+import static dev.vclip.edit.Cut.Param.*;
+import static dev.vclip.gui.Canvas.*;
+
+final class VideoWorkspace {
+    private final Studio ui;
+    final VideoSession s;
+    final TimelinePane ruler;
+    private boolean full;
+    private int height=720,rate=10,audio=192,fps;
+    private boolean hardware=true;
+    private dev.vclip.edit.Monitor.Frame shown;
+
+    VideoWorkspace(Studio ui,Cut cut,String name){
+        this.ui=ui;
+        s=new VideoSession(ui.engine.library,cut,name);
+        ruler=new TimelinePane(ui,s);
+        fps=cut.fps();
+    }
+    boolean redraw(){return shown!=s.player.frame;}
+    boolean exit(){
+        if(full){full=false;return false;}
+        if(s.export.running||s.writing){ui.message("Job in progress","Finish saving or cancel the export before leaving.");return false;}
+        if(s.changed()){
+            ui.confirm("Leave without saving?","Save the project first to keep a named copy.","Leave",ui::dispose);
+            return false;
+        }
+        return true;
+    }
+    private void save(boolean copy){
+        if(s.name==null||copy||s.name.startsWith("Recovery ")){
+            ui.edit("Save project as","Choose a new name for this timeline","",v->s.save(v,false,this::refresh));
+        }else s.save(s.name,true,this::refresh);
+    }
+    private void refresh(){ui.engine.library.refresh(ui.engine.settings());}
+    private void modify(Supplier<Cut> action){
+        try{s.apply(action.get());}catch(IllegalArgumentException e){s.status=e.getMessage();}
+    }
+    private void parts(String action){
+        var p=s.part();int i=s.selected;Cut c=s.cut();
+        if(p==null)return;
+        switch(action){
+            case "Split"->modify(()->c.split(i,s.time));
+            case "Trim start"->modify(()->c.replace(i,p.range(s.time,p.end())));
+            case "Trim end"->modify(()->c.replace(i,p.range(p.start(),s.time)));
+            case "Join next"->modify(()->c.join(i));
+            case "Duplicate"->modify(()->c.replace(-1,p.place(p.lane(),p.end())));
+            case "Delete"->modify(()->c.replace(i));
+            case "Extract audio"->modify(()->c.replace(i,p.adjust(VOLUME,0),p.place(2,p.start())));
+            case "Move to playhead"->modify(()->c.replace(i,p.place(p.lane(),s.time)));
+        }
+    }
+    private void add(){
+        var clips=ui.engine.library.media.stream().filter(e->!Catalog.still(e.path())).toList();
+        if(clips.isEmpty()){ui.message("No clips","Place MP4 footage in the clips directory.");return;}
+        var names=java.util.stream.IntStream.range(0,clips.size()).mapToObj(i->(i+1)+"   "+clips.get(i).name()).toList();
+        ui.choose("Add footage at playhead",names,"",choice->{
+            var entry=clips.get(names.indexOf(choice));
+            var d=ui.engine.library.detail(entry);
+            if(d==null||d.info()==null){ui.message("Media unavailable",d==null?"Loading metadata · try again shortly":d.error());return;}
+            ui.choose("Choose destination track",d.info().audio()?LANES:LANES.subList(0,2),"",lane->{
+                int before=s.cut().parts().size();
+                modify(()->{
+                    var source=Source.from(entry,d.info());
+                    return s.cut().replace(-1,new Part(source,LANES.indexOf(lane),s.time,0,source.duration(),Map.of()));
+                });
+                if(s.cut().parts().size()>before)s.selected=before;
+            });
+        });
+    }
+    private static String label(Param p){
+        String text=p.name().replace('_',' ').toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(text.charAt(0))+text.substring(1);
+    }
+    private void params(String title,Param... keys){
+        Part p=s.part();
+        var options=Arrays.stream(keys).map(k->label(k)+"     "+p.value(k)).toList();
+        ui.choose(title,options,"",v->{
+            var key=keys[options.indexOf(v)];
+            if(key.min==0&&key.max==1){modify(()->s.cut().replace(s.selected,p.adjust(key,1-p.value(key))));return;}
+            String unit=switch(key){
+                case ROTATE->"quarter turns clockwise";
+                case FADE_IN,FADE_OUT->"milliseconds";
+                case BLUR,SHARPEN->"strength";
+                default->"percent";
+            };
+            ui.edit(label(key),key.min+" to "+key.max+" "+unit+" · default "+key.initial,""+p.value(key),n->
+                    s.apply(s.cut().replace(s.selected,p.adjust(key,Integer.parseInt(n)))));
+        });
+    }
+    private void settings(){
+        List<String> options=List.of("Export MP4   ·   "+height+"p   ·   "+fps+" FPS",
+                "Resolution     "+height+"p","Frame rate     "+fps,"Video bitrate     "+rate+" Mbps",
+                "Audio bitrate     "+audio+" kbps","Encoder     "+(hardware?"Automatic":"Software"),
+                "Destination     "+ui.engine.settings().exportDirectory);
+        ui.choose("H.264  /  AAC",options,"",v->{
+            switch(options.indexOf(v)){
+                case 0 -> {
+                    s.player.stop();
+                    var profile=new MovieExport.Profile(height==480?854:height*16/9,height,fps,rate,audio,hardware);
+                    s.export.start(s.tools,ui.engine.library.media,s.cut(),profile,ui.engine.library.exports(ui.engine.settings()),
+                            s.name==null?"VClip-edit":s.name,path->{ui.engine.notice("Exported · "+path.getFileName());refresh();});
+                }
+                case 1 -> number("Output height",List.of(480,720,1080,1440,2160),height,n->height=n);
+                case 2 -> number("Frame rate",List.of(24,30,48,60,120),fps,n->fps=n);
+                case 3 -> ui.edit("Video bitrate","1 to 100 Mbps",""+rate,t->{
+                    int n=Integer.parseInt(t);
+                    if(n<1||n>100)throw new IllegalArgumentException("Choose 1–100 Mbps");
+                    rate=n;settings();
+                });
+                case 4 -> number("AAC bitrate",List.of(96,128,160,192,256,320),audio,n->audio=n);
+                case 5 -> {hardware=!hardware;settings();}
+                case 6 -> ui.details("Change in Storage",ui.engine.library.exports(ui.engine.settings()).toString());
+            }
+        });
+    }
+    private void number(String title,List<Integer> values,int initial,java.util.function.IntConsumer set){
+        ui.choose(title,values.stream().map(Object::toString).toList(),""+initial,v->{set.accept(Integer.parseInt(v));settings();});
+    }
+    void shortcut(String action){
+        switch(action){
+            case "Play"->{if(s.player.playing)s.player.stop();else s.preview(true);}
+            case "Previous","Next"->{s.seek(s.time+(action.equals("Previous")?-1:1)*s.cut().frame());ruler.follow();}
+            case "Mark"->modify(()->s.cut().mark(s.time));
+            case "Save"->save(false);
+            default->parts(action);
+        }
+    }
+    private static String clock(long t){
+        return String.format(Locale.ROOT,"%02d:%02d.%03d",t/SECOND/60,t/SECOND%60,t%SECOND*1000/SECOND);
+    }
+    private void picture(int x,int y,int width,int height){
+        ui.round(x,y,width,height,10,0x050609);
+        if(shown!=null){
+            int w=Math.min(width,height*16/9),h=w*9/16;
+            ui.g.drawImage(shown.image(),x+(width-w)/2,y+(height-h)/2,w,h,null);
+        }
+        if(shown==null||s.player.loading)ui.center(s.player.loading?"Decoding…":s.status.isBlank()?"Add a clip to begin":s.status,
+                x+15,y+height/2,width-30,14,INK,true);
+    }
+    void draw(){
+        int w=ui.W,h=ui.H,top=h-216;
+        var frame=s.player.frame;
+        if(frame!=shown&&frame!=null&&!s.player.loading&&frame.time()>=s.time&&s.player.playing){
+            s.time=frame.time();ruler.follow();
+        }
+        shown=frame;
+        ui.round(0,0,w,h,0,BG);
+        if(full){
+            picture(0,0,w,h);
+            ui.button("Exit preview",w-145,18,125,34,false,()->full=false);
+            ui.button(s.player.playing?"Pause":"Play",22,h-56,90,34,true,()->shortcut("Play"));
+            return;
+        }
+        ui.iconButton("back","Back to library",18,14,ui::escape);
+        ui.text("Video studio",61,30,19,INK,true,150);
+        ui.text((s.name==null?"Untitled":s.name)+(s.changed()?"  •":""),216,30,14,SUB,false,w-740);
+        ui.button("Undo",w-497,13,76,34,false,s.history.canUndo()?()->s.undo(true):null);
+        ui.button("Redo",w-414,13,76,34,false,s.history.canRedo()?()->s.undo(false):null);
+        ui.button("Save",w-331,13,76,34,false,s.writing?null:()->save(false));
+        ui.button("Save as",w-248,13,89,34,false,s.writing?null:()->save(true));
+        var job=s.export;
+        ui.button(job.running?"Cancel "+(int)(100*job.progress)+"%":"Export",w-151,13,131,34,true,
+                job.running?job::cancel:s.cut().duration()>0?this::settings:null);
+        picture(20,60,w-280,top-155);
+        int x=w-242;
+        ui.panel(x,60,222,top-155);
+        ui.text("INSPECTOR",x+15,82,12,LILAC,true,188);
+        var p=s.part();boolean video=p!=null&&p.lane()<2;
+        ui.button("Edit segment",x+14,100,194,32,false,p==null?null:()->{
+            var opts=new ArrayList<>(List.of("Trim start","Trim end","Join next","Duplicate","Delete","Move to playhead"));
+            if(video&&p.source().audio())opts.add("Extract audio");
+            ui.choose("Edit at "+clock(s.time),opts,"",this::parts);
+        });
+        ui.button("Transform",x+14,138,194,32,false,video?()->params("Transform",SCALE,CROP,X,Y,ROTATE,FLIP_X,FLIP_Y):null);
+        ui.button("Color & effects",x+14,176,194,32,false,video?()->params("Color & effects",BRIGHTNESS,CONTRAST,SATURATION,GAMMA,BLUR,SHARPEN,VIGNETTE):null);
+        ui.button("Speed & fades",x+14,214,194,32,false,p==null?null:()->params("Speed & fades",SPEED,FADE_IN,FADE_OUT));
+        ui.button("Audio",x+14,252,194,32,false,p!=null&&p.source().audio()?()->params("Audio",VOLUME,NOISE_REDUCTION):null);
+        if(top>430&&p!=null){
+            ui.text(LANES.get(p.lane())+"   ·   "+clock(p.length()),x+16,314,14,INK,true,190);
+            ui.text("In   "+clock(p.offset()),x+16,340,13,SUB,false,190);
+        }
+        int y=top-83;
+        ui.button("+ Add",20,y,79,34,false,this::add);
+        ui.button("Split",105,y,72,34,false,p==null?null:()->parts("Split"));
+        ui.button("Mark",183,y,73,34,false,()->shortcut("Mark"));
+        ui.button("−1",272,y,48,34,false,()->shortcut("Previous"));
+        ui.button(s.player.playing?"Pause":"Play",326,y,76,34,true,s.cut().duration()==0?null:()->shortcut("Play"));
+        ui.button("+1",408,y,48,34,false,()->shortcut("Next"));
+        ui.text(clock(s.time)+" / "+clock(s.cut().duration()),470,y+17,13,INK,true,w-734);
+        ui.button(s.resolution+" px",w-257,y,90,34,false,()->{s.resolution=s.resolution==640?320:640;s.preview(false);});
+        ui.button("Full",w-161,y,63,34,false,()->full=true);
+        ui.button("−",w-92,y,34,34,false,()->ruler.zoom(false));
+        ui.button("+",w-54,y,34,34,false,()->ruler.zoom(true));
+        String status=job.running||!job.status.isEmpty()?job.status:s.status;
+        if(!s.status.isEmpty()&&!job.running)status=s.status;
+        ui.text(status.isEmpty()?"Silent preview   ·   Space to play   ·   Drag to move   ·   Click track names for controls":status,20,top-24,13,SUB,false,w-185);
+        ui.text(s.cut().fps()+" FPS timeline",w-145,top-24,13,MINT,true,128);
+        if(job.running)ui.round(0,top-4,(int)(w*job.progress),4,1,MINT);
+        ruler.draw(top);
+    }
+}

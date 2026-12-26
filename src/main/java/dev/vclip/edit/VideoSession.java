@@ -1,0 +1,92 @@
+package dev.vclip.edit;
+
+import dev.vclip.storage.*;
+import dev.vclip.encoder.Tools;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+import static dev.vclip.edit.Cut.*;
+
+/** The screen owns history. Disk and decoder workers only receive immutable snapshots. */
+public final class VideoSession implements AutoCloseable {
+    private final Library library;
+    public final Tools tools;
+    public final Monitor player=new Monitor();
+    public final MovieExport export=new MovieExport();
+    public final History history;
+    public int selected;
+    public long time;
+    public int resolution=640;
+    private String recovery;
+    public volatile String name,status="";
+    private volatile Cut saved;
+    public volatile boolean writing;
+    private final ScheduledThreadPoolExecutor files=new ScheduledThreadPoolExecutor(1,
+            Thread.ofPlatform().daemon().name("VClip project files").factory());
+    private ScheduledFuture<?> pending;
+
+    public VideoSession(Library library,Cut cut,String name){
+        this.library=library;
+        tools=Objects.requireNonNull(library.tools(),"FFmpeg unavailable");
+        history=new History(cut);
+        this.name=name;
+        recovery="Recovery "+UUID.randomUUID();
+        if(name!=null)saved=cut;
+        files.setRemoveOnCancelPolicy(true);
+        preview(false);
+    }
+    public Cut cut(){return history.current();}
+    public Part part(){return selected>=0&&selected<cut().parts().size()?cut().parts().get(selected):null;}
+    public boolean changed(){return saved!=cut();}
+    public void preview(boolean play){
+        long end=cut().duration();
+        if(play&&time>=end-cut().frame())time=0;
+        player.request(tools,library.media,cut(),Math.min(time,Math.max(0,end-cut().frame())),resolution,play,
+                message->status=message);
+    }
+    public void seek(long t){
+        time=Math.clamp(t,0,Math.max(cut().duration(),SECOND));
+        preview(false);
+    }
+    public void apply(Cut next){
+        history.apply(next);
+        update();
+    }
+    public void undo(boolean back){history.step(back);update();}
+    private void update(){
+        status="";
+        selected=Math.clamp(selected,0,Math.max(0,cut().parts().size()-1));
+        seek(time);
+        if(pending!=null)pending.cancel(false);
+        Cut snapshot=cut();
+        pending=files.schedule(()->{
+            try{library.projects().write(recovery,snapshot,true);}
+            catch(Exception e){report("Autosave failed",e);}
+        },750,TimeUnit.MILLISECONDS);
+    }
+    private void report(String title,Exception e){
+        status=title+" · "+e.getMessage();
+        System.getLogger("VClip").log(System.Logger.Level.WARNING,status,e);
+    }
+    public void save(String target,boolean replace,Runnable done){
+        if(writing)return;
+        Projects.validate(target);
+        if(target.startsWith("Recovery ")&&!replace)throw new IllegalArgumentException("Reserved recovery name");
+        var snapshot=cut();
+        writing=true;
+        files.execute(()->{
+            try{
+                library.projects().write(target,snapshot,replace);
+                name=target;saved=snapshot;
+                status="Saved · "+target;
+                done.run();
+            }catch(Exception e){report("Project save failed",e);}
+            finally{writing=false;}
+        });
+    }
+    public void close(){
+        player.close();
+        export.close();
+        files.shutdown();
+    }
+}

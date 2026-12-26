@@ -21,11 +21,37 @@ public final class Studio extends Preferences {
     private boolean listView,selecting;
     private final Set<Storage.Entry> selection=new LinkedHashSet<>();
     private int pageSize;
-    private PhotoWorkspace photo;
+    PhotoWorkspace photo;
+    VideoWorkspace movie;
+    private record Loaded(String name,dev.vclip.edit.Cut cut){}
+    private volatile Loaded loaded;
+    private void editMovie(Storage.Entry entry){
+        var detail=engine.library.detail(entry);
+        if(detail==null||detail.info()==null){
+            message("Footage unavailable",detail==null?"Loading metadata · try again shortly":detail.error());
+            return;
+        }
+        if(engine.library.tools()==null){message("FFmpeg unavailable","Check Settings and refresh.");return;}
+        try{
+            var source=dev.vclip.edit.Cut.Source.from(entry,detail.info());
+            int rate=engine.settings().fps;
+            movie=new VideoWorkspace(this,dev.vclip.edit.Cut.start(source,rate),null);
+        }catch(IllegalArgumentException bad){message("Cannot edit clip",bad.getMessage());}
+    }
+    private void projects(){
+        var recent=engine.library.recent;
+        if(recent.isEmpty()){message("No saved projects","Choose Edit video from the actions on a clip to start.");return;}
+        choose("Open project",recent,"",name->engine.library.loadProject(name,c->loaded=new Loaded(name,c)));
+    }
+    public boolean movieKey(String action){
+        if(movie==null||modal!=null)return false;
+        movie.shortcut(action);dirty=true;return true;
+    }
     void editPhoto(Storage.Entry entry){photo=new PhotoWorkspace(this,entry);}
-    public void drag(int x,int y){if(photo!=null&&photo.dragging())photo.drag(x,y);}
-    public void release(int x,int y){if(photo!=null)photo.release(x,y);}
+    public void drag(int x,int y){if(movie!=null)movie.ruler.drag(x,y);if(photo!=null&&photo.dragging())photo.drag(x,y);}
+    public void release(int x,int y){if(movie!=null)movie.ruler.release();if(photo!=null)photo.release(x,y);}
     public void history(boolean undo){
+        if(movie!=null&&modal==null){movie.s.undo(undo);dirty=true;}
         if(photo!=null&&modal==null){
             if(undo)photo.session.undo();else photo.session.redo();
             dirty=true;
@@ -34,8 +60,13 @@ public final class Studio extends Preferences {
     public void dispose(){
         if(photo!=null)photo.session.close();
         photo=null;
+        if(movie!=null){
+            movie.s.close();movie=null;
+            engine.library.refresh(engine.settings());
+        }
     }
     @Override public void wheel(double d){
+        if(movie!=null&&modal==null){movie.ruler.scroll(d);return;}
         if(photo!=null&&modal==null)return;
         if(modal==null&&page==1&&results!=null){
             if(d>0)offset=Math.max(0,offset-pageSize);
@@ -51,10 +82,11 @@ public final class Studio extends Preferences {
         engine.library.refresh(engine.settings());
     }
     public boolean changed(){return dirty || imported!=null;}
-    public boolean redraw(){return changed() || System.nanoTime()<animateUntil;}
+    public boolean redraw(){return changed() || (movie!=null&&movie.redraw()) || System.nanoTime()<animateUntil;}
     public void escape(){
         clearFocus();
         if(modal!=null) modal=null;
+        else if(movie!=null){if(movie.exit())dispose();}
         else if(photo!=null){
             if(photo.session.saving)message("Exporting","Wait for the copy to finish saving");
             else if(photo.session.changed())confirm("Discard photo edits?","The original image will stay in place.","Discard",this::dispose);
@@ -68,8 +100,13 @@ public final class Studio extends Preferences {
         begin(draw,mouseX,mouseY);
         if(imported!=null){draft=imported;imported=null;edited=true;engine.notice("Import staged · review before applying");}
         W=width;H=height;
-        if(photo!=null){
-            photo.draw();
+        if(loaded!=null&&modal==null&&movie==null&&photo==null){
+            var project=loaded;loaded=null;
+            if(engine.library.tools()==null)message("FFmpeg unavailable","Check Settings and refresh the library.");
+            else movie=new VideoWorkspace(this,project.cut(),project.name());
+        }
+        if(movie!=null||photo!=null){
+            if(movie!=null)movie.draw();else photo.draw();
             if(modal!=null)dialog();
             tooltip(W,H);g=null;
             return;
@@ -225,6 +262,7 @@ public final class Studio extends Preferences {
         int rows=Math.max(1,(bottom-185)/(listView?68:204)),per=cols*rows;
         pageSize=per;
         offset=Math.min(offset/per,Math.max(0,results.size()-1)/per)*per;
+        if(!selecting)button("Projects",x+340,130,110,33,false,this::projects);
         if(selecting){
             button("Select page",x+340,130,112,33,false,results.isEmpty()?null:()->selection.addAll(results.subList(offset,Math.min(offset+per,results.size()))));
             button("Delete ("+selection.size()+")",x+460,130,112,33,false,selection.isEmpty()?null:()->remove(List.copyOf(selection)));
@@ -252,7 +290,9 @@ public final class Studio extends Preferences {
     private void optionsFor(Storage.Entry entry){
         var choices=new ArrayList<>(List.of("Open","Details","Rename"));
         if(Catalog.still(entry.path()))choices.addFirst("Edit image");
+        else if(engine.library.tools()!=null)choices.addFirst("Edit video");
         choose(entry.name(),choices,"",choice->{
+            if(choice.equals("Edit video"))editMovie(entry);
             if(choice.equals("Edit image"))editPhoto(entry);
             if(choice.equals("Open"))openFile.accept(entry.path());
             if(choice.equals("Rename"))edit("Rename","Keep the existing extension",entry.name().substring(0,entry.name().lastIndexOf('.')),

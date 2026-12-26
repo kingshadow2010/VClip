@@ -90,6 +90,16 @@ public final class Dashboard extends Screen {
     }
     @Override public boolean keyPressed(KeyEvent e){
         boolean ctrl=(e.modifiers()&(GLFW_MOD_CONTROL|GLFW_MOD_SUPER))!=0;
+        String action=switch(e.key()){
+            case GLFW_KEY_SPACE->"Play";
+            case GLFW_KEY_LEFT->"Previous";
+            case GLFW_KEY_RIGHT->"Next";
+            case GLFW_KEY_S->ctrl?"Save":"Split";
+            case GLFW_KEY_M->"Mark";
+            case GLFW_KEY_DELETE->"Delete";
+            default->null;
+        };
+        if(action!=null&&ui.movieKey(action))return true;
         switch(e.key()){
             case GLFW_KEY_Z->{if(ctrl)ui.history((e.modifiers()&GLFW_MOD_SHIFT)==0);}
             case GLFW_KEY_Y->{if(ctrl)ui.history(false);}

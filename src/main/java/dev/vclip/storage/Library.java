@@ -24,6 +24,9 @@ public final class Library implements AutoCloseable {
     private final Consumer<String> notice;
     private final Path game;
     private volatile Tools tools;
+    public Tools tools(){return tools;}
+    public dev.vclip.edit.Projects projects(){return new dev.vclip.edit.Projects(game.resolve("vclip/projects"));}
+    public volatile List<String> recent=List.of();
     public volatile Index index;
     public volatile List<Storage.Entry> media=List.of();
     public volatile List<Storage.Entry> filtered=List.of();
@@ -71,6 +74,14 @@ public final class Library implements AutoCloseable {
                 if (!found.equals(tools)) cache.clear();
                 tools=found;
             } catch (IOException missing) { if(tools!=null)cache.clear();tools=null; notice.accept(missing.getMessage()); }
+            recent=projects().recent();
+        });
+    }
+    public void loadProject(String name,Consumer<dev.vclip.edit.Cut> ready){
+        execute(()->{
+            var cut=projects().read(name);
+            dev.vclip.edit.Projects.resolve(cut,media);
+            ready.accept(cut);
         });
     }
     public void inputs() { execute(()->devices=dev.vclip.audio.AudioHistory.devices()); }
