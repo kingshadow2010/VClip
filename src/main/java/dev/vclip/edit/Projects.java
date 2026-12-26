@@ -26,19 +26,35 @@ public record Projects(Path folder) {
                 .map(p->p.getFileName().toString().replaceFirst("[.]vclip$","")).toList();
         }
     }
-    public Cut read(String name)throws IOException{
+    public Projects photos(){return new Projects(folder.resolve("photos"));}
+    public Cut read(String name)throws IOException{return read(name,Cut.class,524288);}
+    public dev.vclip.media.PhotoProject readPhoto(String name)throws IOException{
+        return photos().read(name,dev.vclip.media.PhotoProject.class,4194304);
+    }
+    private <T> T read(String name,Class<T> type,int max)throws IOException{
         Path file=path(name);
-        if(!Files.isRegularFile(file,NOFOLLOW_LINKS)||Files.size(file)>524288)throw new IOException("Invalid project file");
+        if(!Files.isRegularFile(file,NOFOLLOW_LINKS)||Files.size(file)>max)throw new IOException("Invalid project file");
         try(var reader=Files.newBufferedReader(file)){
-            return Objects.requireNonNull(JSON.fromJson(reader,Cut.class));
+            return Objects.requireNonNull(JSON.fromJson(reader,type));
         }catch(RuntimeException bad){throw new IOException("Invalid or newer VClip project",bad);}
     }
     public void write(String name,Cut cut,boolean replace)throws IOException{
+        writeJson(name,cut,replace,524288);
+    }
+    public void writePhoto(String name,dev.vclip.media.PhotoProject photo,boolean replace)throws IOException{
+        photos().writeJson(name,photo,replace,4194304);
+    }
+    public void clearRecovery(String name)throws IOException{
+        if(!name.matches("Recovery [a-f0-9-]{36}"))throw new IllegalArgumentException("Invalid recovery name");
+        Files.deleteIfExists(path(name));
+    }
+    private void writeJson(String name,Object cut,boolean replace,int max)throws IOException{
         Path file=path(name);
         Files.createDirectories(folder);
         Path temp=Files.createTempFile(folder,".project-", ".part");
         try{
             Files.writeString(temp,JSON.toJson(cut));
+            if(Files.size(temp)>max)throw new IOException("Project is too large to reopen safely");
             if(!replace)Files.move(temp,file);
             else{
                 try{Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}

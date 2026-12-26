@@ -13,16 +13,32 @@ public final class PhotoSession implements AutoCloseable {
     public volatile Pictures.Decoded preview,before;
     public volatile String error="",output="";
     public volatile boolean saving,loading;
-    private volatile long revision,saved;
+    private volatile long revision;
+    private volatile List<Photo.Edit> saved=List.of();
+    private final Library library;
+    public volatile String name;
+    private final String recovery="Recovery "+UUID.randomUUID();
+    private final ScheduledThreadPoolExecutor files=new ScheduledThreadPoolExecutor(1,
+            Thread.ofPlatform().daemon().name("VClip photo project").factory());
+    private ScheduledFuture<?> pending;
     private final ArrayList<Photo.Edit> history=new ArrayList<>();
     private int cursor;
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(1),Thread.ofPlatform().daemon().name("VClip photo").factory());
     public PhotoSession(Storage.Entry original){
+        this(original,null,null,List.of());
+    }
+    public PhotoSession(Storage.Entry original,Library library,String name,List<Photo.Edit> commands){
         this.original=original;
+        this.library=library;
+        this.name=name;
+        saved=List.copyOf(commands);
+        history.addAll(commands);
+        cursor=history.size();
+        files.setRemoveOnCancelPolicy(true);
         request();
     }
-    public boolean changed(){return revision!=saved&&cursor>0;}
+    public boolean changed(){return !saved.equals(history.subList(0,cursor));}
     public boolean undoable(){return cursor>0&&!saving;}
     public boolean redoable(){return cursor<history.size()&&!saving;}
     public void undo(){if(undoable()){cursor--;revision++;request();}}
@@ -39,6 +55,16 @@ public final class PhotoSession implements AutoCloseable {
     private void request(){
         var commands=List.copyOf(history.subList(0,cursor));
         long id=revision;
+        if(library!=null&&id>0){
+            if(pending!=null)pending.cancel(false);
+            pending=files.schedule(()->{
+                try{
+                    var store=library.projects();
+                    if(commands.equals(saved))store.photos().clearRecovery(recovery);
+                    else store.writePhoto(recovery,PhotoProject.capture(original,commands,library.media),true);
+                }catch(Exception e){failed(e);}
+            },750,TimeUnit.MILLISECONDS);
+        }
         loading=true;error="";
         worker.getQueue().clear();
         worker.execute(()->{
@@ -68,12 +94,29 @@ public final class PhotoSession implements AutoCloseable {
                 String name=original.name();
                 Path output=Pictures.save(full.pixels(),folder,name.substring(0,name.lastIndexOf('.'))+"-edit",jpeg);
                 this.output="Saved · "+output.getFileName();
-                saved=revision;
+                if(library==null)saved=commands;
                 done.accept(output);
             }catch(InterruptedException e){Thread.currentThread().interrupt();}
             catch(Exception e){failed(e);}
             finally{saving=false;}
         });
     }
-    public void close(){worker.shutdownNow();}
+    public void saveProject(String target,boolean replace,Runnable done){
+        if(saving||loading||library==null)return;
+        dev.vclip.edit.Projects.validate(target);
+        if(target.startsWith("Recovery "))throw new IllegalArgumentException("Choose a name outside Recovery");
+        var commands=List.copyOf(history.subList(0,cursor));
+        saving=true;error="";
+        files.execute(()->{
+            try{
+                var store=library.projects();
+                store.writePhoto(target,PhotoProject.capture(original,commands,library.media),replace);
+                name=target;saved=commands;output="Saved · "+target;
+                store.photos().clearRecovery(recovery);
+                done.run();
+            }catch(Exception e){failed(e);}
+            finally{saving=false;}
+        });
+    }
+    public void close(){worker.shutdownNow();files.shutdown();}
 }

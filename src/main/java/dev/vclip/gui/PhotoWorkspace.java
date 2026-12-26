@@ -18,7 +18,19 @@ final class PhotoWorkspace {
     private String font="SansSerif",caption="",overlay="";
 
     PhotoWorkspace(Studio studio,Storage.Entry source){
-        ui=studio;session=new PhotoSession(source);
+        this(studio,source,null,List.of());
+    }
+    PhotoWorkspace(Studio studio,Storage.Entry source,String name,List<Photo.Edit> edits){
+        ui=studio;
+        session=new PhotoSession(source,studio.engine.library,name,edits);
+    }
+    void project(boolean copy){
+        if(session.saving||session.loading)return;
+        Runnable refresh=()->ui.engine.library.refresh(ui.engine.settings());
+        String name=session.name;
+        if(copy||name==null||name.startsWith("Recovery ")){
+            ui.edit("Save photo project","Name the editable copy","",v->session.saveProject(v,false,refresh));
+        }else session.saveProject(name,true,refresh);
     }
     private String title(Tool op){
         String name=op.name().toLowerCase(Locale.ROOT).replace('_',' ');
@@ -80,11 +92,14 @@ final class PhotoWorkspace {
         ui.round(0,0,w,h,0,Canvas.BG);
         ui.iconButton("back","Return to library",20,18,ui::escape);
         ui.text("Photo studio",65,34,19,Canvas.INK,true,152);
-        ui.text(session.original.name(),220,34,14,Canvas.SUB,false,w-669);
+        ui.text((session.name==null?session.original.name():session.name)+(session.changed()?"  •":""),210,34,14,Canvas.SUB,false,w-839);
+        boolean ready=!session.loading&&!session.saving&&session.preview!=null;
+        ui.button("Save",w-603,16,72,36,false,ready?()->project(false):null);
+        ui.button("Save as",w-523,16,85,36,false,ready?()->project(true):null);
         ui.button("Undo",w-430,16,72,36,false,session.undoable()?session::undo:null);
         ui.button("Redo",w-350,16,72,36,false,session.redoable()?session::redo:null);
         ui.button(original?"Edited":"Original",w-270,16,96,36,original,()->original=!original);
-        boolean available=!session.loading&&!session.saving&&session.preview!=null;
+        boolean available=ready;
         ui.button(session.saving?"Saving…":"Export copy",w-166,16,146,36,true,available?this::save:null);
         ui.round(0,67,w,1,0,Canvas.LINE);
         int x=w-248;

@@ -48,6 +48,36 @@ class PhotoTest {
             assertFalse(session.changed());
         }
     }
+    @Test void preservesPhotoRecipeAndRejectsExternalReferences()throws Exception{
+        var original=Catalog.inspect(Pictures.save(source(),root,"forest",0));
+        var overlay=Catalog.inspect(Pictures.save(source(),root,"stamp",0));
+        try(var library=new Library(root,v->{})){
+            library.media=List.of(original,overlay);
+            var store=library.projects();
+            var stamp=new Edit(Tool.OVERLAY,8,0,overlay.path().toString(),"Dialog",List.of(new Point(.1,.1),new Point(.9,.9)));
+            try(var image=new PhotoSession(original,library,null,List.of())){
+                image.add(Edit.effect(Tool.ROTATE,0));
+                image.add(stamp);
+                await(image);
+                for(int i=0;i<300&&store.photos().recent().isEmpty();i++)Thread.sleep(10);
+                var restored=store.readPhoto(store.photos().recent().getFirst());
+                assertEquals(stamp,restored.edits().getLast());
+                image.saveProject("Forest",false,()->{});
+                await(image);
+                assertEquals(List.of("Forest"),store.photos().recent());
+                assertEquals(restored,store.readPhoto("Forest"));
+                assertFalse(image.changed());
+                image.undo();assertTrue(image.changed());image.redo();await(image);
+                assertFalse(image.changed());
+                assertThrows(java.io.IOException.class,()->restored.resolve(List.of(original)));
+                assertThrows(IllegalArgumentException.class,()->new PhotoProject(1,restored.original(),List.of(),restored.edits()));
+                assertThrows(IllegalArgumentException.class,()->new PhotoProject(2,restored.original(),List.of(),List.of()));
+                assertThrows(FileAlreadyExistsException.class,()->store.writePhoto("Forest",restored,false));
+                Files.writeString(overlay.path(),"changed");
+                assertThrows(java.io.IOException.class,()->restored.resolve(library.media));
+            }
+        }
+    }
     @Test void effectsAndOverlays()throws Exception {
         var path=Pictures.save(source(),root,"photo",0);
         var input=Pictures.read(path,1280);

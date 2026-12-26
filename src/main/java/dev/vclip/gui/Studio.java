@@ -25,6 +25,8 @@ public final class Studio extends Preferences {
     VideoWorkspace movie;
     private record Loaded(String name,dev.vclip.edit.Cut cut){}
     private volatile Loaded loaded;
+    private record Still(String name,Storage.Entry file,dev.vclip.media.PhotoProject project){}
+    private volatile Still loadedPhoto;
     private void editMovie(Storage.Entry entry){
         var detail=engine.library.detail(entry);
         if(detail==null||detail.info()==null){
@@ -39,11 +41,19 @@ public final class Studio extends Preferences {
         }catch(IllegalArgumentException bad){message("Cannot edit clip",bad.getMessage());}
     }
     private void projects(){
-        var recent=engine.library.recent;
-        if(recent.isEmpty()){message("No saved projects","Choose Edit video from the actions on a clip to start.");return;}
-        choose("Open project",recent,"",name->engine.library.loadProject(name,c->loaded=new Loaded(name,c)));
+        var recent=new ArrayList<>(engine.library.recent);
+        String prefix="Photo  ·  ";
+        for(String photoName:engine.library.recentPhotos)recent.add(prefix+photoName);
+        if(recent.isEmpty()){message("No saved projects","Choose Edit on a clip or screenshot to get started.");return;}
+        choose("Open project",recent,"",label->{
+            if(label.startsWith(prefix)){
+                String name=label.substring(prefix.length());
+                engine.library.loadPhoto(name,(file,recipe)->loadedPhoto=new Still(name,file,recipe));
+            }else engine.library.loadProject(label,c->loaded=new Loaded(label,c));
+        });
     }
     public boolean movieKey(String action){
+        if(photo!=null&&modal==null&&"Save".equals(action)){photo.project(false);dirty=true;return true;}
         if(movie==null||modal!=null)return false;
         movie.shortcut(action);dirty=true;return true;
     }
@@ -58,7 +68,7 @@ public final class Studio extends Preferences {
         }
     }
     public void dispose(){
-        if(photo!=null)photo.session.close();
+        if(photo!=null){photo.session.close();engine.library.refresh(engine.settings());}
         photo=null;
         if(movie!=null){
             movie.s.close();movie=null;
@@ -89,7 +99,7 @@ public final class Studio extends Preferences {
         else if(movie!=null){if(movie.exit())dispose();}
         else if(photo!=null){
             if(photo.session.saving)message("Exporting","Wait for the copy to finish saving");
-            else if(photo.session.changed())confirm("Discard photo edits?","The original image will stay in place.","Discard",this::dispose);
+            else if(photo.session.changed())confirm("Leave without saving?","Save the project first to keep a named copy.","Leave",this::dispose);
             else dispose();
         }
         else if(edited) confirm("Discard unsaved changes?","Your saved configuration will stay in place.","Discard",close);
@@ -100,6 +110,10 @@ public final class Studio extends Preferences {
         begin(draw,mouseX,mouseY);
         if(imported!=null){draft=imported;imported=null;edited=true;engine.notice("Import staged · review before applying");}
         W=width;H=height;
+        if(loadedPhoto!=null&&modal==null&&movie==null&&photo==null){
+            var restored=loadedPhoto;loadedPhoto=null;
+            photo=new PhotoWorkspace(this,restored.file(),restored.name(),restored.project().edits());
+        }
         if(loaded!=null&&modal==null&&movie==null&&photo==null){
             var project=loaded;loaded=null;
             if(engine.library.tools()==null)message("FFmpeg unavailable","Check Settings and refresh the library.");

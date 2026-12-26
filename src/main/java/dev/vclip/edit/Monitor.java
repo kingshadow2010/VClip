@@ -22,7 +22,7 @@ public final class Monitor implements AutoCloseable {
     public volatile boolean playing,loading;
     public volatile Frame frame;
 
-    public void stop(){
+    public synchronized void stop(){
         generation++;
         worker.getQueue().clear();
         Process child=active;
@@ -31,7 +31,7 @@ public final class Monitor implements AutoCloseable {
         if(monitor!=null)monitor.close();
         playing=false;loading=false;
     }
-    public void request(Tools tools,List<Storage.Entry> media,Cut cut,long time,int width,boolean play,Consumer<String> failure){
+    public synchronized void request(Tools tools,List<Storage.Entry> media,Cut cut,long time,int width,boolean play,Consumer<String> failure){
         stop();
         if(cut.duration()==0){frame=null;return;}
         long start=Math.clamp(time,0,cut.duration()-1);
@@ -74,16 +74,18 @@ public final class Monitor implements AutoCloseable {
                             if(elapsed-due>3_000_000_000L)throw new IOException("Preview audio stalled");
                             TimeUnit.NANOSECONDS.sleep(Math.min(wait,20_000_000L));
                         }
-                        if(generation!=id)return;
-                        loading=false;
-                        frame=new Frame(im,start+i*SECOND/fps);
+                        synchronized(Monitor.this){
+                            if(generation!=id)return;
+                            frame=new Frame(im,start+i*SECOND/fps);
+                            loading=false;
+                        }
                     }
                     if(generation==id&&(!child.waitFor(3,TimeUnit.SECONDS)||child.exitValue()!=0))
                         throw new IOException("Preview failed · "+errors);
                 }finally{child.toHandle().destroyForcibly();active=null;listen=null;}
             }catch(InterruptedException e){Thread.currentThread().interrupt();}
             catch(Exception e){if(id==generation)failure.accept(Objects.toString(e.getMessage(),"Preview error"));}
-            finally{if(id==generation){playing=false;loading=false;}}
+            finally{synchronized(Monitor.this){if(id==generation){playing=false;loading=false;}}}
         });
     }
     public void close(){stop();worker.shutdownNow();}

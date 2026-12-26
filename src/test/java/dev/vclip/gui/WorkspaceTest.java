@@ -62,6 +62,16 @@ class WorkspaceTest {
                 await(()->!ui.photo.session.loading);
                 assertTrue(ui.photo.session.changed());
                 ui.history(true);await(()->!ui.photo.session.loading);
+                ui.history(false);await(()->!ui.photo.session.loading);
+                ui.movieKey("Save");ui.input("Landscape");ui.submit();
+                await(()->!ui.photo.session.saving);
+                assertEquals("Landscape",ui.photo.session.name,ui.photo.session.error);
+                await(()->library.recentPhotos.contains("Landscape"));
+                ui.escape();click(618,147);click(640,395);
+                await(()->{render();return ui.photo!=null;});
+                await(()->!ui.photo.session.loading);
+                assertTrue(ui.photo.session.undoable());
+                assertFalse(ui.photo.session.changed());
                 capture("photo-studio");
                 ui.escape();
                 assertNull(ui.photo);
@@ -95,7 +105,7 @@ class WorkspaceTest {
                 await(()->library.recent.contains("Forest"));
                 click(618,147);
                 var names=library.recent;
-                click(640,(720-78-names.size()*43)/2+74+43*names.indexOf("Forest"));
+                click(640,(720-78-(names.size()+library.recentPhotos.size())*43)/2+74+43*names.indexOf("Forest"));
                 await(()->{render();return ui.movie!=null;});
                 assertEquals(s.cut(),ui.movie.s.cut());
             }finally{ui.dispose();}

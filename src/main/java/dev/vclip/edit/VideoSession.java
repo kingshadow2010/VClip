@@ -60,7 +60,10 @@ public final class VideoSession implements AutoCloseable {
         if(pending!=null)pending.cancel(false);
         Cut snapshot=cut();
         pending=files.schedule(()->{
-            try{library.projects().write(recovery,snapshot,true);}
+            try{
+                if(snapshot==saved)library.projects().clearRecovery(recovery);
+                else library.projects().write(recovery,snapshot,true);
+            }
             catch(Exception e){report("Autosave failed",e);}
         },750,TimeUnit.MILLISECONDS);
     }
@@ -78,6 +81,7 @@ public final class VideoSession implements AutoCloseable {
             try{
                 library.projects().write(target,snapshot,replace);
                 name=target;saved=snapshot;
+                library.projects().clearRecovery(recovery);
                 status="Saved · "+target;
                 done.run();
             }catch(Exception e){report("Project save failed",e);}
