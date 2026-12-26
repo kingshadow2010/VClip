@@ -157,7 +157,12 @@ public final class Benchmark implements ClientModInitializer {
                             case 11,14 -> d.onClose();
                         }
                     } else {d.onClose();stage++;}
-                    nextPage=now+1_300_000_000L;
+                    // Give cold, external decoders time to present a frame before taking the review capture.
+                    nextPage=now+switch(page){
+                        case 10 -> 3_000_000_000L;
+                        case 13 -> 8_000_000_000L;
+                        default -> 1_300_000_000L;
+                    };
                 }
             }
             case 7 -> {if(now>nextPage+2_000_000_000L) {stage++;mc.stop();}}

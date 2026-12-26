@@ -1,0 +1,82 @@
+# VClip Studio guide
+
+This guide covers **2.0.0-dev.1** on Fabric for Minecraft 1.21.11. Start with a separate game instance. Make a backup of any projects, settings and footage you bring into it. The development project format may change.
+
+## Set up the media tools
+
+Install the [development JAR and dependencies](../README.md#install-the-development-build). Obtain a full FFmpeg build from a trusted distributor listed on the [FFmpeg downloads page](https://ffmpeg.org/download.html). Use ffmpeg and ffprobe from the same build and keep them together. VClip launches these tools locally.
+
+* On Windows the instance path is `vclip/bin/ffmpeg.exe` beside `vclip/bin/ffprobe.exe`. Omit the extension on Unix. A manual absolute path in **Settings → FFmpeg executable** takes priority. Pick the executable, then choose **Apply changes**.
+* If a previous instance already has the small recording tools, leave them intact. Set the explicit path to a full build in another folder. A working recorder can still lack the filters needed for editing.
+* Use a build with libx264, H.264 bitstream filters, MP4, AAC, PNG and JPEG, and standard video and audio filters. The editor probes a small composition before rendering. The [native tools notes](Compatibility.md#native-tools) cover the original recording distribution.
+
+## Record gameplay
+
+**F7** opens the dashboard. **F8** saves recent gameplay. **F9** takes a screenshot. Assign the replay toggle and cancel-save controls in Minecraft's **Options → Controls**. Resolve key conflicts there. Settings persist after **Apply changes**. **Revert** discards the draft.
+
+Enter a world and wait for the replay clock. Capture pauses in the dashboard. Saving there uses footage leading up to opening it. By default, a successful save starts a fresh timer after the last saved frame. Disable **Recording → Reset timer after save** for overlapping clips. Leaving a server clears the live history.
+
+* Begin at 720p30. Recording supports 480p through 1440p presets, custom even sizes up to 3840 × 2160, and a 1–300 second duration. 120 FPS is limited to 720p or fewer pixels. Compare actual encoded FPS and held frames in **Performance** when changing the target.
+* **Automatic** probes hardware encoders. **Software** uses libx264. Raise memory cautiously if the retained time is too short. The configured limit covers the recording buffers. A save, the game, native processes and open editors can require additional memory.
+* Changing the instance changes the default media location. In OneClient, use the active profile's game directory. Open a file's location from its **…** menu to check the path.
+
+## Choose what people hear
+
+Audio starts **Off**. On Windows, **Game + desktop** captures the default playback device. This includes browser audio, voice chat and any microphone monitoring sent to that device. It does not open a microphone input. To keep your voice out, disable mic monitoring in Windows and any headset software. Test a short recording before sharing it.
+
+**Microphone** uses the selected input. **Desktop + mic** combines both. Set gains independently and check **Active inputs**. Restart replay after changing the Windows default playback device. The recorder mixes to mono AAC. Source separation cannot be recovered later. Timeline **Sound on** enables listening during playback and does not enable the recording microphone.
+
+## Manage the library
+
+| Content | Default path under the instance |
+| --- | --- |
+| Replay MP4 files | `clips/` |
+| F9 screenshots | `screenshots/vclip/` |
+| Exported copies | `vclip/exports/` |
+| Video projects | `vclip/projects/` |
+| Photo projects | `vclip/projects/photos/` |
+| Settings | `config/vclip.json` |
+
+Configure the first three directories in **Storage**. Keep them separate. To bring in your own material, copy supported MP4 or PNG/JPEG files into the corresponding folder, then **Refresh**. Use **Find**, filters, date or size sorting and grid or list view. The **…** menu offers details, rename, open, location, edit and delete. **Select** enables batch deletion with confirmation. Deleting media removes the original file permanently.
+
+Projects reference their original footage and artwork. Keep those files in place. Renaming a referenced file, replacing it, or allowing replay cleanup to remove it can break a project. Keep cleanup off or work from copies without recorder receipts. The age and space rules apply to qualifying replay files. See [storage details](Stable-1.0.4.md#using-the-dashboard).
+
+## Edit a screenshot
+
+1. In **Storage**, choose PNG for lossless capture or JPEG for smaller files. Set **Longest edge** to 0 for native dimensions. A positive limit fits within that size without upscaling.
+2. Capture with **F9**, open **Media library**, and choose **… → Edit image**. Drag across the image to crop. **Transform** includes proportional resize, quarter turns and flips.
+3. Adjust exposure, brightness, contrast, saturation, warmth and tint. Use **Detail & depth** for sharpening, blur and vignette. Select **Original** to compare.
+4. Under **Annotate**, choose a brush, highlight, eraser, region blur, shape, arrow, text or image. Drag to place a stroke or region. For text, enter the caption and click the image. The style controls accept an installed font family, size and six-digit RGB color.
+5. **Save** keeps an editable photo project. **Export copy** renders from the source to a new PNG or JPEG. Choose **Transparent PNG · graphics only** for a title, sticker or watermark to place on video. Check the exported overlay against your footage before sharing.
+
+## Cut a video
+
+1. On an MP4 choose **… → Edit video**. Wait for metadata if the file was just added. The timeline starts at the current recording FPS. It supports up to 24 segments, 128 markers and one hour.
+2. Click the ruler to seek. Use **+ Add** at the playhead to bring in another clip or image. Start with V1 for the base, V2 for an overlay and A1/A2 for independent audio from footage. A still starts at five seconds. Drag a segment to change placement. Segments on one lane cannot overlap. Use zoom, scroll and snapping for precise cuts.
+3. Select a segment. Use **Edit segment** for splitting, trimming at the playhead, duplicating, deleting or joining adjacent compatible ranges of the same source. **Extract audio** moves the sound to A1 and silences the original segment. Free that space first.
+4. Use **Transform** for scale, position, flips, crop and quarter turns. Adjust color, gamma, blur, sharpening and vignette. Choose a speed from 50–200%. Fades use milliseconds. For a dissolve, overlap footage on different video lanes and fade the upper image. Adjust audio gain and noise reduction separately. Track controls include locking, visibility, muting and solo.
+5. Use 320 or 640 pixel preview and **Full** for a larger view. Preview is limited to 30 FPS and can lag on slower hardware. Frame stepping uses the timeline grid. Enable **Sound on** to hear the mix.
+6. **Export** opens the MP4 settings. Select output height from 480 to 2160, FPS, a quality preset or bitrate, AAC bitrate and automatic or software encoding. The destination comes from **Storage**. Keep the editor open until the job completes. Progress includes a remaining-time estimate when enough frames have been processed. Cancel stops the job and removes its partial file. Refresh **Exports** to see finished copies.
+
+| Shortcut | Action |
+| --- | --- |
+| Space | Play or pause video |
+| Left / Right | Step a timeline frame |
+| S / M | Split / add marker |
+| Delete | Remove the selected segment |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Ctrl+S | Save the current project |
+| Tab / Shift+Tab / Enter | Traverse and activate dashboard actions |
+
+## Reopen and recover work
+
+**Save as** creates a named copy. Use **Media library → Projects** to reopen a project. Photo entries have a Photo prefix. Both editors write a separate recovery copy after a quiet interval. After a crash, look for **Recovery** followed by a session identifier and save the recovered work under a new name. Recovery does not include source files.
+
+## Troubleshooting
+
+* **No replay or editor preview.** Check the FFmpeg and ffprobe pair, retry detection in Settings and inspect the status text. For a filter error, select a full build explicitly. If automatic encoding fails, test Software.
+* **Stuttering video.** Lower resolution or FPS and compare held slots and actual encoded frames. Raising bitrate cannot restore missing frames. See the [measured results](Studio-verification.md).
+* **No sound.** Confirm the source MP4 contains audio, check the recording mode and input count, then check segment volume, mute, solo and preview sound. Device permission and monitoring tests are still pending.
+* **Missing media.** Restore the original file and modification time, point Storage to the correct folder and refresh. Studio checks the path, file size and timestamp. If the source changed, start a new edit from the replacement.
+* **Failed export.** Check free space and write access, close other heavy encoding jobs, and try a shorter 720p software export. Keep originals and the project until the result plays correctly.
+* **Controls hidden or unavailable.** Scroll the settings panel. Try a larger window. The smallest editor canvas checked with the automated renderer was 960 × 600.

@@ -1,0 +1,54 @@
+# Studio verification · 2.0.0-dev.1
+
+## Results
+
+Windows · Core i3-1115G4 · Intel UHD Graphics · Java 21 game · Minecraft 1.21.11 · Fabric Loader 0.20.1 · Fabric API 0.141.7. Gradle ran under JDK 25 with Loom 1.19.7. The 1.21.11 build retains the existing dependency pins.
+
+A clean offline build completed in 1 minute 48 seconds with the optional Windows test enabled. **37 tests passed, zero failed, zero skipped** in the JUnit reports. Earlier runs without the explicit window opt-in skipped that test. The build reports Gradle deprecations.
+
+| Test suite | Passed | Coverage |
+| --- | ---: | --- |
+| ReliabilityTest, ReplayTest, WriteWatchdogTest | 17 | Settings and migration, frame timing, ring and save behavior, recovery, audio mixing, retention and real muxing |
+| StudioTest, WorkspaceTest | 5 | Dashboard actions, compact size, editing real samples, undo and redo, saving and reopening projects, export |
+| PicturesTest, PhotoTest | 7 | Image size, pixels, malformed media, annotations, transparent layers, project references and files |
+| CutTest, MovieTest | 7 | Timeline arithmetic and track rules, seek, playback, mute, rendered graphics, A/V output and cancellation |
+| WindowCaptureTest | 1 | Windows Graphics Capture of the test's own animated window and decoded frame count |
+
+The optional capture path test uses a native window handle. It does not establish VulkanMod compatibility. The movie tests use a locally generated test signal and full FFmpeg. The tests measured PCM length and signal, muted the track, decoded a composited H.264/AAC export and checked a timed overlay in the output. They did not test physical microphone, speaker or desktop loopback devices.
+
+## Live Minecraft checks
+
+The development runner created a dedicated creative singleplayer world under `run/bench`. It checked single key registration, binding conflicts and F8 saves, opened the dashboard and exercised navigation. A real default binding collision with F6 was found and fixed by choosing F9. Follow-up runs saved a 1280 × 720 PNG with replay disabled and opened the actual photo and video workspaces using library actions. The singleplayer server shut down cleanly. The full edit, export and project round trips used the automated dashboard renderer with copies of the game captures. A separate packaged-mod launcher test is still due.
+
+### Recording sample
+
+One early Studio run used a 1280 × 720 development client, VSync off, a 120 FPS game cap, view distance 4, simulation distance 5, software H.264 and audio off. The stationary interval came first, followed by a rotating camera. Sampling occurred approximately once per second. Values are arithmetic means. The time windows are seconds from the end of the 15 second warm-up, excluding the upper bound.
+
+| Activity | Window | Samples | Game FPS | JVM CPU | Used Java heap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Idle, replay off | 0–12 | 10 | 46.6 | 59.2% | 446 MiB |
+| Turning, replay off | 12–19 | 7 | 50.6 | 35.3% | 520 MiB |
+| Turning, 720p30 target | 23–56 | 31 | 81.5 | 36.5% | 512 MiB |
+| Turning, 720p60 target | 66–79 | 13 | 77.8 | 41.2% | 556 MiB |
+
+The runs share a warming world. The baseline includes world loading. CPU is the JVM's process load. Heap excludes FFmpeg, native buffers, GPU memory and driver allocations. GPU utilization and whole-system RAM were not measured. These samples cannot establish an FPS cost or speedup.
+
+| Save target | MP4 duration | File bytes | Finalization | Game FPS during save | Decoded frames | Largest frame interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 720p30 | 30 s | 16,864,559 | 834 ms | 93.6 | 770 | 1.100 s |
+| 720p60 | 5 s | 4,853,416 | 1,432 ms | 36.9 | 258 | 0.083 s |
+
+Both gameplay MP4s decoded fully with FFmpeg `-v error -xerror -f null` and exit code 0. The frame counts use ffprobe's decoded presentation timestamps after the MP4 edit list. Dividing by playable duration yields **25.7 and 51.6 frames per second**. Stream metadata can include preroll and is insufficient to infer motion cadence. Held frames and a long gap remain a release concern. The early gameplay sample predates the final editor integration. Repeat under matched workload before making performance claims.
+
+The final automated encoder tests also exercised libx264 at 720p30 and Intel Quick Sync at 720p60 and 720p120. Their mux and verify times were 307, 357 and 384 ms. Synthetic input throughput does not establish real-time gameplay performance.
+
+## Repeating the checks
+
+Use a clean checkout and test-only instance. The benchmark modifies settings and creates a world only in its run directory. Use a trusted recording pair with gfxcapture and a full editing pair. Run the benchmark first if you need to generate private test fixtures. Keep those files out of version control.
+
+1. Set `VCLIP_TEST_FFMPEG` to the recording executable and run `gradlew.bat runClient -Pbench -PsoftwareBench`. The runner saves two gameplay MP4s and a PNG. The optional `-PuiBench` mode uses existing MP4s and a full FFmpeg installation to exercise the editors.
+2. Set `VCLIP_EDIT_FFMPEG` to the full FFmpeg executable, `VCLIP_STUDIO_SAMPLES` to the absolute `run/bench` path and `VCLIP_TEST_WINDOW=1` only in an interactive Windows session. Each executable needs a sibling ffprobe.
+3. Run `gradlew.bat clean build` without benchmark properties. Check `build/1.21.11/reports/tests/test/index.html`, the JUnit XML and the JAR's fabric.mod.json. An ordinary build without integration fixtures can skip tests.
+4. Review the images in `build/review`, examine captured frame timestamps and decode each MP4 from start to end. Test real playback and device sync separately.
+
+See the [release checklist](2.0-release.md) for remaining coverage. No compatibility claims for other renderers, launchers or game versions follow from this run.
