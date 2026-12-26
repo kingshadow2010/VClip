@@ -2,7 +2,11 @@
 
 ## 2.0.0-dev.1 · in development
 
-* New overview, keyboard focus and a shared media library with list and grid views, search, type filters, metadata, rename and confirmed batch deletion.
+* Home now puts recent recordings and screenshots beside live replay and storage details. Navigate with the left icon bar and change capture settings in the top bar.
+* Windows desktop replay can capture the primary display during a play session after explicit confirmation. Minecraft-only remains the default.
+* About displays build information and creator credits for qEthernxlz (Discord king_shadow_20).
+* Wait for thumbnail workers and interrupted media processes to release their handles at shutdown.
+* Keyboard focus and a shared media library with list and grid views, search, type filters, metadata, rename and confirmed batch deletion.
 * F9 captures a PNG or JPEG independently of replay. New screenshot and export locations are configurable in Storage.
 * Photo projects preserve transforms, color edits, annotations and the identity of referenced images. Render a copy or a transparent artwork layer.
 * Video projects use two video and two audio tracks with timeline edits, undo, markers, track controls, preview, optional sound and H.264/AAC export. Video editing requires full FFmpeg.

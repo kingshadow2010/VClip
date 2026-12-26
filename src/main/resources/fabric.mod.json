@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "vclip",
   "name": "VClip",
+  "authors": ["qEthernxlz"],
   "icon": "assets/vclip/icon.png",
   "description": "Instant replay, screenshots and non-destructive video and photo editing for Minecraft.",
   "version": "${version}",

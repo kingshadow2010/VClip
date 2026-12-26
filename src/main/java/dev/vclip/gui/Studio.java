@@ -1,7 +1,6 @@
 package dev.vclip.gui;
 
 import dev.vclip.ReplayEngine;
-import dev.vclip.config.Settings;
 import dev.vclip.storage.*;
 import java.awt.*;
 import java.awt.geom.*;
@@ -10,8 +9,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.List;
 
-public final class Studio extends Preferences {
-    private static final String[] PAGES={"Overview","Media library","Recording","Audio","Performance","Storage","Settings"};
+public final class Studio extends StudioShell {
+    private final Home home=new Home(this);
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("MMM d, yyyy   HH:mm",Locale.ENGLISH);
     private final Runnable close;
     private String search="", order="Newest first";
@@ -27,7 +26,7 @@ public final class Studio extends Preferences {
     private volatile Loaded loaded;
     private record Still(String name,Storage.Entry file,dev.vclip.media.PhotoProject project){}
     private volatile Still loadedPhoto;
-    private void editMovie(Storage.Entry entry){
+    void editMovie(Storage.Entry entry){
         var detail=engine.library.detail(entry);
         if(detail==null||detail.info()==null){
             message("Footage unavailable",detail==null?"Loading metadata · try again shortly":detail.error());
@@ -40,7 +39,7 @@ public final class Studio extends Preferences {
             movie=new VideoWorkspace(this,dev.vclip.edit.Cut.start(source,rate),null);
         }catch(IllegalArgumentException bad){message("Cannot edit clip",bad.getMessage());}
     }
-    private void projects(){
+    @Override void projects(){
         var recent=new ArrayList<>(engine.library.recent);
         String prefix="Photo  ·  ";
         for(String photoName:engine.library.recentPhotos)recent.add(prefix+photoName);
@@ -125,54 +124,11 @@ public final class Studio extends Preferences {
             tooltip(W,H);g=null;
             return;
         }
-        int side=W<1080?178:206;
-        x=side+28;w=W-x-28;
-        round(0,0,W,H,0,BG);
-        round(0,0,side,H,0,NAV);
-        round(side-1,0,1,H,0,LINE);
-        g.setColor(new Color(0x8868ff));
-        g.fillPolygon(new int[]{24,34,43,38,35},new int[]{28,28,48,57,57},5);
-        g.setColor(new Color(0xb6a4ff));
-        g.fillPolygon(new int[]{36,49,59,45},new int[]{57,28,28,57},4);
-        text("VClip",68,41,25,INK,true,100);
-        round(135,31,34,21,6,0x2c2548);
-        center("2.0",135,41,34,12,LILAC,true);
-        int yy=102;
-        for(int i=0;i<PAGES.length;i++){
-            if(i==0 || i==2){
-                if(i==2) yy+=23;
-                text(i==0?"WORKSPACE":"PREFERENCES",27,yy-13,11,MUTED,true,140);
-                yy+=9;
-            }
-            int index=i;
-            boolean hot=hit(14,yy,side-28,42,"",()->{
-                page=index;scroll=0;
-                if(index==3)engine.library.inputs();
-                if(index<2)engine.library.refresh(engine.settings());
-            });
-            if(i==page || hot) round(14,yy,side-28,42,9,i==page?0x322950:tint(NAV,FIELD));
-            if(i==page)round(14,yy+9,3,24,2,LILAC);
-            int color=i==page?0xd7ccff:hot?INK:SUB;
-            icon(PAGES[i],27,yy+11,20,color);
-            text(PAGES[i],59,yy+21,15,color,i==page,side-76);
-            yy+=47;
-        }
-        round(22,H-76,side-44,1,0,LINE);
-        if(hit(14,H-61,side-28,44,"Minecraft Controls",controls))round(14,H-61,side-28,44,9,FIELD);
-        icon("keys",27,H-49,20,SUB);text("Keybinds",59,H-39,14,SUB,true,112);
-        text(PAGES[page],x,42,26,INK,true,w-240);
-        int bx=W-241;
-        round(x,73,w,1,0,LINE);
-        boolean busy=engine.saving();
-        boolean hot=hit(bx,23,163,39,busy?"Cancel the current save":"Save buffered gameplay",busy?engine::cancel:engine::save);
-        round(bx,23,163,39,10,hot?tint(PURPLE,0x906bff):PURPLE);
-        icon(busy?"close":"save",bx+14,33,19,INK);
-        text(busy?"Cancel save":"Save clip",bx+42,42,15,INK,true,114);
-        if(!busy){round(bx+117,31,36,23,6,0x6042c9);center(binding,bx+119,42,32,12,INK,true);}
-        iconButton("close","Close",W-58,26,this::escape);
         var lib=engine.library.index;
-        if(page==0)overview(lib);
+        desktop(lib,binding);
+        if(page==0)home.draw(lib,binding);
         else if(page==1)library(lib);
+        else if(page==7)About.draw(this);
         else preferences();
         if(edited || engine.applying()) {
             round(x-1,H-67,w+2,67,0,BG);
@@ -193,67 +149,18 @@ public final class Studio extends Preferences {
         tooltip(W,H);
         g=null;
     }
-    private void overview(Library.Index index){
-        var cfg=engine.settings();
-        var live=engine.live();
-        double secs=live==null?0:live.video().ring.displaySeconds();
-        int hero=H<660?142:166;
-        int y=83;
-        panel(x,y,w,hero);
-        var old=g.getClip();
-        g.clip(new RoundRectangle2D.Double(x+1,y+1,w-2,hero-2,28,28));
-        g.setPaint(new GradientPaint(x,y,new Color(0x242137),x+w,y+hero,new Color(0x171c2d)));
-        g.fillRect(x,y,w,hero);
-        g.setClip(old);
-        int inset=22;
-        boolean ready=secs>0;
-        int col=ready?MINT:LILAC;
-        dot(x+inset+4,y+26,9,col);
-        text("REPLAY  /  "+(ready?"READY":engine.status().toUpperCase(Locale.ROOT)),x+inset+18,y+26,12,col,true,w-250);
-        String info=live==null?engine.diagnostics():"Capture resumes when you return to play";
-        if(info.isBlank())info=cfg.recordingEnabled?"Join a world to start capturing":"Enable the buffer in Recording";
-        text(info,x+inset,y+50,14,SUB,false,w-235);
-        String counter=String.format(Locale.ROOT,"%02d:%02d",(int)secs/60,(int)secs%60);
-        int right=x+w-inset;
-        String duration=" / "+cfg.clipDurationSeconds+" s";
-        int dx=right-length(duration,15,false);
-        text(counter,dx-length(counter,30,true)-3,y+34,30,INK,true,139);
-        text(duration,dx,y+39,15,SUB,false,120);
-        int track=w-2*inset,ty=y+hero-78;
-        round(x+inset,ty,track,6,3,0x3a3c55);
-        int filled=(int)(track*Math.clamp(secs/cfg.clipDurationSeconds,0,1));
-        if(filled>0)round(x+inset,ty,filled,6,3,MINT);
-        for(int i=1;i<12;i++)round(x+inset+i*track/12,ty,2,6,0,CARD);
-        int gap=track/4;
-        Settings actual=live==null?cfg:live.video().cfg;
-        String[] values={label(actual.quality),actual.width()+" × "+actual.height(),actual.fps+" FPS",live==null?"Offline":codec(live.video().codec)};
-        String[] titles={"Profile","Frame size","Target rate","Encoder"};
-        for(int i=0;i<4;i++){
-            int ix=x+inset+gap*i;
-            if(i>0)round(ix-13,y+hero-53,1,35,0,0x37394e);
-            text(titles[i],ix,y+hero-47,13,SUB,false,gap-16);
-            text(values[i],ix,y+hero-25,16,INK,true,gap-16);
-        }
-        y+=hero+14;
-        int cell=(w-28)/3;
-        stat(x,y,cell,"Performance","Buffer memory",bytes(memory())+" / "+cfg.memoryMiB+" MiB");
-        stat(x+cell+14,y,cell,"Storage","Free space",bytes(index.free()));
-        stat(x+2*(cell+14),y,w-2*(cell+14),"My Clips","Saved clips",""+index.entries().size());
-        y+=102;
-        text("Recent clips",x,y,19,INK,true,w-150);
-        button("Library  ›",x+w-98,y-16,98,32,false,()->{page=1;offset=0;});
-        y+=32;
-        grid(index.entries(),0,3,1,y,Math.min(290,H-y-(edited?74:19)));
+    void collection(String name){
+        kind=name;search="";offset=0;selection.clear();selecting=false;
+        navigate(1);
     }
-    private void stat(int x,int y,int w,String id,String title,String value){
-        panel(x,y,w,72);
-        if(hit(x,y,w,72,"Open "+id,()->{page=id.equals("Performance")?4:id.equals("Storage")?5:1;scroll=0;}))
-            round(x+1,y+1,w-2,70,14,tint(CARD,FIELD));
-        round(x+14,y+17,38,38,11,0x302b49);
-        icon(id,x+23,y+26,20,LILAC);
-        text(title,x+65,y+23,13,SUB,false,w-73);
-        text(value,x+65,y+47,16,INK,true,w-73);
+
+    @Override void searchMedia(){
+        edit("Search media","Enter part of a filename or clear to show all",search,s->{
+            collection("All media");
+            search=s;
+        });
     }
+
     private void library(Library.Index lib){
         int sw=w-384;
         button(search.isBlank()?"Search by filename…":"Find   "+search,x,83,sw,37,false,
@@ -272,7 +179,7 @@ public final class Studio extends Preferences {
         button(kind,x,130,120,33,false,()->choose("Show",List.of("All media","Videos","Images","Exports"),kind,s->{kind=s;offset=0;selection.clear();}));
         button(listView?"Grid view":"List view",x+128,130,108,33,false,()->listView=!listView);
         button(selecting?"Done":"Select",x+244,130,87,33,selecting,()->{selection.clear();selecting=!selecting;});
-        int cols=listView?1:w>1140?4:3,bottom=H-(edited?102:36);
+        int cols=listView?1:w>1220?4:3,bottom=H-(edited?102:36);
         int rows=Math.max(1,(bottom-185)/(listView?68:204)),per=cols*rows;
         pageSize=per;
         offset=Math.min(offset/per,Math.max(0,results.size()-1)/per)*per;
@@ -301,7 +208,7 @@ public final class Studio extends Preferences {
         iconButton("folder","Open location",right-70,top,()->openFile.accept(entry.path().getParent()));
         iconButton("trash","Delete file",right-38,top,()->remove(List.of(entry)));
     }
-    private void optionsFor(Storage.Entry entry){
+    void optionsFor(Storage.Entry entry){
         var choices=new ArrayList<>(List.of("Open","Details","Rename"));
         if(Catalog.still(entry.path()))choices.addFirst("Edit image");
         else if(engine.library.tools()!=null)choices.addFirst("Edit video");

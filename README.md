@@ -8,7 +8,13 @@ Save the last stretch of gameplay with **F8**. Take a still with **F9**. Press *
 
 This branch is for development and testing. For the published recorder see the [1.0.4 installation guide](docs/Stable-1.0.4.md) and [stable downloads](https://github.com/kingshadow2010/VClip/releases/tag/v1.0.4).
 
-![Media library in the development Minecraft world](docs/images/studio/library.png)
+![VClip Home with captures from the Minecraft test world](docs/images/studio/home.png)
+
+Use the top bar to change instant replay settings or save a clip. Open a recent capture from **Catch Up**, resume an edit in **My projects**, or search the full [media library](docs/images/studio/library.png).
+
+## Capture the desktop on Windows
+
+Under **Recording**, choose **Minecraft only → Desktop · primary monitor**. Read the privacy prompt, select **This session** and apply the change. Replay records the entire primary display while connected to a world, including apps and notifications when you switch away. Return to Minecraft to press your save key. Desktop video requires FFmpeg with Windows Graphics Capture. [See how to stop it and configure sound](docs/Studio-guide.md#capture-the-desktop).
 
 ## Make a cut
 
@@ -22,7 +28,7 @@ Choose **Edit image** on a screenshot. Crop, tune color, draw, add type and expo
 
 ![Photo studio showing an F9 screenshot from the test world](docs/images/studio/photo.png)
 
-The library and photo screenshots come from the live game. The timeline view comes from the dashboard test renderer using real footage from the same development environment.
+The Home, library and timeline views use VClip's test renderer with real Minecraft captures from the development world. The photo editor screenshot comes from the game.
 
 ## Install the development build
 
@@ -36,3 +42,7 @@ The library and photo screenshots come from the live game. The timeline view com
 [Changelog](CHANGELOG.md) · [Architecture and roadmap](docs/Studio-roadmap.md) · [Test results and limits](docs/Studio-verification.md) · [Release checklist](docs/2.0-release.md)
 
 The 1.21.11 target keeps the existing dependency pins. Earlier game ports, alternate renderers and extended recording sessions still need separate validation for Studio.
+
+## Credits
+
+Created by **qEthernxlz** · Discord **king_shadow_20**. Open the [ⓘ About](docs/images/studio/about.png) page in Studio to copy either name.

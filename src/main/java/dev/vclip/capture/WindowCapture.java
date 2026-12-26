@@ -6,8 +6,9 @@ import java.io.*;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Windows Graphics Capture for VulkanMod. Never select a desktop or search by window title. */
+/** Windows Graphics Capture. A missing window must never fall back to monitor capture. */
 public final class WindowCapture implements AutoCloseable {
+    private final boolean desktop;
     private final Process child;
     private final long hwnd;
     private final Thread reader, errors;
@@ -18,11 +19,13 @@ public final class WindowCapture implements AutoCloseable {
     private volatile long last;
 
     public WindowCapture(long hwnd, VideoSession video, Timeline clock) throws IOException {
-        if (hwnd==0) throw new IOException("Minecraft window unavailable");
+        desktop=video.cfg.desktopCapture;
+        if (!desktop && hwnd==0) throw new IOException("Minecraft window unavailable");
         this.hwnd=hwnd;
         this.clock=clock;
         var cfg=video.cfg;
-        String filter="gfxcapture=hwnd="+Long.toUnsignedString(hwnd)+":capture_cursor=0:capture_border=0"
+        String target=desktop ? primaryDisplay() : "hwnd="+Long.toUnsignedString(hwnd)+":capture_cursor=0:capture_border=0";
+        String filter="gfxcapture="+target
                 +":resize_mode=scale_aspect:width="+cfg.width()+":height="+cfg.height()
                 +":max_framerate="+cfg.fps+",hwdownload,format=bgra,format="+video.inputFormat;
         child=new ProcessBuilder(List.of(video.tools.ffmpeg(),"-nostdin","-loglevel","error",
@@ -30,7 +33,21 @@ public final class WindowCapture implements AutoCloseable {
                 "-c:v","rawvideo","-f","rawvideo","pipe:1")).start();
         last=clock.time(System.nanoTime());
         errors=Processes.drain(child.getErrorStream(),tail);
-        reader=Thread.ofPlatform().daemon().name("VClip window").start(()->read(video.frames));
+        reader=Thread.ofPlatform().daemon().name(desktop?"VClip desktop":"VClip window").start(()->read(video.frames));
+    }
+
+    private static String primaryDisplay() throws IOException {
+        if (!System.getProperty("os.name").startsWith("Windows")) throw new IOException("Desktop capture requires Windows");
+        try {
+            // MONITOR_DEFAULTTOPRIMARY resolves a null HWND to the primary display.
+            var monitor=com.sun.jna.platform.win32.User32.INSTANCE.MonitorFromWindow(null,1);
+            if (monitor==null) throw new IOException("Primary monitor unavailable");
+            long handle=com.sun.jna.Pointer.nativeValue(monitor.getPointer());
+            if (handle==0) throw new IOException("Primary monitor unavailable");
+            return "hmonitor="+Long.toUnsignedString(handle)+":capture_cursor=1:display_border=1";
+        } catch (LinkageError | RuntimeException ex) {
+            throw new IOException("Cannot identify primary display",ex);
+        }
     }
 
     private void read(FrameQueue queue) {
@@ -41,7 +58,7 @@ public final class WindowCapture implements AutoCloseable {
                     for(int off=0;off<frame.pixels.length;off+=65536) {
                         int length=Math.min(65536,frame.pixels.length-off);
                         if(in.readNBytes(frame.pixels,off,length)!=length)
-                            throw new EOFException("Window capture ended");
+                            throw new EOFException(desktop?"Desktop capture ended":"Window capture ended");
                     }
                     last=clock.time(System.nanoTime());
                     receivedFrame=true;
@@ -55,14 +72,21 @@ public final class WindowCapture implements AutoCloseable {
         catch (IOException | RuntimeException | OutOfMemoryError ex) { if(!closed) problem=ex.toString(); }
     }
 
-    public boolean targets(long handle) { return hwnd==handle; }
+    public boolean hasFrame() { return receivedFrame; }
+    public boolean targets(long handle) { return desktop || hwnd==handle; }
+
+    // A stationary monitor may stop delivering updates while the WGC process remains healthy.
+    public boolean idleDesktop() {
+        return desktop && receivedFrame && problem==null && child.isAlive() && clock.time(System.nanoTime())-last>TimeUnit.SECONDS.toNanos(5);
+    }
 
     public String error() {
-        if(problem!=null) return "VulkanMod capture: "+problem+" "+tail;
+        if(problem!=null) return (desktop?"Desktop capture: ":"VulkanMod capture: ")+problem+" "+tail;
         // Creating the D3D device and starting FFmpeg can take longer than a live frame gap.
-        long timeout=TimeUnit.SECONDS.toNanos(receivedFrame ? 5 : 12);
+        long timeout=TimeUnit.SECONDS.toNanos(!receivedFrame ? 12 : desktop ? 60 : 5);
         return clock.time(System.nanoTime())-last>timeout ?
-            "No frames from Windows Graphics Capture. Try windowed mode." : null;
+            (desktop ? "No updates from the primary display" :
+             "No frames from Windows Graphics Capture. Try windowed mode.") : null;
     }
 
     @Override public void close() {

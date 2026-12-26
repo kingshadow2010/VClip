@@ -44,7 +44,11 @@ public final class Processes {
             if (child.exitValue() != 0) throw new IOException(args.getFirst() + " exited " + child.exitValue() + ": " + text);
             return text.toString();
         } finally {
-            if (child.isAlive()) child.toHandle().destroyForcibly();
+            if (child.isAlive()) {
+                child.toHandle().destroyForcibly();
+                if(!child.waitFor(2,TimeUnit.SECONDS))
+                    System.getLogger("VClip").log(System.Logger.Level.WARNING,"Media process still exiting");
+            }
         }
     }
 }

@@ -56,6 +56,9 @@ processResources {
     inputs.property 'version', project.version
     def bench = project.hasProperty('bench')
     inputs.property 'bench', bench
+    filesMatching('dev/vclip/build.properties') {
+        expand version: project.version, mc: mc
+    }
     filesMatching('fabric.mod.json') {
         expand version: project.version, mc: mc, api: api, jdk: jdk
         if (bench) filter { line -> line.replace('"dev.vclip.VClip"', '"dev.vclip.VClip", "dev.vclip.Benchmark"') }
@@ -92,6 +95,7 @@ test {
     inputs.property 'studioSamples', providers.environmentVariable('VCLIP_STUDIO_SAMPLES').orElse('')
     inputs.property 'editorCodec', providers.environmentVariable('VCLIP_EDIT_FFMPEG').orElse('')
     inputs.property 'externalCodec', providers.environmentVariable('VCLIP_TEST_FFMPEG').orElse('')
+    inputs.property 'displayTest', providers.environmentVariable('VCLIP_TEST_DISPLAY').orElse('')
     inputs.property 'windowTest', providers.environmentVariable('VCLIP_TEST_WINDOW').orElse('')
     maxHeapSize = '384m'
     testLogging { events 'passed', 'skipped', 'failed'; showStandardStreams = true }

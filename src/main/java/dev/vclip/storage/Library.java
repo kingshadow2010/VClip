@@ -29,6 +29,8 @@ public final class Library implements AutoCloseable {
     public volatile List<String> recent=List.of(),recentPhotos=List.of();
     public volatile Index index;
     public volatile List<Storage.Entry> media=List.of();
+    public record Shelves(List<Storage.Entry> images,List<Storage.Entry> exports){}
+    public volatile Shelves shelves=new Shelves(List.of(),List.of());
     public volatile List<Storage.Entry> filtered=List.of();
     private final java.util.concurrent.atomic.AtomicLong revision=new java.util.concurrent.atomic.AtomicLong();
     private final ThreadPoolExecutor previews=new ThreadPoolExecutor(1,1,15,TimeUnit.SECONDS,
@@ -66,6 +68,10 @@ public final class Library implements AutoCloseable {
             long used=files.stream().mapToLong(Storage.Entry::bytes).sum();
             try{media=Catalog.collect(files,shots(cfg),exports(cfg));}
             catch(IOException e){media=files;notice.accept("Media folders · "+e.getMessage());}
+            // Build home collections during the directory scan, never in a render callback.
+            Path destination=exports(cfg);
+            shelves=new Shelves(media.stream().filter(e->Catalog.still(e.path())).toList(),
+                media.stream().filter(e->destination.equals(e.path().getParent())).toList());
             index=new Index(folder,files,used,free);
             if (free<Math.max(512L<<20,3*cfg.estimate()) || (cfg.maxStorageBytes>0 && used>.9*cfg.maxStorageBytes))
                 notice.accept("Storage nearly full");
@@ -164,5 +170,14 @@ public final class Library implements AutoCloseable {
             });
         } catch (RejectedExecutionException e) { notice.accept("Library busy"); }
     }
-    public void close() { previews.shutdownNow(); pending.clear(); worker.shutdownNow(); }
+    public void close() {
+        worker.shutdownNow();
+        previews.shutdownNow();
+        pending.clear();
+        try {
+            // A preview may still hold the last exported file open on Windows.
+            if(!previews.awaitTermination(3,TimeUnit.SECONDS) || !worker.awaitTermination(2,TimeUnit.SECONDS))
+                System.getLogger("VClip").log(System.Logger.Level.WARNING,"Library shutdown timed out");
+        } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
 }

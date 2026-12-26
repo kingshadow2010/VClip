@@ -114,15 +114,40 @@ abstract class Preferences extends Dialogs {
     private void encoder(){
         options("Video encoder","Hardware falls back to software if no probe passes",draft.encoderType,s->draft.encoderType=s,"auto","hardware","software");
     }
-    private void recording(){
-        section("INSTANT REPLAY");
-        toggle("Replay buffer","Start automatically when you enter a world",draft.recordingEnabled,b->draft.recordingEnabled=b);
-        String duration=draft.clipDurationSeconds+" seconds";
-        action("Clip duration","Save up to 300 seconds of recent gameplay",duration,()->choose("Clip duration",
+    void durationMenu(){
+        choose("Clip duration",
             List.of("5 s","10 s","15 s","30 s","45 s","60 s","90 s","120 s","Custom"),draft.clipDurationSeconds+" s",s->{
                 if(s.equals("Custom"))edit("Custom duration","Seconds · 1 to 300",""+draft.clipDurationSeconds,v->{draft.clipDurationSeconds=Integer.parseInt(v);edited=true;});
                 else {draft.clipDurationSeconds=Integer.parseInt(s.split(" ")[0]);edited=true;}
-            }));
+            });
+    }
+    void sourceMenu(){
+        String desktop="Desktop · primary monitor";
+        choose("Capture source",List.of("Minecraft only",desktop),draft.desktopCapture?desktop:"Minecraft only",s->{
+            boolean enabled=s.equals(desktop);
+            if(enabled==draft.desktopCapture)return;
+            if(!enabled){draft.desktopCapture=false;edited=true;return;}
+            if(!System.getProperty("os.name").startsWith("Windows")){
+                message("Desktop capture requires Windows","Minecraft capture remains selected.");
+                return;
+            }
+            confirm("Capture the entire primary display?",
+                    "Includes other apps and notifications while in a world, even after Alt+Tab.",
+                    "This session",()->{draft.desktopCapture=true;edited=true;});
+        });
+    }
+    private void recording(){
+        int left=x+w-208;
+        boolean hover=hit(left,row,208,28,"Choose capture source for this session",this::sourceMenu);
+        text("INSTANT REPLAY",x,row+13,12,LILAC,true,w-230);
+        round(left,row,208,28,7,hover?0x3a3a40:FIELD);
+        icon("monitor",left+10,row+6,16,draft.desktopCapture?StudioShell.LIME:INK);
+        text(draft.desktopCapture?"Desktop · primary":"Minecraft only",left+35,row+14,13,INK,true,142);
+        icon("down",left+180,row+6,16,SUB);
+        row+=34;
+        toggle("Replay buffer","Start automatically when you enter a world",draft.recordingEnabled,b->draft.recordingEnabled=b);
+        String duration=draft.clipDurationSeconds+" seconds";
+        action("Clip duration","Save up to 300 seconds of recent gameplay",duration,this::durationMenu);
         options("Resolution",draft.width()+" × "+draft.height()+" pixels · preserve aspect ratio",draft.resolution,s->draft.resolution=s,
             "480p","720p","1080p","1440p","custom");
         if(draft.resolution.equals("custom")){
@@ -175,7 +200,7 @@ abstract class Preferences extends Dialogs {
         info("Frame pacing",live==null?engine.status():live.video().ring.recentFps()+" FPS   /   "+live.video().submitted()+" sent   ·   "+live.video().ring.count()+" encoded   ·   "+
             live.video().held()+" held   ·   "+live.video().frames.dropped.sum()+" dropped");
         info("Encoder", (live==null?"Idle":codec(live.video().codec))+"   ·   "+(engine.lastSaveMs>0?"Last save took "+engine.lastSaveMs+" ms":"No saves this session"));
-        info("Frame source",engine.windowMode()?"Windows Graphics Capture":"OpenGL · asynchronous readback");
+        info("Frame source",engine.settings().desktopCapture?"Desktop · primary monitor":engine.windowMode()?"Windows Graphics Capture":"OpenGL · asynchronous readback");
     }
     private void storage(){
         section("CLIP STORAGE");

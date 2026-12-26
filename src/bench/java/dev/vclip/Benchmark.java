@@ -140,27 +140,26 @@ public final class Benchmark implements ClientModInitializer {
                             msg->System.out.println("VCLIP_UI "+msg.getString()));
                     page++;
                     if(page<7) {
-                        int y=132+47*page+(page>=2?32:0);
-                        d.mouseClicked(new MouseButtonEvent(80*d.width/1280.,y*d.height/720.,new MouseButtonInfo(0,0)),false);
+                        int y=switch(page){case 1->134;case 5->532;case 6->686;default->242+54*(page-2);};
+                        d.mouseClicked(new MouseButtonEvent(29*d.width/1280.,y*d.height/720.,new MouseButtonInfo(0,0)),false);
                     }else if(page==7) for(int i=0;i<10;i++)d.mouseScrolled(0,0,0,-1);
-                    else if(Boolean.getBoolean("vclip.uiBench")&&page<=14) {
+                    else if(Boolean.getBoolean("vclip.uiBench")&&page<=18) {
+                        // Visit About before the editor's unsaved-project confirmation.
+                        // Filter by type so earlier runs cannot push the first clip off the page.
                         switch(page) {
-                            case 8 -> tap(d,80,179);
-                            case 9,12 -> {
-                                var entries=engine.library.media;
-                                int i=0;
-                                while(i<entries.size()&&dev.vclip.storage.Catalog.still(entries.get(i).path())!=(page==9))i++;
-                                if(i>=entries.size()||i>=6) {d.onClose();stage++;}
-                                else tap(d,477+344*(i%3),381+240*(i/3));
-                            }
-                            case 10,13 -> tap(d,640,311);
-                            case 11,14 -> d.onClose();
+                            case 8 -> tap(d,29,593);
+                            case 9,14 -> tap(d,29,80);
+                            case 10 -> tap(d,904,310);
+                            case 15 -> tap(d,904,85);
+                            case 11,16 -> tap(d,378,381);
+                            case 12,17 -> tap(d,640,311);
+                            case 13,18 -> d.onClose();
                         }
                     } else {d.onClose();stage++;}
                     // Give cold, external decoders time to present a frame before taking the review capture.
                     nextPage=now+switch(page){
-                        case 10 -> 3_000_000_000L;
-                        case 13 -> 8_000_000_000L;
+                        case 9,12 -> 3_000_000_000L;
+                        case 17 -> 8_000_000_000L;
                         default -> 1_300_000_000L;
                     };
                 }

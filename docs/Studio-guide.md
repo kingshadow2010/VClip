@@ -10,6 +10,14 @@ Install the [development JAR and dependencies](../README.md#install-the-developm
 * If a previous instance already has the small recording tools, leave them intact. Set the explicit path to a full build in another folder. A working recorder can still lack the filters needed for editing.
 * Use a build with libx264, H.264 bitstream filters, MP4, AAC, PNG and JPEG, and standard video and audio filters. The editor probes a small composition before rendering. The [native tools notes](Compatibility.md#native-tools) cover the original recording distribution.
 
+## Find your way around Home
+
+Open **Home** with **F7**. The top bar shows replay status, your current save key, clip length and capture profile. Use the dropdowns to enable or disable replay, pick a duration or change resolution and frame rate. Choose **Apply changes** to save them. The panel on the right shows the current replay and storage values.
+
+**Catch Up** shows recent recordings. Select a thumbnail to open the file or **…** to edit or manage it. **My projects** reopens saved edits. Scroll past **Screenshots** to filter the latest media, or use **View all** for the full library. The magnifier searches across media by filename.
+
+Use the icons on the left for the library, projects, recording, audio, performance, storage, keybindings and settings. Hover for labels. The arrows at the top switch between recently visited pages.
+
 ## Record gameplay
 
 **F7** opens the dashboard. **F8** saves recent gameplay. **F9** takes a screenshot. Assign the replay toggle and cancel-save controls in Minecraft's **Options → Controls**. Resolve key conflicts there. Settings persist after **Apply changes**. **Revert** discards the draft.
@@ -19,6 +27,20 @@ Enter a world and wait for the replay clock. Capture pauses in the dashboard. Sa
 * Begin at 720p30. Recording supports 480p through 1440p presets, custom even sizes up to 3840 × 2160, and a 1–300 second duration. 120 FPS is limited to 720p or fewer pixels. Compare actual encoded FPS and held frames in **Performance** when changing the target.
 * **Automatic** probes hardware encoders. **Software** uses libx264. Raise memory cautiously if the retained time is too short. The configured limit covers the recording buffers. A save, the game, native processes and open editors can require additional memory.
 * Changing the instance changes the default media location. In OneClient, use the active profile's game directory. Open a file's location from its **…** menu to check the path.
+
+## Capture the desktop
+
+On Windows, open **F7 → Recording**, then select **Minecraft only** at the top right. Choose **Desktop · primary monitor**, confirm **This session**, and choose **Apply changes**. The replay status menu at the top also has **Capture source**. Switching sources restarts the buffer. Save any footage you want to keep first.
+
+* The primary monitor, cursor, other apps and notifications are visible in the recording. Windows may draw a capture border. A desktop label appears on the in-game HUD even if the usual timer is hidden. System audio and microphone are separate choices. F9 still captures Minecraft.
+* Desktop replay runs while connected to a world, including when Minecraft is paused, minimized or unfocused. Studio pauses capture. Return to gameplay to press your save key. It is a Minecraft keybinding, so other apps cannot trigger it.
+* **No updates** means Windows has supplied no fresh desktop frames for five seconds. This can happen on an idle display. The saved video ends at the last encoded frame. If moving a window doesn’t restore capture, VClip checks for a stalled source and retries after a minute.
+* To stop, disable replay or choose **Minecraft only** and apply. Disconnecting ends capture and clears the live buffer. Joining another world in the same client session resumes the selected source. Restarting Minecraft or importing a configuration resets video capture to Minecraft only.
+* If you see **Desktop unavailable**, use a Windows FFmpeg build with the `gfxcapture` filter and `hmonitor` support. Check the executable under **Settings**, then use **Restart capture**. Desktop capture never enables a microphone.
+
+## About and credits
+
+Select the V logo or the information icon above the keybindings button. **About** shows the installed build, Minecraft target and creator credits. Select **qEthernxlz** (Minecraft IGN) or **king_shadow_20** (Discord) and press Ctrl+C to copy it.
 
 ## Choose what people hear
 

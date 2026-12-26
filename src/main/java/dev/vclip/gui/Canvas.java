@@ -141,6 +141,20 @@ abstract class Canvas {
         var transform=g.getTransform();g.translate(x,y);g.scale(size/24.,size/24.);
         g.setColor(new Color(c));g.setStroke(new BasicStroke(1.85f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
         switch(id){
+            case "about" -> {g.drawOval(2,2,20,20);g.fillOval(11,6,3,3);path(10,12,12,12,12,17,14,17);}
+            case "monitor" -> {g.drawRoundRect(2,4,20,13,3,3);path(12,17,12,21);path(8,21,16,21);}
+            case "home" -> g.fillPolygon(new int[]{2,12,22,20,20,14,14,10,10,4,4},new int[]{10,2,10,11,21,21,14,14,21,21,11},11);
+            case "film" -> {g.fillRoundRect(2,10,20,12,4,4);path(3,8,21,4);path(3,8,3,5,20,2,21,4);path(8,4,10,6);path(14,3,16,5);}
+            case "search" -> {g.drawOval(3,3,13,13);path(15,15,21,21);}
+            case "down" -> path(5,9,12,16,19,9);
+            case "left" -> {path(19,12,5,12);path(11,6,5,12,11,18);}
+            case "right" -> {path(5,12,19,12);path(13,6,19,12,13,18);}
+            case "photo" -> {g.drawRoundRect(2,4,20,16,4,4);g.fillOval(6,7,4,4);path(3,17,8,13,11,16,16,10,22,16);}
+            case "edit" -> {path(3,21,4,15,16,3,21,8,9,20,3,21);path(13,6,18,11);}
+            case "gear" -> {
+                for(int i=0;i<8;i++){g.fillRoundRect(10,1,4,6,2,2);g.rotate(Math.PI/4,12,12);}
+                g.setStroke(new BasicStroke(4.5f));g.drawOval(6,6,12,12);
+            }
             case "Overview" -> { for(int i:new int[]{3,14}) for(int j:new int[]{3,14}) g.drawRoundRect(i,j,7,7,3,3); }
             case "Media library","My Clips" -> {g.drawRoundRect(2,7,20,14,4,4);path(5,3,19,3);path(10,11,15,14,10,17,10,11);}
             case "Recording" -> {g.drawOval(2,2,20,20);g.fillOval(8,8,8,8);}

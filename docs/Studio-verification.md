@@ -1,6 +1,16 @@
 # Studio verification · 2.0.0-dev.1
 
-## Results
+## Home, desktop video and About
+
+A clean offline 1.21.11 build on Windows completed in 1 minute 32 seconds. **41 tests passed, zero failed, zero skipped**. Both Windows capture tests and the workspace tests were enabled. The run used matching full FFmpeg and ffprobe executables. The earlier recording-tool path in OneClient returned access denied for ffprobe, so these results do not verify that installation.
+
+* The display test acquired the primary monitor with Windows Graphics Capture and fed at least 30 frames through libx264 into the rolling buffer. It checked an in-memory snapshot without saving the desktop. The separate animated-window test finalized an MP4 and checked its decoded frame count.
+* Home tests exercised recent media, filtered navigation, scrolling, history and the quick settings menus. Studio tests checked the desktop confirmation, source switch, reset on config reload, About and compact navigation. The editor test decoded a thumbnail from the exported movie before reopening the project.
+* In an earlier run, a display stopped delivering updates for five seconds. Desktop mode now reports **No updates** and allows a minute before reopening a quiet source. The test uses a moving target. Extended monitor sleep and wake remain unverified.
+* Minecraft 1.21.11 launched twice in the isolated Fabric singleplayer world. The updated UI run captured 19 screens, including Home with loaded thumbnails, About with both handles, the Recording source selector and the video preview. The new Home, library and About documentation images come from these runs. Replay was disabled for UI testing. The live monitor test ran separately, so switching sources and saving desktop clips with F8 during play still need a manual check.
+* The remapped development JAR identifies Minecraft 1.21.11 and VClip 2.0.0-dev.1. It contains the Home and About screens and excludes the benchmark entrypoint.
+
+## Earlier baseline
 
 Windows · Core i3-1115G4 · Intel UHD Graphics · Java 21 game · Minecraft 1.21.11 · Fabric Loader 0.20.1 · Fabric API 0.141.7. Gradle ran under JDK 25 with Loom 1.19.7. The 1.21.11 build retains the existing dependency pins.
 
@@ -47,7 +57,7 @@ The final automated encoder tests also exercised libx264 at 720p30 and Intel Qui
 Use a clean checkout and test-only instance. The benchmark modifies settings and creates a world only in its run directory. Use a trusted recording pair with gfxcapture and a full editing pair. Run the benchmark first if you need to generate private test fixtures. Keep those files out of version control.
 
 1. Set `VCLIP_TEST_FFMPEG` to the recording executable and run `gradlew.bat runClient -Pbench -PsoftwareBench`. The runner saves two gameplay MP4s and a PNG. The optional `-PuiBench` mode uses existing MP4s and a full FFmpeg installation to exercise the editors.
-2. Set `VCLIP_EDIT_FFMPEG` to the full FFmpeg executable, `VCLIP_STUDIO_SAMPLES` to the absolute `run/bench` path and `VCLIP_TEST_WINDOW=1` only in an interactive Windows session. Each executable needs a sibling ffprobe.
+2. Set `VCLIP_EDIT_FFMPEG` to the full FFmpeg executable, `VCLIP_STUDIO_SAMPLES` to the absolute `run/bench` path and `VCLIP_TEST_WINDOW=1` only in an interactive Windows session. Each executable needs a sibling ffprobe. The additional `VCLIP_TEST_DISPLAY=1` check captures the entire primary monitor in memory while a small test window animates. Close sensitive apps first. It does not save any desktop frames or clips.
 3. Run `gradlew.bat clean build` without benchmark properties. Check `build/1.21.11/reports/tests/test/index.html`, the JUnit XML and the JAR's fabric.mod.json. An ordinary build without integration fixtures can skip tests.
 4. Review the images in `build/review`, examine captured frame timestamps and decode each MP4 from start to end. Test real playback and device sync separately.
 

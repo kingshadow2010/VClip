@@ -39,6 +39,47 @@ class WorkspaceTest {
             assertNotNull(sample);Files.copy(sample,target.resolve(sample.getFileName()));
         }
     }
+    @Test void homeCollections()throws Exception{
+        Path samples=Path.of(System.getenv("VCLIP_STUDIO_SAMPLES"));
+        int total=0;
+        for(String dir:java.util.List.of("clips","screenshots/vclip")){
+            var target=Files.createDirectories(root.resolve(dir));
+            try(var files=Files.newDirectoryStream(samples.resolve(dir),dir.equals("clips")?"VClip-*.mp4":"VClip-*.png")){
+                int count=0;
+                for(var sample:files){
+                    Files.copy(sample,target.resolve(sample.getFileName()),StandardCopyOption.COPY_ATTRIBUTES);
+                    total++;
+                    if(++count==4)break;
+                }
+            }
+        }
+        var cfg=new Settings();cfg.recordingEnabled=false;cfg.ffmpeg=System.getenv("VCLIP_EDIT_FFMPEG");
+        ConfigStore.write(root.resolve("config/vclip.json"),cfg);
+        try(var engine=new ReplayEngine(root)){
+            var library=engine.library;
+            int expected=total;
+            await(()->library.media.size()==expected&&library.tools()!=null&&!library.shelves.images().isEmpty());
+            ui=new Studio(engine,()->{},()->{});
+            var opened=new java.util.concurrent.atomic.AtomicReference<Path>();
+            ui.openFile=opened::set;
+            await(()->library.media.stream().allMatch(e->library.detail(e)!=null));
+            for(var e:library.media)assertNotNull(library.detail(e).image(),e.name());
+            capture("home-full");
+            click(373,184);
+            assertEquals(library.index.entries().getFirst().path(),opened.get());
+            click(175,386);
+            assertEquals(library.shelves.images().getFirst().path(),opened.get());
+            click(310,526);
+            render();
+            assertTrue(ui.scroll>0);
+            opened.set(null);
+            click(181,630-ui.scroll);
+            assertEquals(library.shelves.images().getFirst().path(),opened.get());
+            click(29,593);
+            assertEquals(7,ui.page);
+            capture("about");
+        }
+    }
     @Test void editInStudio()throws Exception{
         var input=Path.of(System.getenv("VCLIP_STUDIO_SAMPLES"));
         copy(input,"clips","VClip-*.mp4");
@@ -49,13 +90,19 @@ class WorkspaceTest {
             await(()->engine.library.media.size()==2&&engine.library.tools()!=null);
             ui=new Studio(engine,()->{},()->{});
             try{
-                click(64,179);
+                render();
                 var library=engine.library;
                 var mov=library.media.stream().filter(e->!Catalog.still(e.path())).findFirst().orElseThrow();
                 await(()->library.detail(mov)!=null);
                 assertNotNull(library.detail(mov).info(),library.detail(mov).error());
+                await(()->library.media.stream().allMatch(e->library.detail(e)!=null));
+                capture("home");
+                canvas=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
+                capture("home-compact");
+                canvas=new BufferedImage(1280,720,BufferedImage.TYPE_INT_ARGB);
+                click(29,134);
                 int index=library.media.indexOf(mov);
-                click(477+344*(1-index),381);click(640,311);
+                click(378+396*(1-index),381);click(640,311);
                 assertNotNull(ui.photo);
                 await(()->!ui.photo.session.loading);
                 click(220,220);ui.drag(610,362);ui.release(790,480);
@@ -67,7 +114,7 @@ class WorkspaceTest {
                 await(()->!ui.photo.session.saving);
                 assertEquals("Landscape",ui.photo.session.name,ui.photo.session.error);
                 await(()->library.recentPhotos.contains("Landscape"));
-                ui.escape();click(618,147);click(640,395);
+                ui.escape();click(470,147);click(640,395);
                 await(()->{render();return ui.photo!=null;});
                 await(()->!ui.photo.session.loading);
                 assertTrue(ui.photo.session.undoable());
@@ -76,7 +123,7 @@ class WorkspaceTest {
                 ui.escape();
                 assertNull(ui.photo);
                 capture("media-studio");
-                click(477+344*index,381);click(640,311);
+                click(378+396*index,381);click(640,311);
                 assertNotNull(ui.movie);
                 var s=ui.movie.s;
                 await(()->!s.player.loading);
@@ -101,9 +148,15 @@ class WorkspaceTest {
                 await(()->!s.export.running);
                 assertTrue(s.export.status.startsWith("Saved"),s.export.status);
                 await(()->library.media.size()==3);
+                var exported=library.media.stream().filter(e->e.path().getFileName().toString().equals("Forest.mp4"))
+                        .findFirst().orElseThrow();
+                await(()->library.detail(exported)!=null);
+                var detail=library.detail(exported);
+                assertNotNull(detail.image(),detail.error());
+                assertTrue(detail.info().duration()>0);
                 ui.escape();assertNull(ui.movie);
                 await(()->library.recent.contains("Forest"));
-                click(618,147);
+                click(470,147);
                 var names=library.recent;
                 click(640,(720-78-(names.size()+library.recentPhotos.size())*43)/2+74+43*names.indexOf("Forest"));
                 await(()->{render();return ui.movie!=null;});

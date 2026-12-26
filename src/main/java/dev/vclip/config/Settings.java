@@ -11,6 +11,8 @@ public final class Settings {
     public static final int VERSION = 2;
     public int version = VERSION;
     public boolean recordingEnabled = true, showHudIndicator = true, showNotifications = true, verbose;
+    // Full-screen consent is limited to this client session, including during config imports.
+    public transient boolean desktopCapture;
     public boolean resetAfterSave = true;
     public int clipDurationSeconds = 30, customWidth = 1280, customHeight = 720, fps = 30;
     public String resolution = "720p", quality = "medium", encoderType = "auto", ffmpeg = "";
@@ -58,9 +60,13 @@ public final class Settings {
         if (path.startsWith("~/") || path.startsWith("~\\")) path = System.getProperty("user.home") + path.substring(1);
         return game.resolve(path).toAbsolutePath().normalize();
     }
-    public Settings copy() { return JSON.fromJson(JSON.toJson(this), Settings.class); }
+    public Settings copy() {
+        Settings result=JSON.fromJson(JSON.toJson(this), Settings.class);
+        result.desktopCapture=desktopCapture;
+        return result;
+    }
     public String captureKey() {
-        return String.join("|", String.valueOf(recordingEnabled), width()+"x"+height(), ""+fps, ""+kbps(),
+        return String.join("|", String.valueOf(recordingEnabled), ""+desktopCapture, width()+"x"+height(), ""+fps, ""+kbps(),
                 ""+clipDurationSeconds, encoderType, ffmpeg, ""+memoryMiB, ""+threads, audioMode, microphone,
                 ""+micGain, ""+gameGain);
     }

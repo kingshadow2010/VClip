@@ -30,9 +30,9 @@ public final class ReplayEngine implements AutoCloseable {
     private volatile Settings config=new Settings();
     private volatile Live live;
     private volatile long windowHandle;
-    private WindowCapture windowCapture;
+    private volatile WindowCapture windowCapture;
     public void captureWindow(long hwnd) { windowHandle=hwnd; }
-    public boolean windowMode() { return windowHandle!=0; }
+    public boolean windowMode() { return windowHandle!=0 || config.desktopCapture; }
     private volatile boolean world, closed, initialized, paused;
     private volatile String blocked="", status="Starting", diagnostics="", audioError="";
     private volatile Notice notice=new Notice("",0);
@@ -68,6 +68,8 @@ public final class ReplayEngine implements AutoCloseable {
         if (!config.recordingEnabled) return "Disabled";
         if (!world) return "Waiting for world";
         if (live!=null && paused) return "Paused";
+        var source=windowCapture;
+        if(source!=null && source.idleDesktop()) return "No updates";
         return status;
     }
     public void notice(String message){
@@ -174,26 +176,37 @@ public final class ReplayEngine implements AutoCloseable {
                     }
                     throw new IllegalStateException(problem);
                 }
+                // Release the OS display source on pause. Keep the compressed ring for saving in Studio.
+                if (paused && config.desktopCapture && windowCapture!=null) {
+                    windowCapture.close();
+                    windowCapture=null;
+                }
                 if (windowMode() && !paused) {
                     if(windowCapture!=null && (!windowCapture.targets(windowHandle) || windowCapture.error()!=null)) {
-                        LOG.warn("Reopening Windows capture: {}",windowCapture.error());
+                        String failure=windowCapture.error();
+                        diagnostics=failure==null?"Window handle changed":failure;
+                        LOG.warn("Reopening Windows capture: {}",diagnostics);
+                        boolean idle=windowCapture.idleDesktop();
+                        status=idle?"No updates":"Reconnecting";
                         windowCapture.close();
                         windowCapture=null;
                         retryAt=System.nanoTime()+1_000_000_000L;
-                        notice("Reconnecting window capture");
+                        if(!idle) notice(config.desktopCapture?"Desktop unavailable · check FFmpeg gfxcapture in Settings":"Reconnecting window capture");
                     }
                     if(windowCapture==null && System.nanoTime()>=retryAt) {
                         try {
                             windowCapture=new WindowCapture(windowHandle,live.video,live.timeline);
                         } catch(java.io.IOException ex) {
                             retryAt=System.nanoTime()+5_000_000_000L;
-                            error("Retrying window capture",ex);
+                            error(config.desktopCapture?"Retrying desktop capture":"Retrying window capture",ex);
                         }
                     }
                 }
-                if(live.video.ring.seconds()>0 && !status.equals("Active")) {
+                if(live.video.ring.seconds()>0 && !status.equals("Active")
+                        && (!windowMode() || windowCapture!=null && windowCapture.hasFrame())) {
+                    boolean resumed=status.equals("No updates");
                     status="Active";
-                    notice("Replay buffer started · "+live.video.codec+" · "+live.video.cfg.fps+" FPS");
+                    if(!resumed) notice((config.desktopCapture?"Desktop capture started · ":"Replay buffer started · ")+live.video.codec+" · "+live.video.cfg.fps+" FPS");
                 }
                 if(live.video.ring.count()>live.video.cfg.fps*10L) failures=0;
                 return;
@@ -206,7 +219,7 @@ public final class ReplayEngine implements AutoCloseable {
                 diagnostics=s;
                 if(config.verbose) LOG.info("{}",s);
             });
-            if (closed || !world) return;
+            if (closed || !world || paused) return;
             diagnostics=codec.equals("libx264") && !config.encoderType.equals("software") ?
                 "Hardware unavailable · using libx264" : "Encoder ready · "+codec;
             Timeline clock=new Timeline();

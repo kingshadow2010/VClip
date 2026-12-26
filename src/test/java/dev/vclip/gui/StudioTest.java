@@ -18,7 +18,7 @@ class StudioTest {
         try{ui.draw(g,image.getWidth(),image.getHeight(),0,0,"F8");}finally{g.dispose();}
     }
     private void click(int x,int y){render();ui.click(x,y);}
-    private void page(int i){click(80,132+47*i+(i>=2?32:0));assertEquals(i,ui.page);}
+    private void page(int i){click(29,switch(i){case 0->80;case 1->134;case 5->image.getHeight()-188;case 6->image.getHeight()-34;case 7->image.getHeight()-127;default->242+54*(i-2);});assertEquals(i,ui.page);}
     private void type(int y,String value) {
         click(1100,y);
         assertTrue(ui.editing(),"Missing editor at "+y);
@@ -40,20 +40,20 @@ class StudioTest {
             ui=new Studio(engine,()->{},()->{});
             var opened=new java.util.ArrayList<Path>();
             ui.openFile=opened::add;
-            click(1160,42);
+            click(1160,26);
             assertFalse(engine.saving());
-            click(1200,367);
+            click(29,134);
             assertEquals(1,ui.page);
             click(1100,100);
             click(1190,101);
             click(300,210);
-            click(505,378);
+            click(410,378);
             assertEquals(java.util.List.of(clip.getParent(),clip,clip.getParent()),opened);
-            click(538,378);
+            click(442,378);
             assertNotNull(ui.modal);
             ui.escape();
             assertTrue(Files.exists(clip));
-            click(538,378);
+            click(442,378);
             ui.submit();
             await(()->!Files.exists(clip));
             page(2);
@@ -154,7 +154,7 @@ class StudioTest {
         try(var engine=new ReplayEngine(root)){
             for(int i=0;i<100 && engine.settings().recordingEnabled;i++)Thread.sleep(20);
             ui=new Studio(engine,closed::incrementAndGet,keys::incrementAndGet);
-            for(int i=0;i<7;i++){page(i);render();}
+            for(int i=0;i<8;i++){page(i);render();}
             page(1);
             click(370,102);
             assertTrue(ui.editing());
@@ -184,10 +184,80 @@ class StudioTest {
             page(6);click(1100,147);assertFalse(ui.draft.showHudIndicator);
             ui.wheel(-1);render();assertTrue(ui.scroll>0);
             click(1030,685);assertFalse(ui.edited);assertTrue(ui.draft.showHudIndicator);
-            click(65,680);assertEquals(1,keys.get());
+            click(29,631);assertEquals(1,keys.get());
             image=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
-            for(int i=0;i<7;i++){page(i);render();ui.wheel(-1);render();}
+            for(int i=0;i<8;i++){page(i);render();ui.wheel(-1);render();}
             ui.escape();assertEquals(1,closed.get());
+        }
+    }
+
+    @Test void homeToolbarHistoryAndCollections() throws Exception {
+        var cfg=new Settings();
+        cfg.recordingEnabled=false;
+        ConfigStore.write(root.resolve("config/vclip.json"),cfg);
+        try(var engine=new ReplayEngine(root)){
+            await(()->!engine.settings().recordingEnabled);
+            ui=new Studio(engine,()->{},()->{});
+            click(397,26);click(625,380);
+            assertTrue(ui.edited);
+            assertEquals(45,ui.draft.clipDurationSeconds);
+            assertEquals(30,engine.settings().clipDurationSeconds);
+            click(520,27);click(640,380);click(640,422);
+            assertEquals(60,ui.draft.fps);
+            click(1030,685);
+            assertFalse(ui.edited);
+            assertEquals(30,ui.draft.fps);
+            click(933,85);assertEquals(1,ui.page);
+            click(74,27);assertEquals(0,ui.page);
+            click(107,27);assertEquals(1,ui.page);
+            page(0);
+            click(1009,26);assertTrue(ui.editing());
+            ui.input("house");ui.submit();assertEquals(1,ui.page);
+            page(0);render();
+            ui.wheel(-1);assertTrue(ui.scroll>0);
+            click(1180,188);assertEquals(2,ui.page);assertEquals(0,ui.scroll);
+            image=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
+            page(0);render();
+            for(int i=0;i<20;i++)ui.wheel(-1);
+            render();assertEquals(ui.maxScroll,ui.scroll);
+            click(270,563);assertEquals(1,ui.page);
+        }
+    }
+
+    @Test void desktopRequiresConsentAndDoesNotPersist()throws Exception{
+        var cfg=new Settings();
+        cfg.recordingEnabled=false;
+        ConfigStore.write(root.resolve("config/vclip.json"),cfg);
+        try(var engine=new ReplayEngine(root)){
+            await(()->!engine.settings().recordingEnabled);
+            ui=new Studio(engine,()->{},()->{});
+            page(2);
+            click(1180,96);click(615,402);
+            assertFalse(ui.draft.desktopCapture);
+            assertNotNull(ui.modal);
+            ui.escape();
+            if(System.getProperty("os.name").startsWith("Windows")){
+                click(1180,96);click(615,402);render();ui.submit();
+                assertTrue(ui.draft.desktopCapture);
+                assertNotEquals(cfg.captureKey(),ui.draft.captureKey());
+                click(1200,685);
+                await(()->!engine.applying()&&engine.settings().desktopCapture);
+                assertTrue(engine.settings().copy().desktopCapture);
+                assertFalse(ConfigStore.read(root.resolve("config/vclip.json")).desktopCapture);
+                click(210,26);click(615,377);click(615,353);
+                assertFalse(ui.draft.desktopCapture);
+                click(1200,685);
+                await(()->!engine.applying()&&!engine.settings().desktopCapture);
+            }
+            click(29,593);
+            assertEquals(7,ui.page);
+            click(425,477);
+            assertNotNull(ui.modal);
+            ui.escape();
+            click(74,27);assertEquals(2,ui.page);
+            image=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
+            click(29,24);assertEquals(7,ui.page);
+            click(700,410);assertNotNull(ui.modal);
         }
     }
 
@@ -204,7 +274,7 @@ class StudioTest {
             render();ui.tab(false);ui.tab(true);ui.tab(true);
             assertTrue(ui.redraw());
             ui.clearFocus();
-            for(int i=0;i<7;i++){
+            for(int i=0;i<8;i++){
                 ui.page=i;
                 render();
                 var dir=Files.createDirectories(Path.of("build","review"));
