@@ -22,6 +22,21 @@ public final class Photo {
             return new Edit(tool,amount,0,"","",List.of());
         }
     }
+    public static boolean artwork(Edit edit){
+        return switch(edit.tool()){
+            case TEXT,DRAW,HIGHLIGHT,ELLIPSE,BOX,ARROW,OVERLAY -> true;
+            default -> false;
+        };
+    }
+    /** Reuse the exact crop/transform history while omitting the background and its corrections. */
+    public static Pictures.Decoded graphics(Pictures.Decoded source,List<Edit> edits)throws IOException,InterruptedException{
+        var canvas=new BufferedImage(source.width(),source.height(),BufferedImage.TYPE_INT_ARGB);
+        var layers=edits.stream().filter(e->artwork(e)||switch(e.tool()){
+            case ERASE,ROTATE,FLIP_HORIZONTAL,FLIP_VERTICAL,CROP,RESIZE -> true;
+            default -> false;
+        }).toList();
+        return render(new Pictures.Decoded(canvas,canvas.getWidth(),canvas.getHeight()),layers,8192);
+    }
     public static Pictures.Decoded render(Pictures.Decoded source,List<Edit> edits,int limit)throws IOException,InterruptedException{
         BufferedImage image=source.pixels();
         int width=source.width(),height=source.height();

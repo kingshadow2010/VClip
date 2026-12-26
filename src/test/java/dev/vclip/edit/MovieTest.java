@@ -56,6 +56,38 @@ class MovieTest {
             Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-i",done.get().toString(),"-f","null","-"),20);
         }
     }
+    @Test void pictureLayerPreservesTransparencyOnSeekAndExport()throws Exception{
+        var image=new java.awt.image.BufferedImage(320,180,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var g=image.createGraphics();
+        try{g.setColor(java.awt.Color.MAGENTA);g.fillRect(120,60,80,60);}finally{g.dispose();}
+        var file=dev.vclip.media.Pictures.save(image,root,"transparent title",0);
+        var still=Catalog.inspect(file);
+        media=List.of(media.getFirst(),still);
+        var source=Source.from(still,new MediaInfo("image",320,180,0,false,0));
+        cut=cut.replace(-1,new Part(source,1,SECOND,0,SECOND,Map.of()));
+        try(var job=new MovieExport();var player=new Monitor()){
+            var error=new AtomicReference<String>();
+            player.request(tools,media,cut,SECOND*3/2,320,false,error::set);
+            await(()->!player.loading);assertNull(error.get());assertNotNull(player.frame);
+            var center=new java.awt.Color(player.frame.image().getRGB(160,90));
+            assertTrue(center.getRed()>200&&center.getBlue()>200&&center.getGreen()<55,center.toString());
+            var edge=new java.awt.Color(player.frame.image().getRGB(40,90));
+            assertTrue(edge.getRed()+edge.getGreen()+edge.getBlue()>120,edge.toString());
+            var done=new AtomicReference<Path>();
+            job.start(tools,media,cut,new MovieExport.Profile(320,180,30,2,128,false),root,"with graphics",done::set);
+            await(()->!job.running);
+            assertNotNull(done.get(),job.status);
+            assertEquals(3,MediaInfo.probe(tools,done.get()).duration(),.05);
+            var render=new ProcessBuilder(tools.ffmpeg(),"-v","error","-ss","1.6","-i",done.get().toString(),
+                    "-vf","crop=2:2:160:90","-frames:v","1","-pix_fmt","rgb24","-f","rawvideo","pipe:1").start();
+            try{
+                assertTrue(render.waitFor(8,java.util.concurrent.TimeUnit.SECONDS));
+                var pixels=render.getInputStream().readNBytes(12);
+                assertEquals(12,pixels.length);
+                assertTrue((pixels[0]&255)>200&&(pixels[2]&255)>200&&(pixels[1]&255)<55);
+            }finally{render.toHandle().destroyForcibly();}
+        }
+    }
     @Test void audioSeekAndMute()throws Exception{
         var paths=Projects.resolve(cut,media);
         var args=Composition.sound(tools,cut,paths,SECOND);

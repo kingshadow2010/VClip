@@ -82,17 +82,20 @@ public final class PhotoSession implements AutoCloseable {
         error=Objects.toString(e.getMessage(),e.getClass().getSimpleName());
         System.getLogger("VClip").log(System.Logger.Level.WARNING,"Photo processing failed",e);
     }
-    public void export(Path folder,int jpeg,Consumer<Path> done){
+    public boolean hasArtwork(){return history.subList(0,cursor).stream().anyMatch(Photo::artwork);}
+    public void export(Path folder,int jpeg,Consumer<Path> done){export(folder,jpeg,false,done);}
+    public void export(Path folder,int jpeg,boolean graphics,Consumer<Path> done){
         if(saving||loading||preview==null)return;
         var commands=List.copyOf(history.subList(0,cursor));
         saving=true;error="";
         worker.execute(()->{
             try{
                 verify();
-                var full=Photo.render(Pictures.read(original.path(),8192),commands,8192);
+                var source=Pictures.read(original.path(),8192);
+                var full=graphics?Photo.graphics(source,commands):Photo.render(source,commands,8192);
                 if(Thread.interrupted())throw new InterruptedException();
                 String name=original.name();
-                Path output=Pictures.save(full.pixels(),folder,name.substring(0,name.lastIndexOf('.'))+"-edit",jpeg);
+                Path output=Pictures.save(full.pixels(),folder,name.substring(0,name.lastIndexOf('.'))+(graphics?"-overlay":"-edit"),graphics?0:jpeg);
                 this.output="Saved · "+output.getFileName();
                 if(library==null)saved=commands;
                 done.accept(output);

@@ -78,6 +78,12 @@ class PhotoTest {
             }
         }
     }
+    @Test void graphicsOnlyOmitsBackground()throws Exception{
+        var arrow=new Edit(Tool.ARROW,9,0xff1166,"","",List.of(new Point(.1,.5),new Point(.9,.5)));
+        var graphic=Photo.graphics(new Pictures.Decoded(source(),800,400),List.of(Edit.effect(Tool.BRIGHTNESS,.3),arrow));
+        assertEquals(0,graphic.pixels().getRGB(0,0));
+        assertEquals(0xffff1166,graphic.pixels().getRGB(400,200));
+    }
     @Test void effectsAndOverlays()throws Exception {
         var path=Pictures.save(source(),root,"photo",0);
         var input=Pictures.read(path,1280);

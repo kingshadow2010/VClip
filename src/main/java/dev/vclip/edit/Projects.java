@@ -69,7 +69,11 @@ public record Projects(Path folder) {
             if(sources.containsKey(s))continue;
             var e=entries.stream().filter(f->f.path().toString().equals(s.path())&&f.bytes()==s.bytes()
                 &&f.modified()==s.modified()).findFirst().orElseThrow(()->new IOException("Missing or changed media · "+s.path()));
-            if(!Storage.inspect(e.path()).equals(e))throw new IOException("Media changed · "+e.name());
+            if(!Catalog.inspect(e.path()).equals(e))throw new IOException("Media changed · "+e.name());
+            if(Catalog.still(e.path())){
+                if(s.audio()||s.duration()!=5*Cut.SECOND)throw new IOException("Invalid still image timing");
+                dev.vclip.media.Pictures.read(e.path(),64);
+            }
             sources.put(s,e.path().toAbsolutePath());
         }
         return Map.copyOf(sources);

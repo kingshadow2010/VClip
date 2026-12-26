@@ -3,7 +3,7 @@
   "id": "vclip",
   "name": "VClip",
   "icon": "assets/vclip/icon.png",
-  "description": "Instant replay for Minecraft with a local H.264 clip library.",
+  "description": "Instant replay, screenshots and non-destructive video and photo editing for Minecraft.",
   "version": "${version}",
   "environment": "client",
   "entrypoints": { "client": ["dev.vclip.VClip"] },

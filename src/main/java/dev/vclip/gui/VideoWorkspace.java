@@ -57,10 +57,10 @@ final class VideoWorkspace {
         }
     }
     private void add(){
-        var clips=ui.engine.library.media.stream().filter(e->!Catalog.still(e.path())).toList();
+        var clips=ui.engine.library.media;
         if(clips.isEmpty()){ui.message("No clips","Place MP4 footage in the clips directory.");return;}
         var names=java.util.stream.IntStream.range(0,clips.size()).mapToObj(i->(i+1)+"   "+clips.get(i).name()).toList();
-        ui.choose("Add footage at playhead",names,"",choice->{
+        ui.choose("Add footage or image at playhead",names,"",choice->{
             var entry=clips.get(names.indexOf(choice));
             var d=ui.engine.library.detail(entry);
             if(d==null||d.info()==null){ui.message("Media unavailable",d==null?"Loading metadata · try again shortly":d.error());return;}
@@ -98,7 +98,7 @@ final class VideoWorkspace {
         List<String> options=List.of("Export MP4   ·   "+height+"p   ·   "+fps+" FPS",
                 "Resolution     "+height+"p","Frame rate     "+fps,"Video bitrate     "+rate+" Mbps",
                 "Audio bitrate     "+audio+" kbps","Encoder     "+(hardware?"Automatic":"Software"),
-                "Destination     "+ui.engine.settings().exportDirectory);
+                "Destination     "+ui.engine.settings().exportDirectory,"Quality presets");
         ui.choose("H.264  /  AAC",options,"",v->{
             switch(options.indexOf(v)){
                 case 0 -> {
@@ -116,6 +116,10 @@ final class VideoWorkspace {
                 });
                 case 4 -> number("AAC bitrate",List.of(96,128,160,192,256,320),audio,n->audio=n);
                 case 5 -> {hardware=!hardware;settings();}
+                case 7 -> ui.choose("Quality preset",List.of("Compact   ·   4 Mbps","Balanced   ·   10 Mbps","High   ·   24 Mbps","Master   ·   60 Mbps"),"",v2->{
+                    rate=switch(v2.split(" ")[0]){case "Compact"->4;case "Balanced"->10;case "High"->24;default->60;};
+                    settings();
+                });
                 case 6 -> ui.details("Change in Storage",ui.engine.library.exports(ui.engine.settings()).toString());
             }
         });
@@ -198,7 +202,7 @@ final class VideoWorkspace {
         ui.button("Full",w-161,y,63,34,false,()->full=true);
         ui.button("−",w-92,y,34,34,false,()->ruler.zoom(false));
         ui.button("+",w-54,y,34,34,false,()->ruler.zoom(true));
-        String status=job.running||!job.status.isEmpty()?job.status:s.status;
+        String status=job.running||!job.status.isEmpty()?job.status+job.remaining():s.status;
         if(!s.status.isEmpty()&&!job.running)status=s.status;
         boolean audible=s.cut().parts().stream().anyMatch(clip->clip.source().audio());
         ui.button(s.player.sound?"Sound on":"Sound off",20,top-43,105,32,s.player.sound,audible?()->{

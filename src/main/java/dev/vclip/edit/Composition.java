@@ -47,7 +47,13 @@ final class Composition {
             long from=Math.max(seek,p.start()),start=from-seek,elapsed=from-p.start();
             long in=p.sourceAt(from),duration=p.end()-from;
             String speed=factor(p,SPEED);
-            Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-ss",seconds(in),
+            Path path=paths.get(p.source());
+            boolean still=dev.vclip.storage.Catalog.still(path);
+            if(still){
+                String decoder=path.toString().toLowerCase(Locale.ROOT).endsWith(".png")?"png":"mjpeg";
+                Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-f","image2","-pattern_type","none",
+                        "-c:v",decoder,"-framerate",""+fps,"-i",path.toString());
+            }else Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-ss",seconds(in),
                     "-t",seconds(Math.max(1,p.sourceAt(p.end())-in)),"-f","mov","-i",paths.get(p.source()).toString());
             if(visible){
                 var chain=new ArrayList<String>();
@@ -69,6 +75,12 @@ final class Composition {
                 if(p.value(SHARPEN)>0)chain.add("unsharp=5:5:"+p.value(SHARPEN));
                 if(p.value(VIGNETTE)>0)chain.add("vignette");
                 chain.add("format=yuva420p");
+                // Cache one scaled frame. Never re-read a still from disk per output frame.
+                if(still&&!single){
+                    chain.add("loop=loop=-1:size=1:start=0");
+                    chain.add("setpts=N/("+fps+"*TB)");
+                    chain.add("trim=duration="+seconds(duration));
+                }
                 chain.add("setpts=PTS+"+seconds(elapsed)+"/TB");
                 fades(p,chain,false);
                 chain.add("setpts=PTS+("+seconds(start-elapsed)+")/TB");

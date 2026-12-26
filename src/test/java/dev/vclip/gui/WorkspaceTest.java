@@ -97,7 +97,7 @@ class WorkspaceTest {
                 await(()->!s.writing);
                 assertTrue(s.status.startsWith("Saved"),s.status);
                 assertEquals(s.cut(),library.projects().read("Forest"));
-                click(1190,27);click(640,248);
+                click(1190,27);click(640,226);
                 await(()->!s.export.running);
                 assertTrue(s.export.status.startsWith("Saved"),s.export.status);
                 await(()->library.media.size()==3);

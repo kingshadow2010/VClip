@@ -22,6 +22,13 @@ public final class MovieExport implements AutoCloseable {
     private final AtomicBoolean cancelled=new AtomicBoolean();
     private volatile Process active;
     public volatile double progress;
+    private volatile long started;
+    public String remaining(){
+        double done=progress, elapsed=(System.nanoTime()-started)/1e9;
+        if(!running||done<.02||elapsed<2||done>=.99)return "";
+        long seconds=Math.round(elapsed*(1-done)/done);
+        return String.format(Locale.ROOT,"   ·   about %d:%02d left",seconds/60,seconds%60);
+    }
     public volatile String status="";
     public volatile boolean running;
     private Thread job;
@@ -52,6 +59,7 @@ public final class MovieExport implements AutoCloseable {
         for(var source:paths.keySet()){
             check();
             var path=paths.get(source);
+            if(Catalog.still(path))continue;
             if(!Cut.Source.from(Storage.inspect(path),MediaInfo.probe(tools,path)).equals(source))
                 throw new IOException("Source mismatch · "+path.getFileName());
         }
@@ -82,7 +90,7 @@ public final class MovieExport implements AutoCloseable {
     }
     private void encode(List<String> graph,Path temp,Cut cut,Profile p,String encoder)throws Exception{
         check();
-        status="Encoding · "+encoder;
+        started=System.nanoTime();status="Encoding · "+encoder;
         var args=new ArrayList<>(graph);
         boolean cpu=encoder.equals("libx264");
         Collections.addAll(args,"-c:v",encoder,"-pix_fmt",cpu?"yuv420p":"nv12","-b:v",p.megabits+"M");

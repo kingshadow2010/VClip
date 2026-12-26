@@ -79,9 +79,11 @@ final class PhotoWorkspace {
         });
     }
     private void save(){
-        ui.choose("Export a copy",List.of("PNG · lossless","JPEG · "+ui.engine.settings().jpegQuality+"%"),"",v->{
+        var formats=new ArrayList<>(List.of("PNG · lossless","JPEG · "+ui.engine.settings().jpegQuality+"%"));
+        if(session.hasArtwork())formats.add("Transparent PNG · graphics only");
+        ui.choose("Export a copy",formats,"",v->{
             var cfg=ui.engine.settings();
-            session.export(ui.engine.library.exports(cfg),v.startsWith("PNG")?0:cfg.jpegQuality,path->{
+            session.export(ui.engine.library.exports(cfg),v.startsWith("JPEG")?cfg.jpegQuality:0,v.startsWith("Transparent"),path->{
                 ui.engine.notice("Exported · "+path.getFileName());
                 ui.engine.library.refresh(ui.engine.settings());
             });

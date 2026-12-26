@@ -23,7 +23,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         public static Source from(Storage.Entry e,MediaInfo info){
             require(info!=null&&info.width()>0&&info.height()>0&&(long)info.width()*info.height()<=16777216,
                     "Unsupported source dimensions");
-            return new Source(e.path().toString(),e.modified(),e.bytes(),Math.round(info.duration()*SECOND),info.audio());
+            return new Source(e.path().toString(),e.modified(),e.bytes(),Catalog.still(e.path())?5*SECOND:Math.round(info.duration()*SECOND),info.audio());
         }
     }
     public record Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings) {
