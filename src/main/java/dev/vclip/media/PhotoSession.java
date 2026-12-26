@@ -1,0 +1,79 @@
+package dev.vclip.media;
+
+import dev.vclip.storage.*;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+
+/** UI owns the command list. The worker sees immutable snapshots and coalesces preview requests. */
+public final class PhotoSession implements AutoCloseable {
+    public final Storage.Entry original;
+    public volatile Pictures.Decoded preview,before;
+    public volatile String error="",output="";
+    public volatile boolean saving,loading;
+    private volatile long revision,saved;
+    private final ArrayList<Photo.Edit> history=new ArrayList<>();
+    private int cursor;
+    private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(1),Thread.ofPlatform().daemon().name("VClip photo").factory());
+    public PhotoSession(Storage.Entry original){
+        this.original=original;
+        request();
+    }
+    public boolean changed(){return revision!=saved&&cursor>0;}
+    public boolean undoable(){return cursor>0&&!saving;}
+    public boolean redoable(){return cursor<history.size()&&!saving;}
+    public void undo(){if(undoable()){cursor--;revision++;request();}}
+    public void redo(){if(redoable()){cursor++;revision++;request();}}
+    public void add(Photo.Edit edit){
+        if(saving)return;
+        if(cursor>=128){error="128 operations reached · export a copy to continue";return;}
+        history.subList(cursor,history.size()).clear();
+        history.add(edit);cursor++;revision++;request();
+    }
+    private void verify()throws IOException{
+        if(!original.equals(Catalog.inspect(original.path())))throw new IOException("Original changed or moved");
+    }
+    private void request(){
+        var commands=List.copyOf(history.subList(0,cursor));
+        long id=revision;
+        loading=true;error="";
+        worker.getQueue().clear();
+        worker.execute(()->{
+            try{
+                verify();
+                if(before==null)before=Pictures.read(original.path(),1280);
+                var frame=Photo.render(before,commands,1280);
+                if(revision==id)preview=frame;
+            }catch(InterruptedException e){Thread.currentThread().interrupt();}
+            catch(Exception e){if(revision==id)failed(e);}
+            finally{if(revision==id)loading=false;}
+        });
+    }
+    private void failed(Exception e){
+        error=Objects.toString(e.getMessage(),e.getClass().getSimpleName());
+        System.getLogger("VClip").log(System.Logger.Level.WARNING,"Photo processing failed",e);
+    }
+    public void export(Path folder,int jpeg,Consumer<Path> done){
+        if(saving||loading||preview==null)return;
+        var commands=List.copyOf(history.subList(0,cursor));
+        saving=true;error="";
+        worker.execute(()->{
+            try{
+                verify();
+                var full=Photo.render(Pictures.read(original.path(),8192),commands,8192);
+                if(Thread.interrupted())throw new InterruptedException();
+                String name=original.name();
+                Path output=Pictures.save(full.pixels(),folder,name.substring(0,name.lastIndexOf('.'))+"-edit",jpeg);
+                this.output="Saved · "+output.getFileName();
+                saved=revision;
+                done.accept(output);
+            }catch(InterruptedException e){Thread.currentThread().interrupt();}
+            catch(Exception e){failed(e);}
+            finally{saving=false;}
+        });
+    }
+    public void close(){worker.shutdownNow();}
+}

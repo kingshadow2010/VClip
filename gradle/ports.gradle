@@ -29,6 +29,11 @@ def adapt = tasks.register('adaptClient') {
                     edit('getWindow().handle()', 'getWindow().getWindow()')
                     edit('window.isMinimized()', 'org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(window.getWindow(),org.lwjgl.glfw.GLFW.GLFW_ICONIFIED)!=0')
                 }
+                if (src.name == 'StillCapture.java') {
+                    edit('Screenshot.takeScreenshot(client.getMainRenderTarget(),image->{','{ var image=Screenshot.takeScreenshot(client.getMainRenderTarget());')
+                    edit('            });\n        }catch(Exception | LinkageError e){busy','            }\n        }catch(Exception | LinkageError e){busy')
+                    edit('image.getPixels()', 'image.makePixelArray()')
+                }
                 if (screen) {
                     edit('import net.minecraft.client.input.*;', '')
                     edit('import net.minecraft.client.renderer.RenderPipelines;', '')
@@ -37,6 +42,9 @@ def adapt = tasks.register('adaptClient') {
                     edit('RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height','TEXTURE,0,0,width,height,0f,0f')
                     edit('MouseButtonEvent e,boolean doubleClick','double mx,double my,int button')
                     edit('e.button()==0)ui.click(x(e.x()),y(e.y()))','button==0)ui.click(x(mx),y(my))')
+                    edit('MouseButtonEvent e,double dx,double dy','double mx,double my,int button,double dx,double dy')
+                    edit('MouseButtonEvent e)','double mx,double my,int button)')
+                    edit('x(e.x()),y(e.y())','x(mx),y(my)')
                     edit('CharacterEvent event','char character,int modifiers')
                     edit('event.codepointAsString()', 'String.valueOf(character)')
                     edit('KeyEvent e','int key,int scan,int modifiers')

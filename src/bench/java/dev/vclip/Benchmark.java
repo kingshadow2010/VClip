@@ -51,7 +51,7 @@ public final class Benchmark implements ClientModInitializer {
             Keys bindings=Keys.register();
             if (bindings!=Keys.register() || Arrays.stream(mc.options.keyMappings).filter(k->k.getName().startsWith("key.vclip.")).count()!=5)
                 throw new IllegalStateException("Key registration failed");
-            if(Keys.conflict(mc,bindings.open) || Keys.conflict(mc,bindings.save))throw new IllegalStateException("Default conflict");
+            if(Keys.conflict(mc,bindings.open) || Keys.conflict(mc,bindings.save) || Keys.conflict(mc,bindings.shot))throw new IllegalStateException("Default conflict");
             var previous=KeyBindingHelper.getBoundKeyOf(bindings.save);
             bindings.save.setKey(KeyBindingHelper.getBoundKeyOf(bindings.open));
             if(!Keys.conflict(mc,bindings.open))throw new IllegalStateException("Conflict missed");
@@ -82,6 +82,7 @@ public final class Benchmark implements ClientModInitializer {
         if(joined==0){joined=now+15_000_000_000L; configure(engine,false,30);}
         double t=(now-joined)/1e9;
         if (Boolean.getBoolean("vclip.uiBench") && stage==0 && t>-10) {
+            click(Keys.register().shot);
             stage=5;
             joined=now-86_000_000_000L;
         }
@@ -135,7 +136,7 @@ public final class Benchmark implements ClientModInitializer {
                             screenshotDeadline=now+10_000_000_000L;
                             return;
                         } catch(java.io.IOException e) { throw new IllegalStateException(e); }
-                    } else Screenshot.grab(mc.gameDirectory,"dashboard-"+page+".png",mc.getMainRenderTarget(),1,
+                    } else Screenshot.grab(mc.gameDirectory,"dashboard-"+System.currentTimeMillis()+"-"+page+".png",mc.getMainRenderTarget(),1,
                             msg->System.out.println("VCLIP_UI "+msg.getString()));
                     page++;
                     if(page<7) {

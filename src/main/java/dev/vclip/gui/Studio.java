@@ -21,7 +21,22 @@ public final class Studio extends Preferences {
     private boolean listView,selecting;
     private final Set<Storage.Entry> selection=new LinkedHashSet<>();
     private int pageSize;
+    private PhotoWorkspace photo;
+    void editPhoto(Storage.Entry entry){photo=new PhotoWorkspace(this,entry);}
+    public void drag(int x,int y){if(photo!=null&&photo.dragging())photo.drag(x,y);}
+    public void release(int x,int y){if(photo!=null)photo.release(x,y);}
+    public void history(boolean undo){
+        if(photo!=null&&modal==null){
+            if(undo)photo.session.undo();else photo.session.redo();
+            dirty=true;
+        }
+    }
+    public void dispose(){
+        if(photo!=null)photo.session.close();
+        photo=null;
+    }
     @Override public void wheel(double d){
+        if(photo!=null&&modal==null)return;
         if(modal==null&&page==1&&results!=null){
             if(d>0)offset=Math.max(0,offset-pageSize);
             else if(offset+pageSize<results.size())offset+=pageSize;
@@ -40,6 +55,11 @@ public final class Studio extends Preferences {
     public void escape(){
         clearFocus();
         if(modal!=null) modal=null;
+        else if(photo!=null){
+            if(photo.session.saving)message("Exporting","Wait for the copy to finish saving");
+            else if(photo.session.changed())confirm("Discard photo edits?","The original image will stay in place.","Discard",this::dispose);
+            else dispose();
+        }
         else if(edited) confirm("Discard unsaved changes?","Your saved configuration will stay in place.","Discard",close);
         else close.run();
         dirty=true;
@@ -48,6 +68,12 @@ public final class Studio extends Preferences {
         begin(draw,mouseX,mouseY);
         if(imported!=null){draft=imported;imported=null;edited=true;engine.notice("Import staged · review before applying");}
         W=width;H=height;
+        if(photo!=null){
+            photo.draw();
+            if(modal!=null)dialog();
+            tooltip(W,H);g=null;
+            return;
+        }
         int side=W<1080?178:206;
         x=side+28;w=W-x-28;
         round(0,0,W,H,0,BG);
@@ -224,7 +250,10 @@ public final class Studio extends Preferences {
         iconButton("trash","Delete file",right-38,top,()->remove(List.of(entry)));
     }
     private void optionsFor(Storage.Entry entry){
-        choose(entry.name(),List.of("Open","Details","Rename"),"",choice->{
+        var choices=new ArrayList<>(List.of("Open","Details","Rename"));
+        if(Catalog.still(entry.path()))choices.addFirst("Edit image");
+        choose(entry.name(),choices,"",choice->{
+            if(choice.equals("Edit image"))editPhoto(entry);
             if(choice.equals("Open"))openFile.accept(entry.path());
             if(choice.equals("Rename"))edit("Rename","Keep the existing extension",entry.name().substring(0,entry.name().lastIndexOf('.')),
                     name->engine.library.rename(engine.settings(),entry,name));

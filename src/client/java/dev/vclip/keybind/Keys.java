@@ -15,7 +15,7 @@ public final class Keys {
     }
     private final KeyMapping.Category category=KeyMapping.Category.register(Identifier.fromNamespaceAndPath("vclip","controls"));
     public final KeyMapping save=bind("save",GLFW.GLFW_KEY_F8);
-    public final KeyMapping shot=bind("screenshot",GLFW.GLFW_KEY_F6);
+    public final KeyMapping shot=bind("screenshot",GLFW.GLFW_KEY_F9);
     public final KeyMapping toggle=bind("toggle",GLFW.GLFW_KEY_UNKNOWN);
     public final KeyMapping open=bind("open",GLFW.GLFW_KEY_F7);
     public final KeyMapping cancel=bind("cancel",GLFW.GLFW_KEY_UNKNOWN);

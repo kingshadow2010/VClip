@@ -31,6 +31,7 @@ public final class Dashboard extends Screen {
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){ui.escape();}
     @Override public void removed(){
+        ui.dispose();
         if(texture!=null){minecraft.getTextureManager().release(TEXTURE);texture=null;image=null;}
     }
     private int x(double p){return (int)(p*logicalWidth/width);}
@@ -75,6 +76,12 @@ public final class Dashboard extends Screen {
         if(e.button()==0)ui.click(x(e.x()),y(e.y()));
         return true;
     }
+    @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
+        ui.drag(x(e.x()),y(e.y()));return true;
+    }
+    @Override public boolean mouseReleased(MouseButtonEvent e){
+        ui.release(x(e.x()),y(e.y()));return true;
+    }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
         if(vertical!=0)ui.wheel(vertical);return true;
     }
@@ -84,6 +91,8 @@ public final class Dashboard extends Screen {
     @Override public boolean keyPressed(KeyEvent e){
         boolean ctrl=(e.modifiers()&(GLFW_MOD_CONTROL|GLFW_MOD_SUPER))!=0;
         switch(e.key()){
+            case GLFW_KEY_Z->{if(ctrl)ui.history((e.modifiers()&GLFW_MOD_SHIFT)==0);}
+            case GLFW_KEY_Y->{if(ctrl)ui.history(false);}
             case GLFW_KEY_TAB->ui.tab((e.modifiers()&GLFW_MOD_SHIFT)!=0);
             case GLFW_KEY_ESCAPE->ui.escape();
             case GLFW_KEY_ENTER,GLFW_KEY_KP_ENTER->ui.submit();

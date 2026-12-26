@@ -11,7 +11,7 @@ abstract class Canvas {
         INK=0xf5f6ff, SUB=0xb5bdd1, MUTED=0x98a2ba, PURPLE=0x6842d9, LILAC=0xbdaaff,
         MINT=0x5be3c3, RED=0xff8793;
     Graphics2D g;
-    int mx,my;
+    int mx,my,clickX,clickY;
     boolean dirty=true;
     private int clipTop,clipBottom;
     private record Hit(Rectangle area,Runnable action){}
@@ -51,6 +51,7 @@ abstract class Canvas {
         g.setClip(x,top,w,bottom-top);
     }
     public void click(int x,int y) {
+        clickX=x;clickY=y;
         clearFocus();
         for(int i=hits.size()-1;i>=0;i--) if(hits.get(i).area.contains(x,y)){
             Runnable action=hits.get(i).action;
