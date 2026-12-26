@@ -1,0 +1,61 @@
+package dev.vclip.edit;
+
+import com.google.gson.Gson;
+import dev.vclip.storage.*;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+
+/** All project names are local leaf names. Serialized paths only identify existing library records. */
+public record Projects(Path folder) {
+    private static final Gson JSON=new Gson();
+    public static final String RECOVERY="Auto recovery";
+    public static String validate(String name){
+        if(name==null||!name.matches("[\\p{L}0-9_-][\\p{L}0-9 _-]{0,62}")||!name.equals(name.strip())
+                ||name.matches("(?i)CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]"))
+            throw new IllegalArgumentException("Use 1–63 letters, numbers, spaces, _ or -");
+        return name;
+    }
+    private Path path(String name){return folder.resolve(validate(name)+".vclip");}
+    public List<String> recent()throws IOException{
+        if(Files.notExists(folder))return List.of();
+        try(var files=Files.list(folder)){
+            return files.filter(p->Files.isRegularFile(p,NOFOLLOW_LINKS)&&p.toString().endsWith(".vclip"))
+                .sorted(Comparator.comparingLong((Path p)->p.toFile().lastModified()).reversed())
+                .map(p->p.getFileName().toString().replaceFirst("[.]vclip$","")).toList();
+        }
+    }
+    public Cut read(String name)throws IOException{
+        Path file=path(name);
+        if(!Files.isRegularFile(file,NOFOLLOW_LINKS)||Files.size(file)>524288)throw new IOException("Invalid project file");
+        try(var reader=Files.newBufferedReader(file)){
+            return Objects.requireNonNull(JSON.fromJson(reader,Cut.class));
+        }catch(RuntimeException bad){throw new IOException("Invalid or newer VClip project",bad);}
+    }
+    public void write(String name,Cut cut,boolean replace)throws IOException{
+        Path file=path(name);
+        Files.createDirectories(folder);
+        Path temp=Files.createTempFile(folder,".project-", ".part");
+        try{
+            Files.writeString(temp,JSON.toJson(cut));
+            if(!replace)Files.move(temp,file);
+            else{
+                try{Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+                catch(AtomicMoveNotSupportedException e){Files.move(temp,file,StandardCopyOption.REPLACE_EXISTING);}
+            }
+        }finally{Files.deleteIfExists(temp);}
+    }
+    public static Map<Cut.Source,Path> resolve(Cut cut,List<Storage.Entry> entries)throws IOException{
+        Map<Cut.Source,Path> sources=new HashMap<>();
+        for(var p:cut.parts()){
+            var s=p.source();
+            if(sources.containsKey(s))continue;
+            var e=entries.stream().filter(f->f.path().toString().equals(s.path())&&f.bytes()==s.bytes()
+                &&f.modified()==s.modified()).findFirst().orElseThrow(()->new IOException("Missing or changed media · "+s.path()));
+            if(!Storage.inspect(e.path()).equals(e))throw new IOException("Media changed · "+e.name());
+            sources.put(s,e.path().toAbsolutePath());
+        }
+        return Map.copyOf(sources);
+    }
+}
