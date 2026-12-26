@@ -1,0 +1,73 @@
+package dev.vclip.edit;
+
+import dev.vclip.encoder.*;
+import dev.vclip.storage.Storage;
+import java.awt.image.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+import static dev.vclip.edit.Cut.SECOND;
+
+/** Single decoder with bounded pending seeks. A new seek invalidates the running process. */
+public final class Monitor implements AutoCloseable {
+    public record Frame(BufferedImage image,long time){}
+    private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(1),
+            Thread.ofPlatform().daemon().name("VClip player").factory());
+    private volatile Process active;
+    private volatile long generation;
+    private Tools checked;
+    public volatile boolean playing,loading;
+    public volatile Frame frame;
+
+    public void stop(){
+        generation++;
+        worker.getQueue().clear();
+        Process child=active;
+        if(child!=null)child.toHandle().destroyForcibly();
+        playing=false;loading=false;
+    }
+    public void request(Tools tools,List<Storage.Entry> media,Cut cut,long time,int width,boolean play,Consumer<String> failure){
+        stop();
+        if(cut.duration()==0){frame=null;return;}
+        long start=Math.clamp(time,0,cut.duration()-1);
+        long id=generation;
+        loading=true;playing=play;
+        worker.execute(()->{
+            try{
+                if(!tools.equals(checked)){Composition.check(tools);checked=tools;}
+                int fps=Math.min(30,cut.fps()),height=width*9/16;
+                var args=Composition.build(tools,cut,Projects.resolve(cut,media),width,height,fps,start,true,!play);
+                if(!play)Collections.addAll(args,"-frames:v","1");
+                Collections.addAll(args,"-an","-pix_fmt","bgr24","-threads","1","-f","rawvideo","pipe:1");
+                if(generation!=id)return;
+                Process child=new ProcessBuilder(args).start();
+                active=child;
+                var errors=new Processes.Tail();
+                Thread reader=Processes.drain(child.getErrorStream(),errors);
+                try(var pipe=new DataInputStream(child.getInputStream())){
+                    if(generation!=id)return;
+                    long clock=0;
+                    for(int i=0;generation==id;i++){
+                        var im=new BufferedImage(width,height,BufferedImage.TYPE_3BYTE_BGR);
+                        byte[] pixels=((DataBufferByte)im.getRaster().getDataBuffer()).getData();
+                        int n=pipe.readNBytes(pixels,0,pixels.length);
+                        if(n==0&&i>0)break;
+                        if(n!=pixels.length){reader.join(500);throw new IOException("Cannot decode preview · "+errors);}
+                        if(i==0)clock=System.nanoTime();
+                        long wait=clock+i*1_000_000_000L/fps-System.nanoTime();
+                        if(wait>0)TimeUnit.NANOSECONDS.sleep(wait);
+                        if(generation!=id)return;
+                        loading=false;
+                        frame=new Frame(im,start+i*SECOND/fps);
+                    }
+                    if(generation==id&&(!child.waitFor(3,TimeUnit.SECONDS)||child.exitValue()!=0))
+                        throw new IOException("Preview failed · "+errors);
+                }finally{child.toHandle().destroyForcibly();active=null;}
+            }catch(InterruptedException e){Thread.currentThread().interrupt();}
+            catch(Exception e){if(id==generation)failure.accept(Objects.toString(e.getMessage(),"Preview error"));}
+            finally{if(id==generation){playing=false;loading=false;}}
+        });
+    }
+    public void close(){stop();worker.shutdownNow();}
+}

@@ -1,0 +1,128 @@
+package dev.vclip.edit;
+
+import dev.vclip.config.Settings;
+import dev.vclip.encoder.*;
+import dev.vclip.media.Pictures;
+import dev.vclip.storage.*;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.function.Consumer;
+
+public final class MovieExport implements AutoCloseable {
+    public record Profile(int width,int height,int fps,int megabits,int audioK,boolean hardware){
+        public Profile{
+            if(width<160||height<90||width>3840||height>2160||width%2!=0||height%2!=0||
+                !List.of(24,30,48,60,120).contains(fps)||megabits<1||megabits>100||audioK<64||audioK>320)
+                throw new IllegalArgumentException("Invalid export settings");
+        }
+    }
+    private final AtomicBoolean cancelled=new AtomicBoolean();
+    private volatile Process active;
+    public volatile double progress;
+    public volatile String status="";
+    public volatile boolean running;
+    private Thread job;
+
+    public void start(Tools tools,List<Storage.Entry> media,Cut cut,Profile profile,Path folder,String name,Consumer<Path> done){
+        if(running)throw new IllegalStateException("Already exporting");
+        cancelled.set(false);progress=0;running=true;status="Checking footage…";
+        job=Thread.ofPlatform().daemon().name("VClip movie export").start(()->{
+            try{
+                Path out=render(tools,media,cut,profile,folder,name);
+                progress=1;status="Saved · "+out.getFileName();done.accept(out);
+            }catch(Exception e){
+                if(cancelled.get())status="Export cancelled";
+                else{
+                    status="Export error · "+Objects.toString(e.getMessage(),e.getClass().getSimpleName());
+                    System.getLogger("VClip").log(System.Logger.Level.WARNING,status,e);
+                }
+            }finally{running=false;}
+        });
+    }
+    private void check()throws InterruptedException{
+        if(cancelled.get()||Thread.interrupted())throw new InterruptedException();
+    }
+    private Path render(Tools tools,List<Storage.Entry> media,Cut cut,Profile p,Path folder,String name)throws Exception{
+        check();
+        Composition.check(tools);
+        var paths=Projects.resolve(cut,media);
+        for(var source:paths.keySet()){
+            check();
+            var path=paths.get(source);
+            if(!Cut.Source.from(Storage.inspect(path),MediaInfo.probe(tools,path)).equals(source))
+                throw new IOException("Source mismatch · "+path.getFileName());
+        }
+        var graph=Composition.build(tools,cut,paths,p.width,p.height,p.fps,0,false,false);
+        var cfg=new Settings();
+        cfg.resolution="custom";cfg.customWidth=p.width;cfg.customHeight=p.height;cfg.fps=p.fps;
+        String encoder=tools.select(cfg,!p.hardware,s->System.getLogger("VClip").log(System.Logger.Level.INFO,s));
+        Files.createDirectories(folder);
+        Path temp=Files.createTempFile(folder,".movie-",".part");
+        try{
+            try{encode(graph,temp,cut,p,encoder);}
+            catch(IOException failure){
+                check();
+                if(encoder.equals("libx264"))throw failure;
+                System.getLogger("VClip").log(System.Logger.Level.WARNING,"Retrying export in software",failure);
+                progress=0;encode(graph,temp,cut,p,"libx264");
+            }
+            check();
+            var info=MediaInfo.probe(tools,temp);
+            if(!"h264".equals(info.codec())||info.width()!=p.width||info.height()!=p.height||
+               graph.contains("[mix]")!=info.audio()||!Double.isFinite(info.duration())||
+               Math.abs(info.duration()-cut.duration()/(double)Cut.SECOND)>Math.max(.1,2./p.fps))
+                throw new IOException("Unexpected export streams or duration");
+            Projects.resolve(cut,media);
+            check();
+            return Pictures.publish(temp,name,".mp4");
+        }finally{Files.deleteIfExists(temp);}
+    }
+    private void encode(List<String> graph,Path temp,Cut cut,Profile p,String encoder)throws Exception{
+        check();
+        status="Encoding · "+encoder;
+        var args=new ArrayList<>(graph);
+        boolean cpu=encoder.equals("libx264");
+        Collections.addAll(args,"-c:v",encoder,"-pix_fmt",cpu?"yuv420p":"nv12","-b:v",p.megabits+"M");
+        if(cpu)Collections.addAll(args,"-preset","veryfast","-threads","2");
+        Collections.addAll(args,"-c:a","aac","-b:a",p.audioK+"k","-movflags","+faststart","-progress","pipe:1",
+                "-nostats","-y","-f","mp4",temp.toAbsolutePath().toString());
+        Process child=new ProcessBuilder(args).start();
+        active=child;
+        var errors=new Processes.Tail();
+        Thread log=Processes.drain(child.getErrorStream(),errors);
+        AtomicLong last=new AtomicLong(System.nanoTime());
+        Thread reader=Thread.ofPlatform().daemon().name("VClip export progress").start(()->{
+            try(var stream=child.inputReader()){
+                String s;
+                while((s=stream.readLine())!=null)if(s.startsWith("out_time_us=")&&s.substring(12).matches("[0-9]+")){
+                    double position=Long.parseLong(s.substring(12))/1e6*Cut.SECOND/cut.duration();
+                    if(position>progress){last.set(System.nanoTime());progress=Math.min(.99,position);}
+                }
+            }catch(IOException e){System.getLogger("VClip").log(System.Logger.Level.DEBUG,"Progress stream ended",e);}
+        });
+        try{
+            while(!child.waitFor(250,TimeUnit.MILLISECONDS)){
+                check();
+                if(System.nanoTime()-last.get()>120_000_000_000L)throw new IOException("Encoder stalled");
+            }
+            log.join(1200);reader.join(1200);check();
+            if(child.exitValue()!=0)throw new IOException("FFmpeg failed · "+errors);
+        }finally{
+            active=null;
+            if(child.isAlive()){
+                child.toHandle().destroyForcibly();
+                child.waitFor(3,TimeUnit.SECONDS);
+            }
+        }
+    }
+    public void cancel(){
+        cancelled.set(true);
+        Process child=active;
+        if(child!=null)child.toHandle().destroyForcibly();
+        else if(job!=null)job.interrupt();
+    }
+    public void close(){if(running)cancel();}
+}

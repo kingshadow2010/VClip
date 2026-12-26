@@ -89,6 +89,7 @@ if (project.hasProperty('bench')) {
 
 test {
     useJUnitPlatform()
+    inputs.property 'editorCodec', providers.environmentVariable('VCLIP_EDIT_FFMPEG').orElse('')
     inputs.property 'externalCodec', providers.environmentVariable('VCLIP_TEST_FFMPEG').orElse('')
     inputs.property 'windowTest', providers.environmentVariable('VCLIP_TEST_WINDOW').orElse('')
     maxHeapSize = '384m'
