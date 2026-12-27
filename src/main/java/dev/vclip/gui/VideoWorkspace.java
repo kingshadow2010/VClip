@@ -23,7 +23,8 @@ final class VideoWorkspace {
         ruler=new TimelinePane(ui,s);
         fps=cut.fps();
     }
-    boolean redraw(){return shown!=s.player.frame;}
+    boolean redraw(){return shown!=s.player.frame||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
+                wasRunning!=s.export.running||!lastStatus.equals(s.status);}
     boolean exit(){
         if(full){full=false;return false;}
         if(s.export.running||s.writing){ui.message("Job in progress","Finish saving or cancel the export before leaving.");return false;}
@@ -148,6 +149,98 @@ final class VideoWorkspace {
         if(shown==null||s.player.loading)ui.center(s.player.loading?"Decoding…":s.status.isBlank()?"Add a clip to begin":s.status,
                 x+15,y+height/2,width-30,14,INK,true);
     }
+    private enum Mode { Media, Cut, Edit, Effects, Color, Audio, Export }
+    private Mode mode=Mode.Edit;
+    private boolean wasBuilding,wasLoading,wasRunning;
+    private String lastStatus="";
+    private int left,row,wide;
+    private void tool(String label,Runnable action){
+        ui.button(label,left,row,wide,30,false,action);
+        row+=35;
+    }
+    private void proxy(Part part){
+        ui.choose("Build local preview proxy",List.of("320 px","640 px","960 px"),"",v->{
+            s.status="Preparing proxy · seek to cancel";
+            s.player.prepare(s.tools,ui.engine.library.media,part.source(),Integer.parseInt(v.split(" ")[0]),msg->s.status=msg);
+        });
+    }
+    private void inspector(int w,int bottom,Part p){
+        wasBuilding=s.player.building;wasLoading=s.player.loading;wasRunning=s.export.running;lastStatus=s.status;
+        int pane=Math.clamp(w/4,246,324),start=w-pane-16,step=(w-32)/7;
+        ui.round(16,57,w-32,35,9,NAV);
+        for(var tab:Mode.values()){
+            int x=16+tab.ordinal()*step;
+            boolean hot=ui.hit(x,57,step,35,tab.name(),()->mode=tab);
+            if(hot||mode==tab)ui.round(x+1,58,step-2,33,8,mode==tab?FIELD:LINE);
+            ui.center(tab.name(),x,74,step,14,mode==tab?LILAC:SUB,true);
+            if(tab==mode)ui.round(x+step/2-16,89,32,2,1,LILAC);
+        }
+        picture(16,100,start-26,bottom-100);
+        ui.panel(start,100,pane,bottom-100);
+        left=start+12;wide=pane-24;row=136;
+        boolean video=p!=null&&p.lane()<2, sound=p!=null&&p.source().audio();
+        String title=switch(mode){
+            case Media->"SOURCE BIN";case Cut->"PRECISION CUT";case Edit->"INSPECTOR";
+            case Effects->"EFFECT STACK";case Color->"COLOR GRADE";case Audio->"CHANNEL STRIP";case Export->"DELIVERY";
+        };
+        ui.text(title,left+2,118,12,LILAC,true,wide-64);
+        if(p!=null)ui.text(LANES.get(p.lane()),left+wide-40,118,13,INK,true,40);
+        switch(mode){
+            case Media->{
+                tool("Add from library",this::add);
+                tool(wasBuilding?"Cancel proxy":"Build preview proxy",wasBuilding?()->{s.player.stop();s.status="Proxy cancelled";}:
+                    p!=null&&!Catalog.still(java.nio.file.Path.of(p.source().path()))&&!wasRunning?()->proxy(p):null);
+                tool(s.player.useProxy?"Use originals":"Enable proxy",s.player.cached==null?null:()->{
+                    s.player.useProxy=!s.player.useProxy;s.preview(false);
+                });
+                tool("Source details",p==null?null:()->ui.details("Source · "+clock(p.source().duration()),p.source().path()));
+            }
+            case Cut->{
+                tool("Trim start",p==null?null:()->parts("Trim start"));
+                tool("Trim end",p==null?null:()->parts("Trim end"));
+                tool("Join next",p==null?null:()->parts("Join next"));
+                tool("Delete",p==null?null:()->parts("Delete"));
+            }
+            case Edit->{
+                tool("Edit segment",p==null?null:()->{
+                    var opts=new ArrayList<>(List.of("Trim start","Trim end","Join next","Duplicate","Delete","Move to playhead"));
+                    if(video&&sound)opts.add("Extract audio");
+                    ui.choose("Edit at "+clock(s.time),opts,"",this::parts);
+                });
+                tool("Position & scale",video?()->params("Transform",SCALE,CROP,X,Y):null);
+                tool("Rotate & flip",video?()->params("Orientation",ROTATE,FLIP_X,FLIP_Y):null);
+                tool("Speed & fades",p==null?null:()->params("Timing",SPEED,FADE_IN,FADE_OUT));
+            }
+            case Effects->{
+                tool("Blur",video?()->params("Blur",BLUR):null);
+                tool("Sharpen",video?()->params("Sharpen",SHARPEN):null);
+                tool("Vignette",video?()->params("Lens",VIGNETTE):null);
+                tool("Fade in & out",video?()->params("Fade",FADE_IN,FADE_OUT):null);
+            }
+            case Color->{
+                for(var key:List.of(BRIGHTNESS,CONTRAST,SATURATION,GAMMA))
+                    tool(label(key)+(video?"    "+p.value(key):""),video?()->params(label(key),key):null);
+            }
+            case Audio->{
+                tool("Clip volume",sound?()->params("Gain",VOLUME):null);
+                tool("Noise reduction",sound?()->params("Denoise",NOISE_REDUCTION):null);
+                tool("Audio & video fades",sound?()->params("Fades",FADE_IN,FADE_OUT):null);
+                tool("Extract to A1",video&&sound?()->parts("Extract audio"):null);
+            }
+            case Export->{
+                tool(wasRunning?"Cancel export":"Configure MP4",wasRunning?s.export::cancel:s.cut().duration()>0?this::settings:null);
+                ui.text(height+"p    /    "+fps+" FPS    /    "+rate+" Mbps",left,row+17,14,INK,true,wide);
+                ui.text("H.264    /    AAC "+audio+" kbps",left,row+49,13,SUB,false,wide);
+                ui.text(hardware?"Automatic encoder":"Software encoder",left,row+81,13,SUB,false,wide);
+                row+=105;
+            }
+        }
+        if(p!=null&&row+48<bottom){
+            ui.round(left,row+7,wide,1,0,LINE);
+            ui.text(java.nio.file.Path.of(p.source().path()).getFileName().toString(),left,row+24,13,INK,true,wide);
+            ui.text("In  "+clock(p.offset())+"    /    "+clock(p.length()),left,row+43,12,SUB,false,wide);
+        }
+    }
     void draw(){
         int w=ui.W,h=ui.H,top=h-216;
         var frame=s.player.frame;
@@ -172,24 +265,8 @@ final class VideoWorkspace {
         var job=s.export;
         ui.button(job.running?"Cancel "+(int)(100*job.progress)+"%":"Export",w-151,13,131,34,true,
                 job.running?job::cancel:s.cut().duration()>0?this::settings:null);
-        picture(20,60,w-280,top-155);
-        int x=w-242;
-        ui.panel(x,60,222,top-155);
-        ui.text("INSPECTOR",x+15,82,12,LILAC,true,188);
-        var p=s.part();boolean video=p!=null&&p.lane()<2;
-        ui.button("Edit segment",x+14,100,194,32,false,p==null?null:()->{
-            var opts=new ArrayList<>(List.of("Trim start","Trim end","Join next","Duplicate","Delete","Move to playhead"));
-            if(video&&p.source().audio())opts.add("Extract audio");
-            ui.choose("Edit at "+clock(s.time),opts,"",this::parts);
-        });
-        ui.button("Transform",x+14,138,194,32,false,video?()->params("Transform",SCALE,CROP,X,Y,ROTATE,FLIP_X,FLIP_Y):null);
-        ui.button("Color & effects",x+14,176,194,32,false,video?()->params("Color & effects",BRIGHTNESS,CONTRAST,SATURATION,GAMMA,BLUR,SHARPEN,VIGNETTE):null);
-        ui.button("Speed & fades",x+14,214,194,32,false,p==null?null:()->params("Speed & fades",SPEED,FADE_IN,FADE_OUT));
-        ui.button("Audio",x+14,252,194,32,false,p!=null&&p.source().audio()?()->params("Audio",VOLUME,NOISE_REDUCTION):null);
-        if(top>430&&p!=null){
-            ui.text(LANES.get(p.lane())+"   ·   "+clock(p.length()),x+16,314,14,INK,true,190);
-            ui.text("In   "+clock(p.offset()),x+16,340,13,SUB,false,190);
-        }
+        var p=s.part();
+        inspector(w,top-95,p);
         int y=top-83;
         ui.button("+ Add",20,y,79,34,false,this::add);
         ui.button("Split",105,y,72,34,false,p==null?null:()->parts("Split"));
