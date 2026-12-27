@@ -20,7 +20,12 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         SPEED(50,200,100), VOLUME(0,300,100), FADE_IN(0,5000,0), FADE_OUT(0,5000,0),
         SCALE(10,200,100), X(-100,100,0), Y(-100,100,0), ROTATE(0,3,0), FLIP_X(0,1,0), FLIP_Y(0,1,0),
         CROP(0,40,0), BRIGHTNESS(-100,100,0), CONTRAST(0,200,100), SATURATION(0,300,100),
-        GAMMA(10,300,100), BLUR(0,20,0), SHARPEN(0,5,0), VIGNETTE(0,1,0), NOISE_REDUCTION(0,1,0);
+        GAMMA(10,300,100), BLUR(0,20,0), SHARPEN(0,5,0), VIGNETTE(0,1,0), NOISE_REDUCTION(0,1,0),
+        EXPOSURE(-300,300,0), HUE(-180,180,0), TEMPERATURE(-100,100,0), TINT(-100,100,0),
+        SHADOWS(-100,100,0), HIGHLIGHTS(-100,100,0), RED(-100,100,0), GREEN(-100,100,0), BLUE(-100,100,0),
+        OPACITY(0,100,100), GRAIN(0,70,0), PIXEL_SIZE(0,64,0), DISTORTION(-100,100,0),
+        PAN(-100,100,0), BASS(-15,15,0), MID(-15,15,0), TREBLE(-15,15,0), COMPRESSOR(1,12,1),
+        GATE(0,100,0), ECHO(0,80,0);
         public final int min,max,initial;
         Param(int a,int b,int c){min=a;max=b;initial=c;}
     }

@@ -107,6 +107,17 @@ class MovieTest {
         await(()->player.cached==null);
         assertEquals(media.getFirst(),Storage.inspect(media.getFirst().path()));
     }
+    @Test void stackedGradeAndAudioProcessRealMedia()throws Exception{
+        var part=cut.parts().getFirst();
+        for(var k:List.of(Param.EXPOSURE,Param.HUE,Param.TEMPERATURE,Param.TINT,Param.SHADOWS,Param.HIGHLIGHTS,
+                Param.RED,Param.GREEN,Param.BLUE,Param.OPACITY,Param.GRAIN,Param.PIXEL_SIZE,Param.DISTORTION,
+                Param.BASS,Param.MID,Param.TREBLE,Param.COMPRESSOR,Param.ECHO,Param.GATE,Param.PAN,Param.NOISE_REDUCTION))
+            part=part.adjust(k,Math.min(8,k.max));
+        cut=cut.moreTracks().replace(0,part.place(4,0));
+        var graph=Composition.build(tools,cut,Projects.resolve(cut,media),320,180,30,0,false,false);
+        Collections.addAll(graph,"-f","null","-");
+        Processes.run(graph,20);
+    }
     @Test void audioSeekAndMute()throws Exception{
         var paths=Projects.resolve(cut,media);
         var args=Composition.sound(tools,cut,paths,SECOND);

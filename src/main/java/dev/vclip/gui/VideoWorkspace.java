@@ -86,6 +86,11 @@ final class VideoWorkspace {
             var key=keys[options.indexOf(v)];
             if(key.min==0&&key.max==1){modify(()->s.cut().replace(s.selected,p.adjust(key,1-p.value(key))));return;}
             String unit=switch(key){
+                case HUE->"degrees";
+                case BASS,MID,TREBLE->"dB";
+                case COMPRESSOR->"ratio to 1";
+                case EXPOSURE->"hundredths of a stop";
+                case PIXEL_SIZE->"pixels (0 or 1 disables)";
                 case ROTATE->"quarter turns clockwise";
                 case FADE_IN,FADE_OUT->"milliseconds";
                 case BLUR,SHARPEN->"strength";
@@ -220,19 +225,21 @@ final class VideoWorkspace {
                 tool("Speed & fades",p==null?null:()->params("Timing",SPEED,FADE_IN,FADE_OUT));
             }
             case Effects->{
-                tool("Blur",video?()->params("Blur",BLUR):null);
-                tool("Sharpen",video?()->params("Sharpen",SHARPEN):null);
-                tool("Vignette",video?()->params("Lens",VIGNETTE):null);
-                tool("Fade in & out",video?()->params("Fade",FADE_IN,FADE_OUT):null);
+                tool("Blur & pixelation",video?()->params("Detail",BLUR,PIXEL_SIZE):null);
+                tool("Sharpen & grain",video?()->params("Texture",SHARPEN,GRAIN):null);
+                tool("Lens",video?()->params("Lens",VIGNETTE,DISTORTION):null);
+                tool("Opacity & fades",video?()->params("Composite",OPACITY,FADE_IN,FADE_OUT):null);
             }
             case Color->{
-                for(var key:List.of(BRIGHTNESS,CONTRAST,SATURATION,GAMMA))
-                    tool(label(key)+(video?"    "+p.value(key):""),video?()->params(label(key),key):null);
+                tool("Light",video?()->params("Light",EXPOSURE,BRIGHTNESS,CONTRAST,GAMMA):null);
+                tool("Tonal range",video?()->params("Tone",HIGHLIGHTS,SHADOWS):null);
+                tool("White balance & hue",video?()->params("Color",TEMPERATURE,TINT,HUE,SATURATION):null);
+                tool("RGB channels",video?()->params("Channel gains",Param.RED,GREEN,BLUE):null);
             }
             case Audio->{
-                tool("Clip volume",sound?()->params("Gain",VOLUME):null);
-                tool("Noise reduction",sound?()->params("Denoise",NOISE_REDUCTION):null);
-                tool("Audio & video fades",sound?()->params("Fades",FADE_IN,FADE_OUT):null);
+                tool("Level, balance & echo",sound?()->params("Mix",VOLUME,PAN,ECHO):null);
+                tool("Dynamics & cleanup",sound?()->params("Dynamics",NOISE_REDUCTION,GATE,COMPRESSOR):null);
+                tool("EQ & shared fades",sound?()->params("Frequency & timing",BASS,MID,TREBLE,FADE_IN,FADE_OUT):null);
                 tool("Extract to A1",video&&sound?()->parts("Extract audio"):null);
             }
             case Export->{

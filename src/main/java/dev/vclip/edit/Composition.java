@@ -71,6 +71,22 @@ final class Composition {
                 if(p.value(BRIGHTNESS)!=0||p.value(CONTRAST)!=100||p.value(SATURATION)!=100||p.value(GAMMA)!=100)
                     chain.add("eq=brightness="+factor(p,BRIGHTNESS)+":contrast="+factor(p,CONTRAST)+
                             ":saturation="+factor(p,SATURATION)+":gamma="+factor(p,GAMMA));
+                if(p.value(EXPOSURE)!=0)chain.add("exposure=exposure="+factor(p,EXPOSURE));
+                if(p.value(HUE)!=0)chain.add("hue=h="+p.value(HUE));
+                if(p.value(SHADOWS)!=0||p.value(HIGHLIGHTS)!=0){
+                    String low=factor(p,SHADOWS),high=factor(p,HIGHLIGHTS);
+                    chain.add("colorbalance=rs="+low+":gs="+low+":bs="+low+":rh="+high+":gh="+high+":bh="+high);
+                }
+                if(p.value(TEMPERATURE)!=0||p.value(TINT)!=0||p.value(RED)!=0||p.value(GREEN)!=0||p.value(BLUE)!=0){
+                    double warm=p.value(TEMPERATURE)/200.;
+                    chain.add("colorchannelmixer=rr="+Math.max(0,1+warm+p.value(RED)/100.)+
+                        ":gg="+Math.max(0,1-p.value(TINT)/200.+p.value(GREEN)/100.)+
+                        ":bb="+Math.max(0,1-warm+p.value(BLUE)/100.));
+                }
+                if(p.value(PIXEL_SIZE)>1)chain.add("pixelize=w="+p.value(PIXEL_SIZE)+":h="+p.value(PIXEL_SIZE));
+                if(p.value(DISTORTION)!=0)chain.add("lenscorrection=k1="+factor(p,DISTORTION));
+                if(p.value(GRAIN)>0)chain.add("noise=alls="+p.value(GRAIN)+":allf=t+u:all_seed=42");
+                if(p.value(OPACITY)!=100)chain.add("format=rgba,colorchannelmixer=aa="+factor(p,OPACITY));
                 if(p.value(BLUR)>0)chain.add("gblur=sigma="+p.value(BLUR));
                 if(p.value(SHARPEN)>0)chain.add("unsharp=5:5:"+p.value(SHARPEN));
                 if(p.value(VIGNETTE)>0)chain.add("vignette");
@@ -93,6 +109,16 @@ final class Composition {
                 var chain=new ArrayList<>(List.of("asetpts=PTS-STARTPTS","aresample=48000",
                         "aformat=channel_layouts=stereo","atempo="+speed,"volume="+factor(p,VOLUME)));
                 if(p.value(NOISE_REDUCTION)>0)chain.add("afftdn");
+                if(p.value(GATE)>0)chain.add("agate=threshold="+p.value(GATE)/1000.);
+                if(p.value(BASS)!=0)chain.add("bass=g="+p.value(BASS));
+                if(p.value(MID)!=0)chain.add("equalizer=f=1000:t=q:w=1:g="+p.value(MID));
+                if(p.value(TREBLE)!=0)chain.add("treble=g="+p.value(TREBLE));
+                if(p.value(COMPRESSOR)>1)chain.add("acompressor=threshold=0.125:ratio="+p.value(COMPRESSOR));
+                if(p.value(ECHO)>0)chain.add("aecho=0.8:0.8:90:"+factor(p,ECHO));
+                if(p.value(PAN)!=0){
+                    double pan=p.value(PAN)/100.;
+                    chain.add("pan=stereo|c0="+Math.min(1,1-pan)+"*c0|c1="+Math.min(1,1+pan)+"*c1");
+                }
                 chain.add("atrim=duration="+seconds(duration));
                 chain.add("asetpts=PTS+"+seconds(elapsed)+"/TB");
                 fades(p,chain,true);
