@@ -18,9 +18,9 @@ Under **Recording**, choose **Minecraft only → Desktop · primary monitor**. R
 
 ## Make a cut
 
-Open a clip's **…** menu in Media library and choose **Edit video**. Split a moment onto a second video track, layer a title, adjust the mix and export an H.264 MP4. Use a full installation of FFmpeg and ffprobe for video editing. The small capture-only distribution lacks required filters.
+Open a clip's **…** menu in Media library and choose **Edit video**. Use the seven workspaces to prepare preview proxies, make frame-level edits, animate position and volume, grade footage and mix audio. Export MP4 with H.264, HEVC or AV1 depending on your FFmpeg build. [Read the editor guide](docs/Studio-guide.md#cut-a-video) and [check performance and current limits](docs/Studio-verification.md#editor-trial-on-studio20). Use a full installation of FFmpeg and ffprobe for video editing. The small capture-only distribution lacks required filters.
 
-![Video studio showing two parts of a gameplay clip on the timeline](docs/images/studio/video.png)
+![Video studio playing a gameplay clip with the Edit inspector open](docs/images/studio/video.png)
 
 ## Prepare a still or title
 
@@ -28,7 +28,7 @@ Choose **Edit image** on a screenshot. Crop, tune color, draw, add type and expo
 
 ![Photo studio showing an F9 screenshot from the test world](docs/images/studio/photo.png)
 
-Home, library, About and the photo editor were captured in Minecraft. The timeline uses VClip's test renderer with footage from the development world.
+Home, library, About and the photo editor were captured in Minecraft. The video editor screenshot shows playback in the Minecraft 1.21.11 development world.
 
 ## Install the development build
 

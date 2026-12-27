@@ -1,5 +1,31 @@
 # Studio verification · 2.0.0-dev.1
 
+## Editor trial on studio/2.0
+
+Run `gradlew.bat runClient -Pbench -PeditorBench` with the full FFmpeg pair and a previously captured VClip MP4 of at least 15 seconds in the isolated library. This run used Minecraft 1.21.11 at 1280 × 720 in singleplayer, replay disabled. The driver opened one gameplay clip, waited for a decoded frame, played it, captured the monitor, exported the timeline and returned to gameplay. The resulting EditorTrial.mp4 passed a full FFmpeg decode with `-v error -xerror`.
+
+| Phase | Samples | Median game FPS | Java CPU % | Used heap MiB | Java GPU 3D % |
+|---|---:|---:|---:|---:|---:|
+| Gameplay after warmup | 8 | 105.5 | 34.96 | 436.5 | 32.4 |
+| Paused editor | 7 | 70 | 33.95 | 461 | 48.35 |
+| Preview | 7 | 75 | 35.10 | 441 | 42.95 |
+| Export | 9 | 49 | 27.68 | 545 | 30.8 |
+| Gameplay after close | 10 | 105 | 26.09 | 483.5 | 38.15 |
+
+A second run after fixing the visibility of the Tracks button produced median FPS of 111, 106, 86.5, 50 and 92.5 respectively. The second export also passed a full decode. The variation between runs calls for longer measurements before drawing conclusions about idle performance.
+
+Medians from short consecutive phases, approximately one sample per second. The GPU column uses the Windows 3D engine for the game PID matched by wall clock (7, 6, 6, 7 and 8 samples). Java CPU and heap exclude FFmpeg. These are game frame rates, independent of video cadence. Export visibly reduced throughput. This trial cannot establish overhead relative to a mod-free launch or predict concurrent recording performance.
+
+A separate single-thread decode and scale to 640 × 360 over 30 seconds of 720p gameplay (480 video samples) took a median 0.828 CPU seconds from the source and 0.562 from the proxy across three runs. Median elapsed times were 0.559 and 0.553 seconds. Median FFmpeg peak RSS was 23,964 and 20,456 KiB. Proxy preparation itself took 2.373 seconds and 4,638,000 bytes. Repeated decoding may save CPU, but this test shows little wall-clock benefit. Leave proxies off for short edits.
+
+The clean build ran 48 tests with 46 passing and two opt-in Windows capture checks skipped. A subsequent CutTest run passed all five cases, including a new one-hour model round trip with 32 lanes, 24 segments, 128 markers and a 120 FPS grid. This checks project limits without rendering an hour of media. The production JAR excludes the benchmark driver.
+
+### Remaining validation and engineering
+
+* Repeat with F8 replay active, desktop capture, live audio, different GPU backends and packaged builds. Stress long 4K exports, dense layers, memory pressure and repeated open/close cycles.
+* Keep the 24-segment limit while FFmpeg opens an input per segment. For longer projects, schedule bounded ranges with transition overlap and a shared audio clock before lifting the limit.
+* Additional work includes group and nested edits, ramps and reverse, masks and chroma key, tracked titles, scopes and LUTs, transition presets, standalone sound imports, waveforms, metering and voice-over. Adaptive preview budgets, configurable cache and worker limits, shortcut customization and queued delivery also remain open.
+
 ## Dashboard refresh on studio/2.0
 
 The clean offline build for 1.21.11 passed 41 tests with zero failures. Two opt-in Windows capture tests were skipped. The dashboard test used local recordings and screenshots to check favorites, customization, scrolling and opening filtered images.
