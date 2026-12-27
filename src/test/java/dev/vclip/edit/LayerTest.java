@@ -85,6 +85,24 @@ class LayerTest {
                 12,Color.BLUE,new Color(127,0,127),Color.BLUE);
         verify(upper.adjust(MASK,4).adjust(INVERT,1).adjust(ANGLE,10),15,Color.RED,Color.BLUE,Color.RED);
     }
+    @Test void animatedGeometry()throws Exception{
+        // At the midpoint, a 90 degree turn leaves just the center covered.
+        var p=upper.key(ROTATION,0,0,Curve.Linear).key(ROTATION,SECOND,180,Curve.Linear);
+        verify(p,15,Color.BLUE,Color.RED,Color.BLUE);
+        var zoom=upper.key(SCALE,0,25,Curve.Bezier).key(SCALE,SECOND,100,Curve.Linear);
+        verify(zoom,10,Color.BLUE,Color.RED,Color.BLUE);
+        verify(zoom,26,Color.RED,Color.RED,Color.RED);
+        verify(p.key(SCALE,0,50,Curve.EaseIn).key(SCALE,SECOND,100,Curve.Linear),15,
+                Color.BLUE,Color.RED,Color.BLUE);
+    }
+    @Test void animatedColorAndShake()throws Exception{
+        var p=upper.key(SATURATION,0,100,Curve.Linear).key(SATURATION,SECOND/2,0,Curve.Linear)
+                .key(BRIGHTNESS,0,0,Curve.Linear).key(BRIGHTNESS,SECOND/2,25,Curve.Linear);
+        verify(p,15,new Color(150,150,150));
+        assertEquals(upper,Grade.reset(p));
+        var shake=upper.key(SHAKE,0,0,Curve.Linear).key(SHAKE,SECOND/2,15,Curve.EaseOut);
+        verify(shake,15,Color.RED,Color.RED,Color.BLUE);
+    }
     @Test void transparentKey()throws Exception{
         var p=image("Key",Color.RED,1,true).adjust(KEY_RANGE,15);
         verify(p,12,Color.BLUE,Color.RED,Color.BLUE);

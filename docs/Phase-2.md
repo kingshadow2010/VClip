@@ -155,6 +155,16 @@ The Minecraft 1.21.11 test world ran the editor at 1280 × 720 and 1920 × 1080.
 
 ![Speed graph in Minecraft at 1920 × 1080](media/studio-timing-1080.png)
 
+### Layer animation
+
+Scale, rotation in degrees, brightness, saturation and shake join the existing animation channels. The graph and renderer share source-anchored keys. A masked layer first rotates on a transparent canvas sized to its diagonal, then scales to the requested fraction of its peak size. Shake changes the overlay offset. Animated grading samples the local clip time, including after a seek. Static stills are repeated after grading. Stills with an animated grade repeat before grading so the effect can change per frame.
+
+Each layer test writes and reopens the project, requests a preview at a selected frame, exports the full second at 30 FPS and decodes all 30 frames. Checks at particular pixels cover the midpoint of a half turn, two zoom positions, the combined transform, desaturation with rising brightness, and a shift revealing the lower layer. The animation build measured up to 21.5 ms between a flash and the corresponding tone. The earlier table records one run.
+
+The clean animation build finished in 2 min 37 s with 73 tests passing and the two optional Windows capture tests skipped. A 0.2 s synthetic 3840 × 2160, 120 FPS H.264 source alternates black and grey on each frame. After a brightness ramp and software export at the same size and rate, ffprobe reported 120 FPS and FFmpeg decoded all 24 frames with the expected alternating pattern and a rising brightness envelope. This short offline check does not establish real-time recording performance. In Minecraft the Composite inspector's **Edit curve** shortcut opened Scale at 69% at the midpoint of the 47%–91% animation.
+
+![Rotation inspector at the midpoint of a speed ramp in Minecraft 1.21.11](media/studio-motion-1080.png)
+
 ### Acceptance status
 
 | Area | Evidence | Still open |
@@ -163,7 +173,7 @@ The Minecraft 1.21.11 test world ran the editor at 1280 × 720 and 1920 × 1080.
 | Workspace and timeline | Eight desks, movable dividers, precise edits, groups, waveforms, batched playback and delivery | Free docking, nesting, filmstrips, gapless batch switches, longer sessions |
 | Color | Shared grading filters, scopes, local LUTs, bypass and decoded samples | Freely placed curves, high-resolution reference comparisons |
 | Layers | Compositing, keying, masks, edge transitions and texture filters | Tracked paths, motion estimation, high-resolution load testing |
-| Time and animation | Speed curves, frame holds, graph, custom easing and animation of position, masks, opacity and volume | Reverse, motion interpolation, scale, rotation, color, effects and title animation |
+| Time and animation | Speed curves, frame holds, graph, custom easing and animation of position, masks, opacity, volume, scale, rotation, brightness, saturation and shake | Reverse, interpolation, more effect channels and title animation |
 | Audio and titles | Source audio controls and stereo mix, image layers | Mixer, monitoring, separate audio imports, native title and subtitle tools |
 | Delivery | Single-job export, cancellation, decoded samples | Queue, long exports, full regression run across supported setups and release preparation |
 

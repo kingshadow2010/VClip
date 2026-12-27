@@ -3,6 +3,7 @@ package dev.vclip.gui;
 import dev.vclip.edit.*;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import static dev.vclip.edit.Cut.*;
 import static dev.vclip.edit.Cut.Param.*;
 import static dev.vclip.gui.Canvas.*;
@@ -31,8 +32,8 @@ final class LayerPanel {
     private final VideoSession session;
     private final InspectorSliders sliders;
     private Bank effect=Bank.Focus,layer=Bank.Place;
-    LayerPanel(Studio ui,VideoSession session){
-        this.ui=ui;this.session=session;sliders=new InspectorSliders(ui,session);
+    LayerPanel(Studio ui,VideoSession session,BiConsumer<Part,Param> animate){
+        this.ui=ui;this.session=session;sliders=new InspectorSliders(ui,session,animate);
     }
     boolean drag(int x){return sliders.drag(x);}
     void release(){sliders.release();}
@@ -112,8 +113,6 @@ final class LayerPanel {
             ui.button("Vignette    /    "+(v==0?"Off":"On"),x,y+2,w,h-4,false,()->commit(p,p.adjust(k,1-v)));
         }else if(k==TRAILS&&dev.vclip.storage.Catalog.still(java.nio.file.Path.of(p.source().path()))){
             ui.text("Trails require video",x,y+h/2,12,MUTED,false,w);
-        }else if(p.keys().stream().anyMatch(point->point.param()==k)){
-            ui.text(label(k)+"    /    Animated",x,y+h/2,13,LILAC,true,w);
         }else sliders.control(p,k,label(k),x,y,w,h);
     }
     private void presets(Part p){

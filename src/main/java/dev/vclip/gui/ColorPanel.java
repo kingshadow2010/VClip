@@ -5,6 +5,7 @@ import dev.vclip.edit.Grade.Bank;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.util.*;
+import java.util.function.BiConsumer;
 import static dev.vclip.edit.Cut.*;
 import static dev.vclip.gui.Canvas.*;
 
@@ -28,7 +29,9 @@ final class ColorPanel {
         }
         return image;
     }
-    ColorPanel(Studio ui,VideoSession session){this.ui=ui;this.session=session;sliders=new InspectorSliders(ui,session);}
+    ColorPanel(Studio ui,VideoSession session,BiConsumer<Part,Param> animate){
+        this.ui=ui;this.session=session;sliders=new InspectorSliders(ui,session,animate);
+    }
     void scope(BufferedImage frame,int width,int bottom){scopes.draw(ui,frame,width,bottom);}
     void finishCompare(){
         if(session.beforeGrade){session.beforeGrade=false;session.preview(false);}

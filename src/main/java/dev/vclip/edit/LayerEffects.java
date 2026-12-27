@@ -40,7 +40,7 @@ public final class LayerEffects {
         if(!still&&p.value(TRAILS)>1)out.add("tmix=frames="+p.value(TRAILS)+":weights=1");
         if(p.value(OPACITY)!=100&&!keyed(p,OPACITY))out.add("format=rgba,colorchannelmixer=aa="+factor(p,OPACITY));
     }
-    private static boolean keyed(Part p,Param key){
+    static boolean keyed(Part p,Param key){
         return p.keys().stream().anyMatch(k->k.param()==key);
     }
     private static String at(Part p,Param key){
@@ -113,14 +113,28 @@ public final class LayerEffects {
                     ":d="+seconds(length)+(kind==1?"":":alpha=1"));
         }
     }
+    /** Apply motion after the matte, so an animated cutout keeps its edges.
+     * Size changes happen immediately before overlay. Upstream filters operate
+     * on a fixed canvas and can reuse their buffers between frames. */
+    static void transform(Part p,List<String> out,int peak){
+        if(p.value(ROTATION)!=0||keyed(p,ROTATION)){
+            String size="'2*ceil(hypot(iw,ih)/2)'";
+            out.add("rotate=angle='("+animated(p,ROTATION,p.start())+")*100*PI/180':ow="+size+":oh="+size+":c=black@0");
+        }
+        if(keyed(p,SCALE)){
+            String ratio="("+animated(p,SCALE,p.start())+")*100/"+peak;
+            out.add("scale=w='max(2,2*round(iw*"+ratio+"/2))':h=-2:eval=frame,setsar=1");
+        }
+    }
     static void overlay(List<String> out,Part p,long seek,long start,int i,int layer){
         String prior="[base"+layer+"]",next="[base"+(layer+1)+"]";
         String active=":enable='gte(t,"+seconds(start)+")*lt(t,"+seconds(p.end()-seek)+")'";
         String clock="(t-("+seconds(p.start()-seek)+"))";
         String x="(W-w)/2+W*"+animated(p,X,seek),y="(H-h)/2+H*"+animated(p,Y,seek);
-        if(p.value(SHAKE)>0){
-            x+="+W*"+factor(p,SHAKE)+"*sin(47*"+clock+")*cos(13*"+clock+")";
-            y+="+H*"+factor(p,SHAKE)+"*sin(31*"+clock+")*cos(21*"+clock+")";
+        if(p.value(SHAKE)>0||keyed(p,SHAKE)){
+            String amount=animated(p,SHAKE,seek);
+            x+="+W*"+amount+"*sin(47*"+clock+")*cos(13*"+clock+")";
+            y+="+H*"+amount+"*sin(31*"+clock+")*cos(21*"+clock+")";
         }
         for(boolean in:new boolean[]{true,false})
             if(ticks(p,in)>0&&p.value(in?ENTRANCE:EXIT)==3){

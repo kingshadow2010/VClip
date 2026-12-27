@@ -31,7 +31,7 @@ final class MotionPanel {
     private List<Param> channels(Part p){
         var out=new ArrayList<Param>();
         if(!Catalog.still(Path.of(p.source().path())))out.add(SPEED);
-        if(video(p.lane()))out.addAll(List.of(X,Y,OPACITY,MASK_X,MASK_Y,MASK_W,MASK_H));
+        if(video(p.lane()))out.addAll(List.of(X,Y,SCALE,ROTATION,OPACITY,MASK_X,MASK_Y,MASK_W,MASK_H,BRIGHTNESS,SATURATION,SHAKE));
         if(p.source().audio())out.add(VOLUME);
         return out;
     }
@@ -44,9 +44,10 @@ final class MotionPanel {
         catch(IllegalArgumentException ex){s.status=ex.getMessage();}
     }
     private void go(long when){s.seek(when);ruler.follow();}
+    private String unit(){return channel==ROTATION?"°":"%";}
     private void point(Part p,Key k){
         var options=List.of("Go to point","Move to playhead","Copy to playhead","Delete point");
-        ui.choose(label(channel)+"  /  "+clock(p.timeline(k))+"  /  "+k.value()+"%",options,"",op->{
+        ui.choose(label(channel)+"  /  "+clock(p.timeline(k))+"  /  "+k.value()+unit(),options,"",op->{
             switch(options.indexOf(op)){
                 case 0->go(p.timeline(k));
                 case 1,2->change(()->p.transfer(k,s.time,options.indexOf(op)==2));
@@ -57,7 +58,7 @@ final class MotionPanel {
     private void points(Part p){
         var points=p.keys().stream().filter(k->k.param()==channel).toList();
         var options=new ArrayList<String>();
-        for(var k:points)options.add((options.size()+1)+"   "+clock(p.timeline(k))+"   ·   "+k.value()+"%   "+k.curve());
+        for(var k:points)options.add((options.size()+1)+"   "+clock(p.timeline(k))+"   ·   "+k.value()+unit()+"   "+k.curve());
         options.add("Clear channel");
         ui.choose(label(channel)+"  /  Points",options,"",op->{
             int index=options.indexOf(op);
@@ -72,7 +73,7 @@ final class MotionPanel {
             int i=names.indexOf(name);
             var curve=Curve.values()[Math.min(i,3)];
             boolean custom=i==4;
-            String hint=channel.min+" to "+channel.max+"%"+(custom?" · value, handle 1, handle 2 (0–100)":"");
+            String hint=channel.min+" to "+channel.max+unit()+(custom?" · value, handle 1, handle 2 (0–100)":"");
             ui.edit(label(channel)+"  /  "+clock(time),hint,p.sample(channel,time)+(custom?", 0, 100":""),v->{
                 String[] args=v.split(",",-1);
                 if(args.length!=(custom?3:1))throw new IllegalArgumentException(hint);
@@ -146,7 +147,7 @@ final class MotionPanel {
             long tick=p.timeline(k);
             if(tick<p.start()||tick>p.end())continue;
             int px=x+(int)((tick-p.start())*w/p.length()),py=top+y(k.value(),h);
-            boolean hot=ui.hit(px-6,py-6,13,13,clock(tick)+"  /  "+k.value()+"%  /  "+k.curve(),()->point(p,k));
+            boolean hot=ui.hit(px-6,py-6,13,13,clock(tick)+"  /  "+k.value()+unit()+"  /  "+k.curve(),()->point(p,k));
             ui.dot(px,py,11,BG);ui.dot(px,py,hot?10:7,hot?INK:MINT);
         }
     }
@@ -161,7 +162,7 @@ final class MotionPanel {
         ui.icon("down",x+w-24,114,14,SUB);
         int line=bottom-76;
         graph(p,x+6,148,w-12,line-161);
-        ui.text(p.sample(channel,Math.clamp(s.time,p.start(),p.end()))+"%   /   "+clock(p.length()),x+1,line,12,SUB,true,w);
+        ui.text(p.sample(channel,Math.clamp(s.time,p.start(),p.end()))+unit()+"   /   "+clock(p.length()),x+1,line,12,SUB,true,w);
         boolean inside=s.time>=p.start()&&s.time<=p.end();
         ui.button("Set point",x,line+13,w/2-3,25,true,inside?()->set(p):null);
         ui.button("Points",x+w/2+3,line+13,w-w/2-3,25,false,p.keys().stream().anyMatch(k->k.param()==channel)?()->points(p):null);

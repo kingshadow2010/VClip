@@ -1,6 +1,7 @@
 package dev.vclip.gui;
 
 import dev.vclip.edit.VideoSession;
+import java.util.function.BiConsumer;
 import static dev.vclip.edit.Cut.*;
 import static dev.vclip.gui.Canvas.*;
 
@@ -8,11 +9,14 @@ import static dev.vclip.gui.Canvas.*;
 final class InspectorSliders {
     private final Studio ui;
     private final VideoSession session;
+    private final BiConsumer<Part,Param> animate;
     private Part original,draft;
     private Param slider;
     private int left,span;
 
-    InspectorSliders(Studio ui,VideoSession session){this.ui=ui;this.session=session;}
+    InspectorSliders(Studio ui,VideoSession session,BiConsumer<Part,Param> animate){
+        this.ui=ui;this.session=session;this.animate=animate;
+    }
     Part current(){return draft!=null?draft:session.part();}
     private void start(Param key,int origin,int width){
         session.player.stop();
@@ -38,6 +42,10 @@ final class InspectorSliders {
         ui.dirty=true;
     }
     void control(Part p,Param k,String label,int x,int y,int w,int h){
+        if(p.keys().stream().anyMatch(point->point.param()==k)){
+            ui.button(label+"   /   Edit curve",x,y+2,w,h-4,false,()->animate.accept(p,k));
+            return;
+        }
         int value=p.value(k);
         int inset=Math.min(103,w*43/100);
         int origin=x+inset,width=w-inset-43;

@@ -99,21 +99,22 @@ final class Composition {
                 for(int i=0;i<p.value(ROTATE);i++)chain.add("transpose=clock");
                 if(p.value(FLIP_X)>0)chain.add("hflip");
                 if(p.value(FLIP_Y)>0)chain.add("vflip");
-                int w=Math.max(2,width*p.value(SCALE)/200*2),h=Math.max(2,height*p.value(SCALE)/200*2);
+                int size=p.keys().stream().filter(k->k.param()==SCALE).mapToInt(Key::value).max().orElse(p.value(SCALE));
+                int w=Math.max(2,width*size/200*2),h=Math.max(2,height*size/200*2);
                 chain.add("scale="+w+":"+h+":force_original_aspect_ratio=decrease:force_divisible_by=2");
                 chain.add("setsar=1");
-                Grade.filters(p,chain);
+                // Animated grading needs a new time for each copy of a still.
+                boolean repeatEarly=still&&!single&&(LayerEffects.keyed(p,BRIGHTNESS)||LayerEffects.keyed(p,SATURATION));
+                if(repeatEarly)repeatFrame(chain,fps,duration);
+                Grade.filters(p,chain,from);
                 LayerEffects.texture(p,chain,input,still);
                 chain.add("format=yuva420p");
                 // Cache one scaled frame. Never re-read a still from disk per output frame.
-                if((still||p.held())&&!single){
-                    chain.add("loop=loop=-1:size=1:start=0");
-                    chain.add("setpts=N/("+fps+"*TB)");
-                    chain.add("trim=duration="+seconds(duration));
-                }
+                if((still||p.held())&&!single&&!repeatEarly)repeatFrame(chain,fps,duration);
                 chain.add("settb=AVTB,setpts=PTS+"+seconds(elapsed)+"/TB");
                 LayerEffects.matte(p,chain,input);
                 LayerEffects.transition(p,chain,input);
+                LayerEffects.transform(p,chain,size);
                 chain.add("setpts=PTS+("+seconds(start-elapsed)+")/TB");
                 filters.add("["+input+":v:0]"+String.join(",",chain)+"[v"+input+"]");
                 LayerEffects.overlay(filters,p,seek,start,input,layer++);
@@ -156,6 +157,11 @@ final class Composition {
         if(!audio.isEmpty())Collections.addAll(args,"-map","[mix]");
         if(!batch||sound)Collections.addAll(args,"-t",seconds(total));
         return args;
+    }
+    private static void repeatFrame(List<String> chain,int fps,long duration){
+        chain.add("loop=loop=-1:size=1:start=0");
+        chain.add("setpts=N/("+fps+"*TB)");
+        chain.add("trim=duration="+seconds(duration));
     }
     private static void audioFades(Part p,List<String> chain){
         for(var key:List.of(FADE_IN,FADE_OUT)){

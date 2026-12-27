@@ -59,8 +59,8 @@ final class VideoWorkspace {
         this.ui=ui;bin=new MediaDock(ui);
         s=new VideoSession(ui.engine.library,cut,name,ui.engine.settings());
         ruler=new TimelinePane(ui,s);
-        color=new ColorPanel(ui,s);
-        layers=new LayerPanel(ui,s);
+        color=new ColorPanel(ui,s,this::animate);
+        layers=new LayerPanel(ui,s,this::animate);
         motion=new MotionPanel(ui,s,ruler);
         loadProfile();
     }
@@ -103,8 +103,12 @@ final class VideoWorkspace {
         }
     }
     private void animate(Part p){
+        animate(p,video(p.lane())?X:VOLUME);
+    }
+    private void animate(Part p,Param key){
+        color.finishCompare();
         mode=Mode.Edit;
-        motion.show(p,video(p.lane())?X:VOLUME);
+        motion.show(p,key);
     }
     private void add(){
         var clips=ui.engine.library.media;
@@ -125,6 +129,7 @@ final class VideoWorkspace {
             });
     }
     static String label(Param p){
+        if(p==ROTATE)return "Quarter turns";
         if(p==MASK_W)return "Mask width";
         if(p==MASK_H)return "Mask height";
         if(p==MASK_X)return "Mask X";
@@ -134,9 +139,14 @@ final class VideoWorkspace {
     }
     private void params(String title,Param... keys){
         Part p=s.part();
-        var options=Arrays.stream(keys).map(k->label(k)+"     "+p.value(k)).toList();
+        var options=Arrays.stream(keys).map(k->label(k)+"     "+
+                (p.keys().stream().anyMatch(point->point.param()==k)?"Animated":p.value(k))).toList();
         ui.choose(title,options,"",v->{
             var key=keys[options.indexOf(v)];
+            if(p.keys().stream().anyMatch(point->point.param()==key)){
+                animate(p,key);
+                return;
+            }
             if(key.min==0&&key.max==1){modify(()->s.cut().replace(s.selected,p.adjust(key,1-p.value(key))));return;}
             String unit=switch(key){
                 case HUE->"degrees";
@@ -145,6 +155,7 @@ final class VideoWorkspace {
                 case EXPOSURE->"hundredths of a stop";
                 case PIXEL_SIZE->"pixels (0 or 1 disables)";
                 case ROTATE->"quarter turns clockwise";
+                case ROTATION->"degrees clockwise";
                 case FADE_IN,FADE_OUT->"milliseconds";
                 case BLUR,SHARPEN->"strength";
                 default->"percent";
@@ -323,7 +334,7 @@ final class VideoWorkspace {
                     if(video&&sound)opts.add("Extract audio");
                     ui.choose("Edit at "+clock(s.time),opts,"",this::parts);
                 });
-                tool("Transform",video?()->params("Transform",SCALE,CROP,X,Y,ROTATE,FLIP_X,FLIP_Y):null);
+                tool("Transform",video?()->params("Transform",SCALE,CROP,X,Y,ROTATE,ROTATION,FLIP_X,FLIP_Y):null);
                 tool("Keyframes",p==null||p.held()?null:()->animate(p));
                 if(p!=null&&p.held())tool("Freeze frame · fades",()->params("Timing",FADE_IN,FADE_OUT));
                 else tool("Speed & fades",p==null?null:()->motion.show(p,SPEED));

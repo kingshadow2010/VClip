@@ -46,7 +46,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         TOP_LEFT(0,100,15), TOP_RIGHT(0,100,85), LOWER_LEFT(0,100,0), LOWER_RIGHT(0,100,100),
         KEY_RGB(0,0xffffff,0x00ff00), KEY_RANGE(0,100,0), KEY_SOFT(0,100,8),
         BLEND(0,2,0), BACKDROP(0,30,0), GLOW(0,100,0), RGB_SHIFT(0,32,0),
-        NOISE(0,70,0), TRAILS(1,6,1), SHAKE(0,15,0), ENTRANCE(0,5,0), EXIT(0,5,0), HOLD(0,1,0);
+        NOISE(0,70,0), TRAILS(1,6,1), SHAKE(0,15,0), ENTRANCE(0,5,0), EXIT(0,5,0), HOLD(0,1,0), ROTATION(-360,360,0);
         public final int min,max,initial;
         Param(int a,int b,int c){min=a;max=b;initial=c;}
     }
@@ -74,6 +74,8 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         public Key{
             require(first>=0&&first<=100&&second>=0&&second<=100,"Control heights must be between 0 and 100");
             require((param==Param.SPEED||param==Param.X||param==Param.Y||param==Param.VOLUME||param==Param.OPACITY||
+                    param==Param.SCALE||param==Param.ROTATION||param==Param.SHAKE||
+                    param==Param.BRIGHTNESS||param==Param.SATURATION||
                     param==Param.MASK_X||param==Param.MASK_Y||param==Param.MASK_W||param==Param.MASK_H)&&tick>=0&&curve!=null
                     &&value>=param.min&&value<=param.max,"Invalid animation point");
         }

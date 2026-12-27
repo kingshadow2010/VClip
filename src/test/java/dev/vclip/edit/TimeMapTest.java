@@ -84,6 +84,37 @@ class TimeMapTest {
         }
     }
     @EnabledIfEnvironmentVariable(named="VCLIP_EDIT_FFMPEG",matches=".+")
+    @Test void uhdHighRateAnimation()throws Exception{
+        // The alternating source detects held frames. The envelope verifies the
+        // animated grade on moving footage, independent of the container rate.
+        var exe=Path.of(System.getenv("VCLIP_EDIT_FFMPEG"));
+        var tools=new Tools(exe.toString(),exe.resolveSibling(exe.getFileName().toString().replace("ffmpeg","ffprobe")).toString());
+        Path input=root.resolve("alternating.mp4");
+        Processes.run(List.of(tools.ffmpeg(),"-v","error","-f","lavfi","-i",
+                "color=black:s=3840x2160:r=120,drawbox=c=gray:t=fill:enable='mod(n,2)'",
+                "-frames:v","24","-c:v","libx264","-preset","ultrafast","-threads","2",input.toString()),35);
+        var media=Storage.inspect(input);
+        var c=Cut.start(Source.from(media,MediaInfo.probe(tools,input)),120);
+        var p=c.parts().getFirst().key(BRIGHTNESS,0,0,Curve.Linear)
+                .key(BRIGHTNESS,c.duration(),25,Curve.Linear);
+        try(var job=new MovieExport()){
+            var out=new AtomicReference<Path>();
+            job.start(tools,List.of(media),c.replace(0,p),new MovieExport.Profile(3840,2160,120,80,128,false),
+                    root,"fast",out::set);
+            for(int i=0;i<3000&&job.running;i++)Thread.sleep(20);
+            assertNotNull(out.get(),job.status);
+            var info=MediaInfo.probe(tools,out.get());
+            assertEquals(3840,info.width());
+            assertEquals(2160,info.height());
+            assertEquals(120,info.fps(),.001);
+            var samples=decode(tools,out.get(),"-vf","scale=1:1","-pix_fmt","gray","-f","rawvideo");
+            assertEquals(24,samples.length);
+            for(int i=0;i<samples.length;i++)
+                assertEquals(i%2==1,(samples[i]&255)>100,"Flash cadence at frame "+i);
+            assertTrue((samples[22]&255)-(samples[0]&255)>50,"Brightness ramp lost");
+        }
+    }
+    @EnabledIfEnvironmentVariable(named="VCLIP_EDIT_FFMPEG",matches=".+")
     @Test void synchronizedFlashes()throws Exception{
         var exe=Path.of(System.getenv("VCLIP_EDIT_FFMPEG"));
         var tools=new Tools(exe.toString(),exe.resolveSibling(exe.getFileName().toString().replace("ffmpeg","ffprobe")).toString());

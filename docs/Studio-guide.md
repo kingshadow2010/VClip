@@ -104,7 +104,11 @@ Projects reference their original footage and artwork. Keep those files in place
 2. Choose **Set point** to key a speed between 50% and 200%. Points follow source frames through trims and splits. Changing the curve can move the playhead and change the segment length. Presets and constant speed replace existing speed points. **Clear ramp** goes back to the underlying speed.
 3. Click a point or use **Points** to find it, move or copy it to the playhead, or delete it. **Clear channel** removes just that property's animation. A segment holds up to 64 points, with at most 10 for speed and 16 per other channel.
 4. For a still beat, place the playhead over moving footage. Choose **Timing & presets → Freeze frames at playhead** and enter a frame count. This replaces that many timeline frames with a silent hold. Later footage stays in place. Undo restores the original edit.
-5. **Fade in** and **Fade out** in the same menu use milliseconds. Opening **Keyframes** also gives access to position, opacity, mask center, mask size and volume when supported by the selected media.
+5. **Fade in** and **Fade out** in the same menu use milliseconds. Open **Keyframes** and use the menu above the graph to choose an animation channel. Video and image layers offer X, Y, scale, rotation, opacity, mask center and size, brightness, saturation and shake. Clips with sound also offer volume.
+6. To animate a zoom and turn, set **Scale** to 50% at the start and 100% at the end. Switch to **Rotation** and set −15° and 0° at the same times. Pick **Ease out** on the first point to ease into the final position. The rotation angle turns the masked layer around its center. **Transform → Quarter turns** rotates the source before it fits the canvas.
+7. Use **Edit curve** on an animated control in Color, Effects or Composite to jump to that property's graph. Color bypass temporarily removes brightness and saturation animation along with the rest of the grade. **Reset grade** clears those two channels permanently unless you undo. Other motion points stay in place.
+
+![A rotated video layer and its curve](media/studio-motion-1080.png)
 
 For audible speed ramps, use an FFmpeg build with the `rubberband` filter. Check with `ffmpeg -filters` and set the path under **Settings**. Alternatively, mute the ramped track or choose constant speed. Slow motion repeats available frames. Optical interpolation and reverse playback remain open.
 

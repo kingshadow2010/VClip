@@ -32,7 +32,8 @@ public final class Grade {
         var settings=new EnumMap<Param,Integer>(Param.class);
         settings.putAll(p.settings());
         for(var bank:Bank.values())settings.keySet().removeAll(bank.controls);
-        return new Part(p.source(),p.lane(),p.start(),p.offset(),p.length(),settings,p.keys(),p.group());
+        var remaining=p.keys().stream().filter(k->k.param()!=BRIGHTNESS&&k.param()!=SATURATION).toList();
+        return new Part(p.source(),p.lane(),p.start(),p.offset(),p.length(),settings,remaining,p.group());
     }
     public static Cut bypass(Cut cut,int index){
         if(index<0||index>=cut.parts().size())return cut;
@@ -59,7 +60,7 @@ public final class Grade {
     }
     private static final Param[] HUES={RED_HUE,YELLOW_HUE,GREEN_HUE,CYAN_HUE,BLUE_HUE,MAGENTA_HUE};
     private static final Param[] SAT={RED_SAT,YELLOW_SAT,GREEN_SAT,CYAN_SAT,BLUE_SAT,MAGENTA_SAT};
-    static void filters(Part p,List<String> chain){
+    static void filters(Part p,List<String> chain,long origin){
         if(p.look()!=null)chain.add(p.look().filter());
         if(p.value(LIFT)!=0||p.value(GAIN)!=100||p.value(OFFSET)!=0||p.value(BLACKS)!=0||p.value(WHITES)!=0){
             // Endpoint trims taper into the outer quarter of the tonal range.
@@ -73,7 +74,11 @@ public final class Grade {
             chain.add("curves=all='"+points+"'");
         }
         double pivot=(.5-unit(p,PIVOT))*(unit(p,CONTRAST)-1);
-        if(p.value(BRIGHTNESS)!=0||p.value(CONTRAST)!=100||p.value(SATURATION)!=100||p.value(GAMMA)!=100)
+        if(LayerEffects.keyed(p,BRIGHTNESS)||LayerEffects.keyed(p,SATURATION)){
+            chain.add("eq=eval=frame:brightness='clip("+Composition.animated(p,BRIGHTNESS,origin)+
+                    "+("+pivot+"),-1,1)':contrast="+unit(p,CONTRAST)+":saturation='"+
+                    Composition.animated(p,SATURATION,origin)+"':gamma="+unit(p,GAMMA));
+        }else if(p.value(BRIGHTNESS)!=0||p.value(CONTRAST)!=100||p.value(SATURATION)!=100||p.value(GAMMA)!=100)
             chain.add("eq=brightness="+Math.clamp(unit(p,BRIGHTNESS)+pivot,-1,1)+":contrast="+unit(p,CONTRAST)+
                     ":saturation="+unit(p,SATURATION)+":gamma="+unit(p,GAMMA));
         if(p.value(EXPOSURE)!=0)chain.add("exposure=exposure="+unit(p,EXPOSURE));

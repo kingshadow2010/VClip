@@ -2,6 +2,7 @@ package dev.vclip.gui;
 
 import dev.vclip.*;
 import static dev.vclip.edit.Cut.Param.*;
+import dev.vclip.edit.Cut.Curve;
 import dev.vclip.keybind.Keys;
 import dev.vclip.storage.Storage;
 import net.minecraft.client.Minecraft;
@@ -127,7 +128,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             }
             case 15->{
                 if(elapsed<2||ui.movie.s.player.loading)return "screens";
-                shot(mc);since=t;stage=Boolean.getBoolean("vclip.studioShots")?19:22;
+                shot(mc);since=t;stage=Boolean.getBoolean("vclip.studioShots")?19:29;
             }
             case 16->{
                 if(elapsed<1||ui.movie.s.player.loading)return "screens";
@@ -156,6 +157,43 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             case 21->{
                 if(elapsed<1)return "screens";
                 shot(mc);since=t;stage=22;
+            }
+            case 22->{
+                if(elapsed<1)return "screens";
+                var s=ui.movie.s;
+                var p=s.part();
+                var next=p.adjust(MASK,1).adjust(FEATHER,0).adjust(BACKDROP,4)
+                        .adjust(GLOW,0).adjust(RGB_SHIFT,0)
+                        .key(SCALE,0,47,Curve.Bezier).key(SCALE,p.end(),91,Curve.Linear)
+                        .key(ROTATION,0,-135,Curve.Bezier).key(ROTATION,p.end(),105,Curve.Linear)
+                        .key(SATURATION,0,60,Curve.Linear).key(SATURATION,p.end(),175,Curve.Linear);
+                s.apply(s.cut().replace(s.selected,next));
+                ui.click(ui.W-120,121);stage=23;since=t;
+            }
+            case 23->{
+                if(elapsed<1||ui.movie.s.player.loading)return "screens";
+                if(ui.modal==null)throw new IllegalStateException("Animation menu failed");
+                ui.click(ui.W/2,ui.H/2+19);stage=24;since=t;
+            }
+            case 24->{
+                if(elapsed<1||ui.movie.s.player.loading)return "screens";
+                shot(mc);since=t;stage=25;
+            }
+            case 25->{
+                if(elapsed<1)return "screens";
+                ui.click(16+(ui.W-32)/8*4+45,74);stage++;since=t;
+            }
+            case 26->{
+                if(elapsed<1)return "screens";
+                ui.click(92,155);stage++;since=t;
+            }
+            case 27->{
+                if(elapsed<1)return "screens";
+                ui.click(ui.W-130,159);stage++;since=t;
+            }
+            case 28->{
+                if(elapsed<1)return "screens";
+                shot(mc);since=t;stage++;
             }
             default->{if(elapsed>2){mc.setScreen(null);return "end";}}
         }
