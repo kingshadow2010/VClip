@@ -128,7 +128,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             }
             case 15->{
                 if(elapsed<2||ui.movie.s.player.loading)return "screens";
-                shot(mc);since=t;stage=Boolean.getBoolean("vclip.studioShots")?19:29;
+                shot(mc);since=t;stage=Boolean.getBoolean("vclip.studioShots")?19:32;
             }
             case 16->{
                 if(elapsed<1||ui.movie.s.player.loading)return "screens";
@@ -193,6 +193,23 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             }
             case 28->{
                 if(elapsed<1)return "screens";
+                shot(mc);since=t;stage++;
+            }
+            case 29->{
+                if(elapsed<1)return "screens";
+                ui.click(ui.W-120,ui.H-331);stage++;since=t;
+            }
+            case 30->{
+                if(elapsed<1)return "screens";
+                if(ui.modal==null)throw new IllegalStateException("Missing timing menu");
+                ui.click(ui.W/2,ui.H/2+105);
+                var s=ui.movie.s;
+                if(!s.part().reversed())throw new IllegalStateException("Reverse playback selection failed");
+                s.seek(s.part().length()/4);stage++;since=t;
+            }
+            case 31->{
+                if(elapsed<2||ui.movie.s.player.loading)return "screens";
+                if(ui.movie.s.player.frame==null)throw new IllegalStateException(ui.movie.s.status);
                 shot(mc);since=t;stage++;
             }
             default->{if(elapsed>2){mc.setScreen(null);return "end";}}

@@ -204,7 +204,8 @@ final class TimelinePane {
                     for(int i=label;i<right-4;i+=2){
                         long a=Math.max(part.start(),origin+ticks(i-LEFT));
                         long b=Math.min(part.end(),origin+ticks(i-LEFT+2));
-                        int peak=wave.peak(part.sourceAt(a),part.sourceAt(b));
+                        long first=part.footageAt(a),last=part.footageAt(b);
+                        int peak=wave.peak(Math.min(first,last),Math.max(first,last));
                         int h=(int)Math.round(Math.sqrt(peak/255.)*5);
                         if(h>0)ui.g.fillRect(i,line+22-h,1,h*2);
                     }
@@ -216,7 +217,7 @@ final class TimelinePane {
         }
         String path=source.path();
         String name=path.substring(Math.max(path.lastIndexOf('/'),path.lastIndexOf((char)92))+1);
-        ui.text((part.group()==0?"":"G"+part.group()+"   ")+name,label,mid,12,INK,true,right-label-10);
+        ui.text((part.group()==0?"":"G"+part.group()+"   ")+(part.reversed()?"REV   ":"")+name,label,mid,12,INK,true,right-label-10);
     }
     void draw(int y){
         prepareMedia();

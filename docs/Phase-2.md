@@ -165,6 +165,30 @@ The clean animation build finished in 2 min 37 s with 73 tests passing and the t
 
 ![Rotation inspector at the midpoint of a speed ramp in Minecraft 1.21.11](media/studio-motion-1080.png)
 
+### Reverse playback
+
+The timeline keeps a forward-moving edit clock and mirrors each requested source interval for backward playback. **Timing & presets → Reverse playback** preserves the selected range, existing keys and project duration. Trimming, splitting, seeking and freezing all use the same clock. The timeline labels the segment **REV** and samples the waveform in reverse order.
+
+FFmpeg buffers a full input in its reverse filters. The scheduler therefore limits reverse work to two seconds of timeline time per window, with shorter seeks for a paused preview. Video is scaled to the peak required layer size and normalized to the job frame rate before reversal. The estimated aggregate YUV frame payload is capped at 160 MiB per window. This excludes codec, driver, filter and Java overhead. The scheduler rejects a frame that cannot fit, or a job exceeding 8,192 windows. Very large or fast exports can incur substantial process startup costs. Preview may pause at a boundary and filters with history can restart there.
+
+The four-second test uses unequal white flashes with tones on opposite sides of a window boundary. At 320 × 180 and 30 FPS, all 120 decoded frame states and their corresponding audio checks matched the reversed pattern. Seven paused seeks, including the last frame, matched the export. The same clip with a 200% → 50% → 200% speed ramp produced 150 frames over five seconds. The tests verify the expected picture and tone states outside a 90 ms margin around changes in source time. Separate tests cover project round trips, reversed trims, split and join, a frame hold, the 4K/120 scheduling budget and continuous frame and sample counts at 17, 29, 59 and 119 FPS.
+
+In Minecraft 1.21.11 the test opened **Timing & presets**, chose **Reverse playback** on V2 and sought to 1.562 s. The preview showed a rotated, masked overlay at 54% scale and the timeline carried the **REV** label. The source in this screenshot was silent. The automated audio checks use generated test tones.
+
+![Reversed second layer over the original clip in Minecraft at 1920 × 1080](media/studio-reverse-1080.png)
+
+### Reverse build checks
+
+The clean development build for Minecraft 1.21.11 finished in 1 min 44 s. Of 77 tests, 75 passed, zero failed and two opt-in Windows capture tests were skipped. This run did not check live desktop or microphone capture. The remapped JAR passed a ZIP integrity check and included the reverse scheduler. It excluded the trial entry point and executables. The Minecraft menu test ran before the follow-up fix for fractional frame intervals. The final build exercised that fix in the scheduling tests.
+
+| Generated 720p replay input | Encoder | Submitted / parsed at sample time | Feed and parse time | Verify and finalize |
+|---|---|---|---|---|
+| 30 FPS | libx264 | 203 / 195 | 1.21 s | 0.195 s |
+| 60 FPS | Quick Sync | 383 / 375 | 2.10 s | 0.203 s |
+| 120 FPS | Quick Sync | 743 / 734 | 4.26 s | 0.249 s |
+
+These inputs are flat frames generated in memory with timestamps. A sample can include frames still inside the encoder. The differences do not measure dropped frames. The test omits game rendering and screen capture. For earlier in-game performance measurements, see Stage 1.
+
 ### Acceptance status
 
 | Area | Evidence | Still open |
@@ -173,7 +197,7 @@ The clean animation build finished in 2 min 37 s with 73 tests passing and the t
 | Workspace and timeline | Eight desks, movable dividers, precise edits, groups, waveforms, batched playback and delivery | Free docking, nesting, filmstrips, gapless batch switches, longer sessions |
 | Color | Shared grading filters, scopes, local LUTs, bypass and decoded samples | Freely placed curves, high-resolution reference comparisons |
 | Layers | Compositing, keying, masks, edge transitions and texture filters | Tracked paths, motion estimation, high-resolution load testing |
-| Time and animation | Speed curves, frame holds, graph, custom easing and animation of position, masks, opacity, volume, scale, rotation, brightness, saturation and shake | Reverse, interpolation, more effect channels and title animation |
+| Time and animation | Reverse playback, speed curves, frame holds, graph, custom easing and animation of position, masks, opacity, volume, scale, rotation, brightness, saturation and shake | Frame interpolation, more effect channels and title animation |
 | Audio and titles | Source audio controls and stereo mix, image layers | Mixer, monitoring, separate audio imports, native title and subtitle tools |
 | Delivery | Single-job export, cancellation, decoded samples | Queue, long exports, full regression run across supported setups and release preparation |
 

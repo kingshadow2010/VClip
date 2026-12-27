@@ -107,10 +107,11 @@ Projects reference their original footage and artwork. Keep those files in place
 5. **Fade in** and **Fade out** in the same menu use milliseconds. Open **Keyframes** and use the menu above the graph to choose an animation channel. Video and image layers offer X, Y, scale, rotation, opacity, mask center and size, brightness, saturation and shake. Clips with sound also offer volume.
 6. To animate a zoom and turn, set **Scale** to 50% at the start and 100% at the end. Switch to **Rotation** and set −15° and 0° at the same times. Pick **Ease out** on the first point to ease into the final position. The rotation angle turns the masked layer around its center. **Transform → Quarter turns** rotates the source before it fits the canvas.
 7. Use **Edit curve** on an animated control in Color, Effects or Composite to jump to that property's graph. Color bypass temporarily removes brightness and saturation animation along with the rest of the grade. **Reset grade** clears those two channels permanently unless you undo. Other motion points stay in place.
+8. Under **Timing & presets**, choose **Reverse playback** to play the selected interval of footage and its sound backward. The timeline shows **REV** and mirrors the waveform. **Play forward** switches back. Animation and speed points stay in timeline order. If flipping a trimmed clip would discard a key outside its current range, Studio asks you to undo the trim or remove that point first.
 
 ![A rotated video layer and its curve](media/studio-motion-1080.png)
 
-For audible speed ramps, use an FFmpeg build with the `rubberband` filter. Check with `ffmpeg -filters` and set the path under **Settings**. Alternatively, mute the ramped track or choose constant speed. Slow motion repeats available frames. Optical interpolation and reverse playback remain open.
+For audible speed ramps, use an FFmpeg build with the `rubberband` filter. Check with `ffmpeg -filters` and set the path under **Settings**. Alternatively, mute the ramped track or choose constant speed. Slow motion repeats available frames. Optical interpolation remains open. Studio processes reverse footage in short sections. Large frames, high frame rates and multiple layers shorten those sections and can cause pauses during preview. Use a smaller preview size or lower the export resolution if you hit the frame budget.
 
 ### Work with several segments
 

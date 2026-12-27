@@ -117,7 +117,7 @@ public final class Monitor implements AutoCloseable {
                 var paths=Projects.resolve(cut,media);
                 var video=new HashMap<>(paths);
                 if(useProxy&&cached!=null&&video.containsKey(cached))video.put(cached,proxy);
-                var spans=Span.plan(cut,start,fps,prefs.editorInputs,!play);
+                var spans=Span.plan(cut,start,fps,prefs.editorInputs,!play,pixelsWide,height);
                 if(generation!=id)return;
                 boolean audible=sound&&play&&Composition.audible(cut);
                 try(var pipe=new BatchStream(tools,cut,video,spans,pixelsWide,height,fps,false,!play,true,false);

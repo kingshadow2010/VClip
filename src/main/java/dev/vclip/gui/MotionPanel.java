@@ -30,7 +30,7 @@ final class MotionPanel {
     }
     private List<Param> channels(Part p){
         var out=new ArrayList<Param>();
-        if(!Catalog.still(Path.of(p.source().path())))out.add(SPEED);
+        if(!p.held()&&!Catalog.still(Path.of(p.source().path())))out.add(SPEED);
         if(video(p.lane()))out.addAll(List.of(X,Y,SCALE,ROTATION,OPACITY,MASK_X,MASK_Y,MASK_W,MASK_H,BRIGHTNESS,SATURATION,SHAKE));
         if(p.source().audio())out.add(VOLUME);
         return out;
@@ -94,6 +94,7 @@ final class MotionPanel {
         if(channels(p).contains(SPEED)){
             options.addAll(List.of("Constant speed","Accelerate   50 → 200%","Brake   200 → 50%",
                 "Slow center   200 → 50 → 200%","Fast center   50 → 200 → 50%","Clear ramp"));
+            options.add(p.reversed()?"Play forward":"Reverse playback");
             if(video(p.lane()))options.add("Freeze frames at playhead");
         }
         options.addAll(List.of("Fade in","Fade out"));
@@ -106,6 +107,7 @@ final class MotionPanel {
                 case "Slow center   200 → 50 → 200%"->change(()->p.ramp(200,50,200));
                 case "Fast center   50 → 200 → 50%"->change(()->p.ramp(50,200,50));
                 case "Clear ramp"->change(()->p.clear(SPEED));
+                case "Reverse playback","Play forward"->change(p::reverse);
                 case "Freeze frames at playhead"->ui.edit("Hold current picture","Frames to replace · silent · inside this clip",
                     ""+Math.max(1,Math.min(s.cut().fps(),(p.end()-s.time)/s.cut().frame())),v->{
                         int index=s.selected;

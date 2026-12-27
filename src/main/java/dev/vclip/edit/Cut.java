@@ -46,7 +46,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         TOP_LEFT(0,100,15), TOP_RIGHT(0,100,85), LOWER_LEFT(0,100,0), LOWER_RIGHT(0,100,100),
         KEY_RGB(0,0xffffff,0x00ff00), KEY_RANGE(0,100,0), KEY_SOFT(0,100,8),
         BLEND(0,2,0), BACKDROP(0,30,0), GLOW(0,100,0), RGB_SHIFT(0,32,0),
-        NOISE(0,70,0), TRAILS(1,6,1), SHAKE(0,15,0), ENTRANCE(0,5,0), EXIT(0,5,0), HOLD(0,1,0), ROTATION(-360,360,0);
+        NOISE(0,70,0), TRAILS(1,6,1), SHAKE(0,15,0), ENTRANCE(0,5,0), EXIT(0,5,0), HOLD(0,1,0), ROTATION(-360,360,0), REVERSE(0,1,0);
         public final int min,max,initial;
         Param(int a,int b,int c){min=a;max=b;initial=c;}
     }
@@ -110,6 +110,8 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             settings.forEach((p,v)->require(v>=p.min&&v<=p.max,"Invalid "+p));
             int speed=settings.getOrDefault(Param.SPEED,100);
             boolean hold=settings.getOrDefault(Param.HOLD,0)==1;
+            require(settings.getOrDefault(Param.REVERSE,0)==0||(!hold&&!Catalog.still(java.nio.file.Path.of(source.path))),
+                    "Only moving footage can play backward");
             require(!hold||(video(lane)&&!TimeMap.ramp(keys)&&speed==100),"Freeze frames are silent video only");
             require(lane>=0&&lane<32&&start>=0&&start<LIMIT&&length>0&&length<=LIMIT-start
                 &&offset>=0&&offset<source.duration&&(hold||TimeMap.source(keys,speed,offset,length)<=source.duration+1),
@@ -118,6 +120,28 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         }
         public boolean ramped(){return TimeMap.ramp(keys);}
         public boolean held(){return value(Param.HOLD)!=0;}
+        // sourceAt() follows a monotonically increasing edit clock, including
+        // on a reverse clip. Mirror the interval only when reading actual media.
+        public boolean reversed(){return value(Param.REVERSE)==1;}
+        public long footageAt(long time){
+            long tick=Math.clamp(sourceAt(time),0,source.duration);
+            return reversed()?source.duration-tick:tick;
+        }
+        public Part reverse(){
+            require(!held(),"A frame hold cannot run backward");
+            long next=source.duration-sourceEnd(),shift=next-offset;
+            var values=new EnumMap<Param,Integer>(Param.class);
+            values.putAll(settings);
+            if(reversed())values.remove(Param.REVERSE);else values.put(Param.REVERSE,1);
+            // Keep the existing animation and speed curves in timeline order.
+            var moved=new ArrayList<Key>();
+            for(var k:keys){
+                long at=k.tick+shift;
+                require(at>=0&&at<=source.duration,"An off-clip point would be lost · undo the trim or remove that point first");
+                moved.add(new Key(k.param,at,k.value,k.curve,k.first,k.second));
+            }
+            return new Part(source,lane,start,next,length,values,moved,group,look);
+        }
         public long sourceEnd(){return Math.min(source.duration,sourceAt(end()));}
         private Part points(List<Key> next){
             var ordered=next.stream().sorted(Comparator.comparing(Key::param).thenComparingLong(Key::tick)).toList();
@@ -195,6 +219,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             values.putAll(settings);
             if(v==p.initial)values.remove(p);else values.put(p,v);
             require(p!=Param.HOLD,"Use Freeze frame");
+            require(p!=Param.REVERSE,"Use reverse playback");
             require(p!=Param.SPEED||(!held()&&!ramped()),"Clear the speed curve before setting constant speed");
             long len=p==Param.SPEED?Math.round((sourceEnd()-offset)*100./v):length;
             return new Part(source,lane,start,offset,len,values,keys,group,look);
@@ -329,7 +354,9 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         settings.put(Param.HOLD,1);
         for(var point:p.keys)if(point.param!=Param.SPEED)
             settings.put(point.param,p.sample(point.param,tick));
-        next.add(new Part(p.source,p.lane,tick,p.sourceAt(tick),duration,settings,List.of(),p.group,p.look));
+        settings.remove(Param.REVERSE);
+        long frameAt=p.reversed()?Math.max(0,p.footageAt(tick)-frame()):p.sourceAt(tick);
+        next.add(new Part(p.source,p.lane,tick,frameAt,duration,settings,List.of(),p.group,p.look));
         if(tick+duration<p.end())next.add(p.range(tick+duration,p.end()));
         return replace(index,next.toArray(Part[]::new));
     }

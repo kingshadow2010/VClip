@@ -26,7 +26,7 @@ final class Delivery implements AutoCloseable {
 
     Delivery(Tools tools,Cut cut,Profile p,Map<Cut.Source,Path> sources,int inputs,boolean background){
         this.tools=tools;this.cut=cut;this.output=p;this.sources=sources;this.background=background;
-        spans=Span.plan(cut,0,p.fps(),inputs,false);
+        spans=Span.plan(cut,0,p.fps(),inputs,false,p.width(),p.height());
         audible=Composition.audible(cut);
         if(!audible&&cut.parts().stream().noneMatch(part->Cut.video(part.lane())&&!cut.tracks().get(part.lane()).hidden()))
             throw new IllegalArgumentException("Enable a video or audio track");

@@ -80,18 +80,20 @@ final class Composition {
             long from=Math.max(seek,p.start()),start=from-seek,elapsed=from-p.start();
             long in=p.sourceAt(from),duration=Math.min(p.end(),end)-from;
             long out=p.held()?Math.min(p.source().duration(),in+SECOND):Math.max(in+1,p.sourceAt(from+duration));
+            long read=p.reversed()?Math.max(0,p.source().duration()-out):in;
+            if(p.reversed()&&duration>2*SECOND)throw new IllegalArgumentException("Reverse playback needs a scheduled window");
             Path path=paths.get(p.source());
             boolean still=dev.vclip.storage.Catalog.still(path);
             if(still){
                 String decoder=path.toString().toLowerCase(Locale.ROOT).endsWith(".png")?"png":"mjpeg";
                 Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-f","image2","-pattern_type","none",
                         "-c:v",decoder,"-framerate",""+fps,"-i",path.toString());
-            }else Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-ss",seconds(in),
+            }else Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-ss",seconds(read),
                     "-t",seconds(Math.max(1,out-in)),"-f","mov","-i",paths.get(p.source()).toString());
             if(visible){
                 var chain=new ArrayList<String>();
                 if(p.held())chain.add("trim=end_frame=1");
-                chain.add(TimeMap.video(p,in));
+                if(!p.reversed())chain.add(TimeMap.video(p,in));
                 if(p.value(CROP)>0){
                     double ratio=1-p.value(CROP)*.02;
                     chain.add("crop=trunc(iw*"+ratio+"/2)*2:trunc(ih*"+ratio+"/2)*2");
@@ -99,10 +101,17 @@ final class Composition {
                 for(int i=0;i<p.value(ROTATE);i++)chain.add("transpose=clock");
                 if(p.value(FLIP_X)>0)chain.add("hflip");
                 if(p.value(FLIP_Y)>0)chain.add("vflip");
-                int size=p.keys().stream().filter(k->k.param()==SCALE).mapToInt(Key::value).max().orElse(p.value(SCALE));
+                int size=Reverse.peak(p);
                 int w=Math.max(2,width*size/200*2),h=Math.max(2,height*size/200*2);
                 chain.add("scale="+w+":"+h+":force_original_aspect_ratio=decrease:force_divisible_by=2");
                 chain.add("setsar=1");
+                if(p.reversed()){
+                    // Normalize BEFORE buffering. An imported high-rate source
+                    // must never exceed the planner's per-layer frame budget.
+                    chain.add("format=yuv420p,fps=fps="+fps+":start_time=0:round=near:eof_action=pass,trim=end_frame="+
+                            Reverse.frames(out-in,fps)+",reverse,settb=AVTB,setpts=PTS-STARTPTS");
+                    chain.add(TimeMap.video(p,in));
+                }
                 // Animated grading needs a new time for each copy of a still.
                 boolean repeatEarly=still&&!single&&(LayerEffects.keyed(p,BRIGHTNESS)||LayerEffects.keyed(p,SATURATION));
                 if(repeatEarly)repeatFrame(chain,fps,duration);
@@ -120,8 +129,11 @@ final class Composition {
                 LayerEffects.overlay(filters,p,seek,start,input,layer++);
             }
             if(audible){
-                var chain=new ArrayList<>(List.of("asetpts=PTS-STARTPTS","aresample=48000",
-                        "aformat=channel_layouts=stereo",TimeMap.audio(p,in,out,input),"volume='"+animated(p,VOLUME,from)+"':eval=frame"));
+                var chain=new ArrayList<>(List.of("asetpts=PTS-STARTPTS","aresample=48000","aformat=channel_layouts=stereo"));
+                if(p.reversed())chain.add("atrim=duration="+seconds(out-in)+",areverse,asetpts=PTS-STARTPTS");
+                // Avoid atempo's overlap window at unity on reverse batch boundaries.
+                if(!p.reversed()||p.ramped()||p.value(SPEED)!=100)chain.add(TimeMap.audio(p,in,out,input));
+                chain.add("volume='"+animated(p,VOLUME,from)+"':eval=frame");
                 if(p.value(NOISE_REDUCTION)>0)chain.add("afftdn");
                 if(p.value(GATE)>0)chain.add("agate=threshold="+p.value(GATE)/1000.);
                 if(p.value(BASS)!=0)chain.add("bass=g="+p.value(BASS));

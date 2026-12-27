@@ -356,7 +356,7 @@ final class VideoWorkspace {
         if(p!=null&&row+48<bottom){
             ui.round(left,row+7,wide,1,0,LINE);
             ui.text(java.nio.file.Path.of(p.source().path()).getFileName().toString(),left,row+24,13,INK,true,wide);
-            ui.text("In  "+clock(p.offset())+"    /    "+clock(p.length()),left,row+43,12,SUB,false,wide);
+            ui.text("In  "+clock(p.footageAt(p.start()))+"    /    "+clock(p.length()),left,row+43,12,SUB,false,wide);
             if(row+89<bottom){
                 ui.round(left,row+59,wide,26,5,BG);
                 ui.text((p.held()?"Freeze":p.ramped()?"Speed curve":p.value(SPEED)+"% speed")+"     /     "+p.keys().size()+" keys     /     "+p.settings().size()+" edits",left+9,row+72,12,SUB,true,wide-14);
