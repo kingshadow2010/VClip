@@ -112,6 +112,10 @@ final class TimelinePane {
             });
             ui.round(left,line,Math.max(1,right-left-1),30,5,hover?0x46604d:shade);
             if(active)ui.round(left,line,3,30,1,MINT);
+            for(var key:p.keys()){
+                int point=x(p.timeline(key));
+                if(point>=left&&point<right)ui.dot(point,line+26,5,LILAC);
+            }
             String path=p.source().path();
             if(right-left>30)ui.text(path.substring(Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))+1),
                     left+9,line+15,13,INK,true,right-left-18);

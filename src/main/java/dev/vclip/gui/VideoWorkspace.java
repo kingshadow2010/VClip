@@ -53,9 +53,29 @@ final class VideoWorkspace {
             case "Join next"->modify(()->c.join(i));
             case "Duplicate"->modify(()->c.replace(-1,p.place(p.lane(),p.end())));
             case "Delete"->modify(()->c.replace(i));
-            case "Extract audio"->modify(()->c.replace(i,p.adjust(VOLUME,0),p.place(2,p.start())));
+            case "Extract audio"->modify(()->c.replace(i,p.clear(VOLUME).adjust(VOLUME,0),p.place(2,p.start())));
             case "Move to playhead"->modify(()->c.replace(i,p.place(p.lane(),s.time)));
         }
+    }
+    private void animate(Part p){
+        var keys=new ArrayList<Param>();
+        if(video(p.lane()))keys.addAll(List.of(X,Y));
+        if(p.source().audio())keys.add(VOLUME);
+        var labels=keys.stream().map(VideoWorkspace::label).toList();
+        ui.choose("Animate selected clip",labels,"",name->{
+            var key=keys.get(labels.indexOf(name));
+            var points=p.keys().stream().filter(k->k.param()==key&&p.timeline(k)>=p.start()&&p.timeline(k)<p.end()).toList();
+            var choices=new ArrayList<>(List.of("Set linear","Set ease in","Set ease out","Remove at playhead","Clear channel"));
+            for(var k:points)choices.add("Go to "+clock(p.timeline(k))+"   ·   "+k.value()+"%   "+k.curve());
+            ui.choose(name+" · "+clock(s.time),choices,"",v->{
+                int n=choices.indexOf(v);
+                if(n>=5){s.seek(p.timeline(points.get(n-5)));ruler.follow();return;}
+                if(n==4){modify(()->s.cut().replace(s.selected,p.clear(key)));return;}
+                if(n==3){modify(()->s.cut().replace(s.selected,p.key(key,s.time,null,null)));return;}
+                ui.edit("Set "+name,key.min+" to "+key.max+"% · curve to next point",""+p.value(key),value->
+                    s.apply(s.cut().replace(s.selected,p.key(key,s.time,Integer.parseInt(value),Curve.values()[n]))));
+            });
+        });
     }
     private void add(){
         var clips=ui.engine.library.media;
@@ -220,8 +240,8 @@ final class VideoWorkspace {
                     if(video&&sound)opts.add("Extract audio");
                     ui.choose("Edit at "+clock(s.time),opts,"",this::parts);
                 });
-                tool("Position & scale",video?()->params("Transform",SCALE,CROP,X,Y):null);
-                tool("Rotate & flip",video?()->params("Orientation",ROTATE,FLIP_X,FLIP_Y):null);
+                tool("Transform",video?()->params("Transform",SCALE,CROP,X,Y,ROTATE,FLIP_X,FLIP_Y):null);
+                tool("Keyframes",p==null?null:()->animate(p));
                 tool("Speed & fades",p==null?null:()->params("Timing",SPEED,FADE_IN,FADE_OUT));
             }
             case Effects->{

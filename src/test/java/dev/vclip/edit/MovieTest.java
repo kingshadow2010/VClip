@@ -118,6 +118,30 @@ class MovieTest {
         Collections.addAll(graph,"-f","null","-");
         Processes.run(graph,20);
     }
+    @Test void automationSurvivesEditsAndChangesPixels()throws Exception{
+        var part=cut.parts().getFirst().key(Param.X,0,0,Curve.EaseIn).key(Param.X,SECOND,100,Curve.Linear)
+            .key(Param.VOLUME,0,100,Curve.EaseOut).key(Param.VOLUME,SECOND,0,Curve.Linear);
+        cut=cut.replace(0,part);
+        assertEquals(cut,cut.split(0,SECOND/2).join(0));
+        var store=new Projects(root);
+        store.write("Keys",cut,false);
+        assertEquals(cut,store.read("Keys"));
+        try(var player=new Monitor()){
+            var error=new AtomicReference<String>();
+            for(long t:List.of(0L,SECOND)){
+                player.request(tools,media,cut,t,320,false,error::set);
+                await(()->!player.loading);
+                assertNull(error.get());
+                var img=player.frame.image();
+                int bright=0;
+                for(int x=0;x<320;x++)if((img.getRGB(x,110)&0xffffff)>0x101010)bright++;
+                assertEquals(t==0,bright>20);
+            }
+        }
+        var graph=Composition.build(tools,cut,Projects.resolve(cut,media),320,180,30,0,false,false);
+        Collections.addAll(graph,"-f","null","-");
+        Processes.run(graph,20);
+    }
     @Test void audioSeekAndMute()throws Exception{
         var paths=Projects.resolve(cut,media);
         var args=Composition.sound(tools,cut,paths,SECOND);

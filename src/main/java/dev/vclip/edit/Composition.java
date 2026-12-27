@@ -12,6 +12,27 @@ final class Composition {
     private Composition(){}
     private static String seconds(long ticks){return String.format(Locale.ROOT,"%.7f",ticks/(double)SECOND);}
     private static String factor(Part p,Param k){return Double.toString(p.value(k)/100.);}
+    // Overlay time starts at the requested project position. Audio time starts at
+    // the first decoded sample of each part. Translate both to the source clock.
+    private static String animated(Part p,Param key,long origin){
+        var points=p.keys().stream().filter(k->k.param()==key).toList();
+        if(points.isEmpty())return factor(p,key);
+        String expr=Double.toString(points.getLast().value()/100.);
+        for(int i=points.size()-2;i>=0;i--){
+            var left=points.get(i);
+            var right=points.get(i+1);
+            String u="max(0,(t-("+seconds(p.timeline(left)-origin)+"))/"+
+                    seconds(Math.max(1,p.timeline(right)-p.timeline(left)))+")";
+            String shape=switch(left.curve()){
+                case Linear->u;
+                case EaseIn->"pow("+u+",2)";
+                case EaseOut->"(1-pow(1-"+u+",2))";
+            };
+            expr="if(lt(t,"+seconds(p.timeline(right)-origin)+"),"+left.value()/100.+"+("+
+                (right.value()-left.value())/100.+")*"+shape+","+expr+")";
+        }
+        return expr;
+    }
     static void check(Tools tools)throws IOException,InterruptedException{
         try{
             Processes.run(List.of(tools.ffmpeg(),"-v","error","-nostdin","-f","lavfi","-i","color=s=32x32:d=0.1",
@@ -42,7 +63,7 @@ final class Composition {
         for(var p:sorted){
             var track=cut.tracks().get(p.lane());
             boolean visible=!sound&&video(p.lane())&&!track.hidden();
-            boolean audible=!preview&&p.source().audio()&&!track.mute()&&(!solo||track.solo())&&p.value(VOLUME)>0;
+            boolean audible=!preview&&p.source().audio()&&!track.mute()&&(!solo||track.solo())&&(p.value(VOLUME)>0||p.keys().stream().anyMatch(k->k.param()==VOLUME));
             if((!visible&&!audible)||p.end()<=seek||(single&&p.start()>seek))continue;
             long from=Math.max(seek,p.start()),start=from-seek,elapsed=from-p.start();
             long in=p.sourceAt(from),duration=p.end()-from;
@@ -101,13 +122,13 @@ final class Composition {
                 fades(p,chain,false);
                 chain.add("setpts=PTS+("+seconds(start-elapsed)+")/TB");
                 filters.add("["+input+":v:0]"+String.join(",",chain)+"[v"+input+"]");
-                String position="(W-w)/2+W*"+factor(p,X)+":(H-h)/2+H*"+factor(p,Y);
+                String position="x='(W-w)/2+W*"+animated(p,X,seek)+"':y='(H-h)/2+H*"+animated(p,Y,seek)+"'";
                 filters.add("[base"+layer+"][v"+input+"]overlay="+position+":eof_action=repeat:enable='gte(t,"+
                         seconds(start)+")*lt(t,"+seconds(p.end()-seek)+")'[base"+(++layer)+"]");
             }
             if(audible){
                 var chain=new ArrayList<>(List.of("asetpts=PTS-STARTPTS","aresample=48000",
-                        "aformat=channel_layouts=stereo","atempo="+speed,"volume="+factor(p,VOLUME)));
+                        "aformat=channel_layouts=stereo","atempo="+speed,"volume='"+animated(p,VOLUME,from)+"':eval=frame"));
                 if(p.value(NOISE_REDUCTION)>0)chain.add("afftdn");
                 if(p.value(GATE)>0)chain.add("agate=threshold="+p.value(GATE)/1000.);
                 if(p.value(BASS)!=0)chain.add("bass=g="+p.value(BASS));
