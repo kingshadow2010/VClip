@@ -11,8 +11,8 @@ import static dev.vclip.edit.Cut.*;
 public final class VideoSession implements AutoCloseable {
     private final Library library;
     public final Tools tools;
-    public final Monitor player=new Monitor();
-    public final MovieExport export=new MovieExport();
+    public final Monitor player;
+    public final MovieExport export;
     public final History history;
     public int selected;
     public long time;
@@ -26,6 +26,12 @@ public final class VideoSession implements AutoCloseable {
     private ScheduledFuture<?> pending;
 
     public VideoSession(Library library,Cut cut,String name){
+        this(library,cut,name,new dev.vclip.config.Settings());
+    }
+    public VideoSession(Library library,Cut cut,String name,dev.vclip.config.Settings prefs){
+        player=new Monitor(prefs);
+        export=new MovieExport(prefs);
+        resolution=prefs.previewEdge;
         this.library=library;
         tools=Objects.requireNonNull(library.tools(),"FFmpeg unavailable");
         history=new History(cut);

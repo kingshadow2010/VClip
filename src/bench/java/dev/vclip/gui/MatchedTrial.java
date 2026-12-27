@@ -1,0 +1,106 @@
+package dev.vclip.gui;
+
+import dev.vclip.*;
+import dev.vclip.keybind.Keys;
+import dev.vclip.storage.Storage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import org.lwjgl.glfw.GLFW;
+
+/** Isolated world only. No desktop or microphone capture. */
+public final class MatchedTrial implements FrameTrial.Scenario {
+    private Studio ui;
+    private Storage.Entry clip;
+    private int stage;
+    private double since;
+    private ReplayEngine.Live recording;
+    private long sent;
+    private void open(Minecraft mc){
+        Dashboard screen=new Dashboard(VClip.engine(),Keys.register());
+        mc.setScreen(screen);
+        try{
+            var field=Dashboard.class.getDeclaredField("ui");
+            field.setAccessible(true);
+            ui=(Studio)field.get(screen);
+        }catch(ReflectiveOperationException error){throw new IllegalStateException(error);}
+    }
+    private void edit(){
+        ui.editMovie(clip);
+        ui.dirty=true;
+        if(ui.movie==null)throw new IllegalStateException("No editor");
+    }
+    private void export(){
+        var s=ui.movie.s;
+        if(s.time<dev.vclip.edit.Cut.SECOND)throw new IllegalStateException("Preview stalled: "+s.status);
+        s.player.stop();
+        var lib=ui.engine.library;
+        s.export.start(s.tools,lib.media,s.cut(),s.cut().output(),lib.exports(ui.engine.settings()),
+            "MatchedTrial",p->System.out.println("TRIAL_OUTPUT "+p));
+    }
+    private void check(){
+        if(recording!=VClip.engine().live()||recording.video().submitted()<=sent)
+            throw new IllegalStateException("Replay interrupted");
+        var v=recording.video();
+        sent=v.submitted();
+        System.out.printf("TRIAL_CAPTURE %d %d %d %d%n",sent,v.ring.count(),v.held(),v.frames.dropped.sum());
+    }
+    private void shot(Minecraft mc){
+        Screenshot.grab(mc.gameDirectory,"phase2-"+mc.getWindow().getWidth()+"-"+System.currentTimeMillis()+".png",
+            mc.getMainRenderTarget(),1,msg->System.out.println("TRIAL_SHOT "+msg.getString()));
+    }
+    public String step(Minecraft mc,double t){
+        var engine=VClip.engine();
+        var lib=engine.library;
+        double elapsed=t-since;
+        if(t>300)throw new IllegalStateException("Timeout stage "+stage);
+        switch(stage){
+            case 0->{Benchmark.configure(engine,false,30);stage++;}
+            case 1->{if(t<0)return "warm";stage++;}
+            case 2->{if(t<14)return "idle";open(mc);stage++;}
+            case 3->{
+                if(clip==null)clip=lib.media.stream().filter(e->e.name().startsWith("VClip-")&&
+                    lib.detail(e)!=null&&lib.detail(e).info()!=null&&lib.detail(e).info().duration()>=29).findFirst().orElse(null);
+                if(t<28||clip==null)return "dashboard";
+                edit();stage++;since=t;
+            }
+            case 4->{
+                if(elapsed<14)return "paused";
+                if(ui.movie.s.player.frame==null)throw new IllegalStateException(ui.movie.s.status);
+                ui.movieKey("Play");stage++;since=t;
+            }
+            case 5->{if(elapsed<14)return "preview";export();stage++;}
+            case 6,10->{
+                var job=ui.movie.s.export;
+                if(job.running)return stage==6?"export":"capture-export";
+                if(job.progress!=1)throw new IllegalStateException(job.status);
+                if(stage==6){
+                    mc.setScreen(null);
+                    Benchmark.configure(engine,true,30);
+                }else{
+                    check();engine.save();
+                }
+                stage++;since=t;
+            }
+            case 7->{
+                if(engine.live()==null||elapsed<8)return "starting";
+                recording=engine.live();check();since=t;stage++;
+            }
+            case 8->{
+                if(elapsed<14)return "capture";
+                check();open(mc);edit();ui.movieKey("Play");since=t;stage++;
+            }
+            case 9->{if(elapsed<14)return "capture-preview";check();export();stage++;}
+            case 11->{
+                if(engine.saving()||elapsed<2)return "saving";
+                shot(mc);since=t;stage++;
+            }
+            case 12->{
+                if(elapsed<1)return "screens";
+                GLFW.glfwSetWindowSize(mc.getWindow().handle(),1920,1080);since=t;stage++;
+            }
+            case 13->{if(elapsed<3)return "screens";shot(mc);stage++;since=t;}
+            default->{if(elapsed>2){mc.setScreen(null);return "end";}}
+        }
+        return "switch";
+    }
+}

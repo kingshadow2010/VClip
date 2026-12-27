@@ -55,13 +55,16 @@ tasks.withType(JavaCompile).configureEach {
 processResources {
     inputs.property 'version', project.version
     def bench = project.hasProperty('bench')
+    def bare = bench && project.hasProperty('bare')
+    inputs.property 'bare', bare
     inputs.property 'bench', bench
     filesMatching('dev/vclip/build.properties') {
         expand version: project.version, mc: mc
     }
     filesMatching('fabric.mod.json') {
         expand version: project.version, mc: mc, api: api, jdk: jdk
-        if (bench) filter { line -> line.replace('"dev.vclip.VClip"', '"dev.vclip.VClip", "dev.vclip.Benchmark"') }
+        if (bare) filter { line -> line.replace('"dev.vclip.VClip"', '"dev.vclip.FrameTrial"').replace('"vclip.mixins.json"', '').replace('"id": "vclip"', '"id": "frame_trial"') }
+        else if (bench) filter { line -> line.replace('"dev.vclip.VClip"', '"dev.vclip.VClip", "dev.vclip.Benchmark"') }
     }
 }
 
@@ -69,9 +72,14 @@ if (project.hasProperty('bench')) {
     // The unattended runner must never be distributed as an ordinary mod.
     tasks.named('remapJar') { enabled = false }
     sourceSets.client.java.srcDir 'src/bench/java'
+    if (project.hasProperty('bare')) {
+        sourceSets.main.java.setSrcDirs([])
+        sourceSets.client.java.include '**/FrameTrial.java'
+    }
     loom.runs.client {
         runDir 'run/bench'
         programArgs '--width', '1280', '--height', '720'
+        if (project.hasProperty('matched')) vmArg '-Dvclip.matched=true'
         if (project.hasProperty('windowBench')) vmArg '-Dvclip.windowCapture=true'
         if (project.hasProperty('softwareBench')) vmArg '-Dvclip.softwareBench=true'
         if (project.hasProperty('editorBench')) vmArg '-Dvclip.editorBench=true'

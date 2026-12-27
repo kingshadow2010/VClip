@@ -13,6 +13,15 @@ final class VideoWorkspace {
     final VideoSession s;
     final TimelinePane ruler;
     private boolean full;
+    // While playing, the Minecraft adapter can composite a small video texture
+    // over the retained interface. The headless renderer still draws the complete scene.
+    boolean externalMonitor;
+    int monitorX,monitorY,monitorW,monitorH;
+    boolean overlay(){return externalMonitor&&!full&&ui.modal==null&&s.player.playing&&!s.player.loading&&s.player.frame!=null;}
+    void syncClock(){
+        var f=s.player.frame;
+        if(f!=null&&s.player.playing&&!s.player.loading&&f.time()>=s.time)s.time=f.time();
+    }
     private int width,height,rate,audio,fps;
     private MovieExport.Codec codec;
     private boolean hardware=true;
@@ -20,11 +29,15 @@ final class VideoWorkspace {
 
     VideoWorkspace(Studio ui,Cut cut,String name){
         this.ui=ui;
-        s=new VideoSession(ui.engine.library,cut,name);
+        s=new VideoSession(ui.engine.library,cut,name,ui.engine.settings());
         ruler=new TimelinePane(ui,s);
         loadProfile();
     }
-    boolean redraw(){return shown!=s.player.frame||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
+    private boolean wasPlaying,wasWriting;
+    boolean idle(){
+        return ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
+    }
+    boolean redraw(){return wasWriting!=s.writing||wasPlaying!=s.player.playing||(!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
                 wasRunning!=s.export.running||!lastStatus.equals(s.status);}
     boolean exit(){
         if(full){full=false;return false;}
@@ -193,7 +206,8 @@ final class VideoWorkspace {
         if(shown!=null){
             double aspect=shown.image().getWidth()/(double)shown.image().getHeight();
             int w=Math.min(width,(int)Math.round(height*aspect)),h=Math.min(height,(int)Math.round(w/aspect));
-            ui.g.drawImage(shown.image(),x+(width-w)/2,y+(height-h)/2,w,h,null);
+            monitorX=x+(width-w)/2;monitorY=y+(height-h)/2;monitorW=w;monitorH=h;
+            if(!overlay())ui.g.drawImage(shown.image(),monitorX,monitorY,w,h,null);
         }
         if(shown==null||s.player.loading)ui.center(s.player.loading?"Decoding…":s.status.isBlank()?"Add a clip to begin":s.status,
                 x+15,y+height/2,width-30,14,INK,true);
@@ -290,7 +304,7 @@ final class VideoWorkspace {
                 tool(wasRunning?"Cancel export":"Configure MP4",wasRunning?s.export::cancel:s.cut().duration()>0?this::settings:null);
                 ui.text(width+"×"+height+"    /    "+fps+" FPS    /    "+rate+" Mbps",left,row+17,14,INK,true,wide);
                 ui.text(codec+"    /    AAC "+audio+" kbps",left,row+49,13,SUB,false,wide);
-                ui.text(hardware?"Automatic encoder":"Software encoder",left,row+81,13,SUB,false,wide);
+                ui.text(hardware&&codec==MovieExport.Codec.H264&&ui.engine.settings().editorHardware?"Automatic encoder":"Software encoder",left,row+81,13,SUB,false,wide);
                 row+=105;
             }
         }
@@ -307,7 +321,10 @@ final class VideoWorkspace {
         if(frame!=shown&&frame!=null&&!s.player.loading&&frame.time()>=s.time&&s.player.playing){
             s.time=frame.time();ruler.follow();
         }
+        if(frame!=null&&frame!=shown&&wasPlaying&&!s.player.loading&&!s.player.playing&&frame.time()>s.time)s.time=frame.time();
         shown=frame;
+        wasWriting=s.writing;wasPlaying=s.player.playing;
+        wasBuilding=s.player.building;wasLoading=s.player.loading;wasRunning=s.export.running;lastStatus=s.status;
         ui.round(0,0,w,h,0,BG);
         if(full){
             picture(0,0,w,h);

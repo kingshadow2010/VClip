@@ -27,6 +27,9 @@ public final class MovieExport implements AutoCloseable {
                 throw new IllegalArgumentException("Invalid export settings");
         }
     }
+    private final Settings prefs;
+    public MovieExport(){this(new Settings());}
+    MovieExport(Settings prefs){this.prefs=prefs;}
     private final AtomicBoolean cancelled=new AtomicBoolean();
     private volatile Process active;
     public volatile double progress;
@@ -74,7 +77,7 @@ public final class MovieExport implements AutoCloseable {
         var graph=Composition.build(tools,cut,paths,p.width,p.height,p.fps,0,false,false);
         var cfg=new Settings();
         cfg.resolution="custom";cfg.customWidth=p.width;cfg.customHeight=p.height;cfg.fps=p.fps;
-        String encoder=p.codec!=Codec.H264?p.codec.encoder:tools.select(cfg,!p.hardware,s->System.getLogger("VClip").log(System.Logger.Level.INFO,s));
+        String encoder=p.codec!=Codec.H264?p.codec.encoder:tools.select(cfg,!p.hardware||!prefs.editorHardware,s->System.getLogger("VClip").log(System.Logger.Level.INFO,s));
         Files.createDirectories(folder);
         Path temp=Files.createTempFile(folder,".movie-",".part");
         try{
@@ -103,10 +106,10 @@ public final class MovieExport implements AutoCloseable {
         boolean cpu=encoder.equals(p.codec.encoder);
         Collections.addAll(args,"-c:v",encoder,"-pix_fmt",cpu?"yuv420p":"nv12","-b:v",p.megabits+"M");
         if(cpu){
-            Collections.addAll(args,"-threads","2");
+            Collections.addAll(args,"-threads",""+prefs.editorThreads);
             switch(p.codec){
                 case H264->Collections.addAll(args,"-preset","veryfast");
-                case HEVC->Collections.addAll(args,"-preset","veryfast","-x265-params","pools=none:frame-threads=2","-tag:v","hvc1");
+                case HEVC->Collections.addAll(args,"-preset","veryfast","-x265-params","pools=none:frame-threads="+prefs.editorThreads,"-tag:v","hvc1");
                 case AV1->Collections.addAll(args,"-cpu-used","8","-row-mt","1");
             }
         }
@@ -114,6 +117,7 @@ public final class MovieExport implements AutoCloseable {
                 "-nostats","-y","-f","mp4",temp.toAbsolutePath().toString());
         Process child=new ProcessBuilder(args).start();
         active=child;
+        JobPriority.background(child,prefs.editorBackground);
         var errors=new Processes.Tail();
         Thread log=Processes.drain(child.getErrorStream(),errors);
         AtomicLong last=new AtomicLong(System.nanoTime());

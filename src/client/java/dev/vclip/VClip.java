@@ -68,7 +68,7 @@ public final class VClip implements ClientModInitializer {
     private static void update(Minecraft mc) {
         var window=mc.getWindow();
         boolean desktop=engine.settings().desktopCapture;
-        boolean pause=mc.getOverlay()!=null || mc.screen instanceof Dashboard
+        boolean pause=mc.getOverlay()!=null || (mc.screen instanceof Dashboard screen && !screen.recordingAllowed())
                 || (!desktop && (mc.isPaused() || window.isMinimized() || !mc.isWindowActive()));
         boolean inWorld=connected && mc.level!=null && mc.player!=null;
         engine.world(connected,pause || !inWorld);

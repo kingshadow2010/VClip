@@ -13,6 +13,8 @@ abstract class Canvas {
     Graphics2D g;
     int accent=LILAC;
     private long hoverSince;
+    private boolean tooltipPending;
+    boolean tooltipDue(){return tooltipPending&&System.nanoTime()-hoverSince>=350000000L;}
     static int blend(int a,int b,double p){
         int v=0;
         for(int shift=0;shift<=16;shift+=8)v|=(int)(((a>>shift)&255)*(1-p)+((b>>shift)&255)*p)<<shift;
@@ -90,6 +92,7 @@ abstract class Canvas {
         return v;
     }
     void tooltip(int W,int H){
+        tooltipPending=false;
         if(focus>=0 && focus<hits.size()){
             var a=hits.get(focus).area;
             g.setColor(new Color(MINT));
@@ -98,7 +101,8 @@ abstract class Canvas {
             return;
         }
         if(!hover.equals(previous))hoverSince=System.nanoTime();
-        if(tip.isEmpty()||System.nanoTime()-hoverSince<350000000L)return;
+        tooltipPending=!tip.isEmpty()&&System.nanoTime()-hoverSince<350000000L;
+        if(tip.isEmpty()||tooltipPending)return;
         int w=Math.min(length(tip,13,false)+24,W-40);
         int x=Math.clamp(mx-w/2,10,W-w-10),y=my>50?my-41:my+21;
         round(x,y,w,30,8,0x343a40);

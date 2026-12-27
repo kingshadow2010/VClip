@@ -194,6 +194,16 @@ abstract class Preferences extends Dialogs {
         number("Buffer memory in MiB","32 to 1024 · live video, audio and readback buffers",draft.memoryMiB,i->draft.memoryMiB=i);
         number("Software threads","1 to 8 · limits libx264 parallelism",draft.threads,i->draft.threads=i);
         encoder();
+        row+=14;section("STUDIO  /  VIDEO EDITOR");
+        toggle("Record while editing","Includes the video editor and its dialogs in replay footage",draft.recordEditor,b->draft.recordEditor=b);
+        toggle("Idle suspension","Stop refreshing an unchanged editor",draft.editorSuspend,b->draft.editorSuspend=b);
+        number("Preview size","Longest edge in pixels · even values from 240 to 1280",draft.previewEdge,i->draft.previewEdge=i);
+        number("Preview frame rate","8 to 30 FPS · does not change delivery",draft.previewRate,i->draft.previewRate=i);
+        number("Proxy cache in MiB","32 to 2048 · one temporary proxy per project",draft.proxyMiB,i->draft.proxyMiB=i);
+        number("Proxy quality","CRF 14 to 32 · lower means higher quality",draft.proxyCrf,i->draft.proxyCrf=i);
+        number("Export threads","1 to 4 · per software encoder",draft.editorThreads,i->draft.editorThreads=i);
+        toggle("Background priority","Windows · lower priority for export and proxy jobs",draft.editorBackground,b->draft.editorBackground=b);
+        toggle("Hardware export","Allow automatic H.264 acceleration with software fallback",draft.editorHardware,b->draft.editorHardware=b);
         row+=14;section("LIVE DIAGNOSTICS");
         var live=engine.live();
         info("Estimated replay allocation",bytes(memory())+" including held snapshots   ·   Excludes driver, process and UI memory");

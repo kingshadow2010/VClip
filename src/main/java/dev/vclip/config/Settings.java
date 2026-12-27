@@ -13,6 +13,8 @@ public final class Settings {
     public boolean recordingEnabled = true, showHudIndicator = true, showNotifications = true, verbose;
     // Full-screen consent is limited to this client session, including during config imports.
     public transient boolean desktopCapture;
+    public boolean recordEditor=true, editorSuspend=true, editorBackground=true, editorHardware=true;
+    public int editorThreads=1, previewEdge=640, previewRate=24, proxyMiB=256, proxyCrf=21;
     public boolean resetAfterSave = true;
     public int clipDurationSeconds = 30, customWidth = 1280, customHeight = 720, fps = 30;
     public String resolution = "720p", quality = "medium", encoderType = "auto", ffmpeg = "";
@@ -84,6 +86,10 @@ public final class Settings {
         check(bitrateMbps >= .5 && bitrateMbps <= 100, "Bitrate must be 0.5–100 Mbps");
         check(memoryMiB >= 32 && memoryMiB <= 1024 && videoBudget() >= 8L * 1048576,
             "Increase memory to at least " + Math.max(32, 8 + (fixedBytes()+1048575)/1048576) + " MiB (max 1024)");
+        check(editorThreads>=1&&editorThreads<=4, "Select 1 to 4 editor threads");
+        check(previewEdge>=240&&previewEdge<=1280&&previewEdge%2==0,"Choose an even preview edge from 240 to 1280");
+        check(previewRate>=8&&previewRate<=30, "Choose 8 to 30 preview FPS");
+        check(proxyMiB>=32&&proxyMiB<=2048&&proxyCrf>=14&&proxyCrf<=32,"Invalid proxy size or quality");
         check(threads >= 1 && threads <= 8, "Use 1–8 software threads");
         check(noticeSeconds >= 1 && noticeSeconds <= 30, "Notifications last 1–30 seconds");
         check(micGain >= 0 && micGain <= 200 && gameGain >= 0 && gameGain <= 200, "Gain must be 0–200%");

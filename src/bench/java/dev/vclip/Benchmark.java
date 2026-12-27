@@ -31,6 +31,10 @@ public final class Benchmark implements ClientModInitializer {
     private final com.sun.management.OperatingSystemMXBean os=(com.sun.management.OperatingSystemMXBean)
         ManagementFactory.getOperatingSystemMXBean();
     public void onInitializeClient() {
+        if(Boolean.getBoolean("vclip.matched")){
+            new FrameTrial(new dev.vclip.gui.MatchedTrial()).onInitializeClient();
+            return;
+        }
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("vclip","sample"),(g,delta)->{
@@ -191,7 +195,7 @@ public final class Benchmark implements ClientModInitializer {
     private static void click(KeyMapping key) {
         KeyMapping.click(KeyBindingHelper.getBoundKeyOf(key));
     }
-    private static void configure(ReplayEngine engine,boolean enabled,int fps) {
+    public static void configure(ReplayEngine engine,boolean enabled,int fps) {
         // Keep all benchmark output inside the isolated instance, even on first migration.
         var c=new dev.vclip.config.Settings();
         c.ffmpeg=System.getenv().getOrDefault("VCLIP_TEST_FFMPEG","");

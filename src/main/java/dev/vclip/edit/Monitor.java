@@ -16,6 +16,9 @@ public final class Monitor implements AutoCloseable {
     public record Frame(BufferedImage image,long time){}
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(1),
             Thread.ofPlatform().daemon().name("VClip player").factory());
+    private final dev.vclip.config.Settings prefs;
+    public Monitor(){this(new dev.vclip.config.Settings());}
+    Monitor(dev.vclip.config.Settings prefs){this.prefs=prefs;}
     private volatile Process active;
     private volatile long generation;
     private Tools checked;
@@ -51,8 +54,9 @@ public final class Monitor implements AutoCloseable {
                     "-threads","1","-f","mov","-i",path.toString(),"-map","0:v:0","-an","-vf",
                     "scale="+width+":"+width*9/16+":force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
                     "-fps_mode","passthrough","-c:v","libx264","-g","15","-preset","veryfast","-threads","1",
-                    "-crf","21","-fs","256M","-y",temp.toString()).start();
+                    "-crf",""+prefs.proxyCrf,"-fs",prefs.proxyMiB+"Mi","-y",temp.toString()).start();
                 active=proc;
+                JobPriority.background(proc,prefs.editorBackground);
                 try{
                     var error=new Processes.Tail();
                     var log=Processes.drain(proc.getErrorStream(),error);
@@ -68,7 +72,7 @@ public final class Monitor implements AutoCloseable {
                 if(id!=generation)return;
                 var info=MediaInfo.probe(tools,temp);
                 if(!Double.isFinite(info.duration())||Math.abs(info.duration()-source.duration()/(double)SECOND)>.1||
-                   Files.size(temp)>=256L*1024*1024)throw new IOException("Incomplete proxy or 256 MiB limit reached");
+                   Files.size(temp)>=prefs.proxyMiB*1024L*1024)throw new IOException("Incomplete proxy or "+prefs.proxyMiB+" MiB limit reached");
                 synchronized(this){
                     if(id!=generation)return;
                     proxy=temp;temp=null;cached=source;useProxy=true;
@@ -105,7 +109,7 @@ public final class Monitor implements AutoCloseable {
             try{
                 if(!tools.equals(checked)){Composition.check(tools);checked=tools;}
                 double scale=width/(double)Math.max(cut.output().width(),cut.output().height());
-                int fps=Math.min(30,cut.fps()),height=Math.max(2,(int)Math.round(cut.output().height()*scale/2)*2);
+                int fps=Math.min(prefs.previewRate,cut.fps()),height=Math.max(2,(int)Math.round(cut.output().height()*scale/2)*2);
                 int pixelsWide=Math.max(2,(int)Math.round(cut.output().width()*scale/2)*2);
                 var paths=Projects.resolve(cut,media);
                 var video=new HashMap<>(paths);

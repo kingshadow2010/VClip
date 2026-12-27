@@ -53,7 +53,7 @@ final class Composition {
                               long seek,boolean preview,boolean single,boolean sound){
         long total=cut.duration()-seek;
         if(total<=0)throw new IllegalArgumentException("The timeline is empty");
-        var args=new ArrayList<>(List.of(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-filter_complex_threads","2"));
+        var args=new ArrayList<>(List.of(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-filter_complex_threads","1"));
         var filters=new ArrayList<String>();
         if(!sound)filters.add("color=c=black:s="+width+"x"+height+":r="+fps+":d="+seconds(total)+"[base0]");
         int input=0,layer=0;

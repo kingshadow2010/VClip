@@ -17,6 +17,10 @@ import static org.lwjgl.glfw.GLFW.*;
 /** Minecraft adapter. The dashboard is rasterized on changes, never during gameplay. */
 public final class Dashboard extends Screen {
     private static final Identifier TEXTURE=Identifier.fromNamespaceAndPath("vclip","dashboard");
+    private static final Identifier VIDEO=Identifier.fromNamespaceAndPath("vclip","program");
+    private DynamicTexture program;
+    private dev.vclip.edit.Monitor.Frame uploaded;
+    private int[] rgba;
     private final Studio ui;
     private final Keys keys;
     private BufferedImage image;
@@ -35,13 +39,45 @@ public final class Dashboard extends Screen {
             takingShot=true;
         };
     }
+    public boolean recordingAllowed(){return ui.movie!=null && ui.engine.settings().recordEditor;}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){ui.escape();}
     @Override public void removed(){
         ui.dispose();
         releaseTexture();
     }
+    private void releaseVideo(){
+        if(program!=null)minecraft.getTextureManager().release(VIDEO);
+        program=null;uploaded=null;rgba=null;
+    }
+    private void blitVideo(GuiGraphics graphics,VideoWorkspace movie){
+        var frame=movie.s.player.frame;
+        if(frame==null||movie.monitorW<=0)return;
+        var im=frame.image();
+        int w=im.getWidth(),h=im.getHeight();
+        if(program==null||program.getPixels().getWidth()!=w||program.getPixels().getHeight()!=h){
+            releaseVideo();
+            program=new DynamicTexture("VClip preview",w,h,false);
+            minecraft.getTextureManager().register(VIDEO,program);
+            rgba=new int[w*h];
+        }
+        if(uploaded!=frame){
+            byte[] pixels=((DataBufferByte)im.getRaster().getDataBuffer()).getData();
+            for(int i=0,j=0;i<rgba.length;i++,j+=3)
+                rgba[i]=0xff000000|((pixels[j]&255)<<16)|((pixels[j+1]&255)<<8)|(pixels[j+2]&255);
+            MemoryUtil.memIntBuffer(program.getPixels().getPointer(),rgba.length).put(rgba);
+            program.upload();
+            uploaded=frame;
+        }
+        var pose=graphics.pose();
+        pose.pushMatrix();
+        pose.scale(width/(float)logicalWidth,height/(float)logicalHeight);
+        graphics.blit(RenderPipelines.GUI_TEXTURED,VIDEO,movie.monitorX,movie.monitorY,0f,0f,
+                movie.monitorW,movie.monitorH,w,h,w,h);
+        pose.popMatrix();
+    }
     private void releaseTexture(){
+        releaseVideo();
         if(texture!=null){minecraft.getTextureManager().release(TEXTURE);texture=null;image=null;}
     }
     private int x(double p){return (int)(p*logicalWidth/width);}
@@ -69,8 +105,9 @@ public final class Dashboard extends Screen {
             next=0;
         }
         int px=x(mouseX),py=y(mouseY);
+        if(ui.movie!=null){ui.movie.externalMonitor=true;ui.movie.syncClock();}
         long now=System.nanoTime();
-        if(now>=next || ui.changed() || (now>=nextHover && (ui.redraw() || px!=lastX || py!=lastY))){
+        if((now>=next && (next==0 || ui.movie==null || !ui.movie.idle())) || ui.changed() || (now>=nextHover && (ui.redraw() || px!=lastX || py!=lastY))){
             var draw=image.createGraphics();
             try {
                 draw.scale(tw/(double)logicalWidth,th/(double)logicalHeight);
@@ -88,6 +125,8 @@ public final class Dashboard extends Screen {
             lastX=px;lastY=py;
         }
         graphics.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height,tw,th,tw,th);
+        if(ui.movie!=null&&ui.movie.overlay())blitVideo(graphics,ui.movie);
+        else if(program!=null){releaseVideo();next=0;}
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
         if(e.button()==1)ui.context(x(e.x()),y(e.y()));

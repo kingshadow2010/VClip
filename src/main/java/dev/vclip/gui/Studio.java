@@ -108,7 +108,7 @@ public final class Studio extends StudioShell {
         engine.library.refresh(engine.settings());
     }
     public boolean changed(){return dirty || imported!=null;}
-    public boolean redraw(){return changed() || (movie!=null&&movie.redraw()) || System.nanoTime()<animateUntil;}
+    public boolean redraw(){return changed() || tooltipDue() || (movie!=null&&movie.redraw()) || System.nanoTime()<animateUntil;}
     public void escape(){
         clearFocus();
         if(modal!=null) modal=null;
