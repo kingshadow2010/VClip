@@ -86,14 +86,19 @@ class WorkspaceTest {
             click(913,101);
             click(640,267);
             await(()->!library.workspace.compact());
+            render(); // Recompute scroll bounds for the expanded layout before sending wheel input.
             ui.wheel(-1);
             render();
             assertTrue(ui.scroll>0);
             opened.set(null);
             click(29,404);
-            render();
-            await(()->library.filtered.equals(library.shelves.images()));
-            click(181,250);
+            // A library refresh can invalidate the first search when entering Screenshots.
+            await(()->{
+                render();
+                if(!library.filtered.equals(library.shelves.images()))return false;
+                ui.click(181,250);
+                return opened.get()!=null;
+            });
             assertEquals(library.shelves.images().getFirst().path(),opened.get());
             click(29,593);
             assertEquals(7,ui.page);

@@ -2,7 +2,9 @@
 
 ## Dashboard refresh on studio/2.0
 
-The Windows Minecraft 1.21.11 development client ran in the isolated bench instance. The UI run visited Home, library, recording, audio, performance, storage, settings, About, screenshots and photo editing at 1280×720. Home was also captured at 1366×768, 1920×1080 and 2560×1440 with GUI scales 1, 2 and 3 respectively. The test used a fresh test world and local sample media. The [1440p dashboard](images/studio/home.png) and [replay health panel](images/studio/replay-health.png) are game screenshots.
+The clean offline build for 1.21.11 passed 41 tests with zero failures. Two opt-in Windows capture tests were skipped. The dashboard test used local recordings and screenshots to check favorites, customization, scrolling and opening filtered images.
+
+The Windows Minecraft 1.21.11 development client ran in the isolated bench instance. The UI run visited Home, library, recording, audio, performance, storage, settings, About, screenshots and photo editing at 1280×720. Home was also captured at 1366×768, 1920×1080 and 2560×1440 with GUI scales 1, 2 and 3 respectively. The test used the benchmark world and local sample media. The [1440p dashboard](images/studio/home.png) and [replay health panel](images/studio/replay-health.png) are game screenshots.
 
 A second run used F9 and F8 with software H.264 at 1280×720 and audio off. Both clips decoded through FFmpeg with `-xerror`. FFprobe reported the following results.
 
