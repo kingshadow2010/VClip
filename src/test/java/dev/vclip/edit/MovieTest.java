@@ -31,6 +31,35 @@ class MovieTest {
         for(int i=0;i<1500&&!done.getAsBoolean();i++)Thread.sleep(20);
         assertTrue(done.getAsBoolean());
     }
+    private Cut segmented(){
+        var out=cut;
+        for(int i=1;i<30;i++)out=out.split(i-1,i*SECOND/10);
+        return out;
+    }
+    @Test void batchPlaybackAndExport()throws Exception{
+        var large=segmented();
+        var store=new Projects(root);
+        store.write("many",large,false);
+        assertEquals(large,store.read("many"));
+        try(var player=new Monitor();var job=new MovieExport()){
+            var error=new AtomicReference<String>();
+            player.request(tools,media,large,0,320,true,error::set);
+            await(()->!player.playing);
+            assertNull(error.get());
+            assertEquals(3*SECOND-SECOND/24,player.frame.time());
+            var out=new AtomicReference<Path>();
+            job.start(tools,media,large,new MovieExport.Profile(320,180,30,2,128,false),root,"many",out::set);
+            await(()->!job.running);
+            assertNotNull(out.get(),job.status);
+            var info=MediaInfo.probe(tools,out.get());
+            assertTrue(info.audio());assertEquals(3,info.duration(),.03);
+            var raw=root.resolve("frames.yuv");
+            Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-i",out.get().toString(),
+                    "-pix_fmt","yuv420p","-f","rawvideo",raw.toString(),"-map","0:a","-f","null","-"),25);
+            assertEquals(90L*320*180*3/2,Files.size(raw));
+            try(var files=Files.list(root)){assertFalse(files.anyMatch(p->p.toString().endsWith(".pcm")));}
+        }
+    }
     @Test void compositePlaybackAndExport()throws Exception{
         var first=cut.parts().getFirst();
         var upper=first.range(0,SECOND).place(1,SECOND).adjust(Param.SCALE,50)
@@ -173,6 +202,29 @@ class MovieTest {
             assertTrue(peak>1);
         }finally{child.toHandle().destroyForcibly();}
         assertTrue(Composition.sound(tools,cut.track(0,new Track(false,false,true,false)),paths,0).isEmpty());
+    }
+    @Test void silentBatchesKeepExactSampleCount()throws Exception{
+        var base=segmented();
+        for(int i=0;i<8;i++)base=base.replace(i,base.parts().get(i).adjust(Param.VOLUME,0));
+        try(var input=new BatchStream(tools,base,Projects.resolve(base,media),Span.plan(base,0,30,8,false),
+                0,0,30,true,false,false,true)){
+            byte[] pcm=input.readAllBytes();
+            assertEquals(3*48000*4,pcm.length);
+            int silent=38400*4;
+            assertArrayEquals(new byte[silent],Arrays.copyOf(pcm,silent));
+            assertFalse(Arrays.equals(new byte[silent],Arrays.copyOfRange(pcm,silent,silent*2)));
+        }
+    }
+    @Test void cancelBatchedExport()throws Exception{
+        try(var job=new MovieExport()){
+            var done=new AtomicReference<Path>();
+            job.start(tools,media,segmented(),new MovieExport.Profile(1280,720,60,8,128,false),root,"cancel",done::set);
+            await(()->job.status.startsWith("Encoding")||!job.running);
+            Thread.sleep(150);
+            job.cancel();await(()->!job.running);
+            assertNull(done.get());assertEquals("Export cancelled",job.status);
+            try(var files=Files.list(root)){assertEquals(1,files.count());}
+        }
     }
     @Test void cancelWhileEncoding()throws Exception{
         try(var job=new MovieExport()){

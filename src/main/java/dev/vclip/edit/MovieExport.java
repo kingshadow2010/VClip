@@ -32,6 +32,7 @@ public final class MovieExport implements AutoCloseable {
     MovieExport(Settings prefs){this.prefs=prefs;}
     private final AtomicBoolean cancelled=new AtomicBoolean();
     private volatile Process active;
+    private volatile Delivery delivery;
     public volatile double progress;
     private volatile long started;
     public String remaining(){
@@ -74,35 +75,39 @@ public final class MovieExport implements AutoCloseable {
             if(!Cut.Source.from(Storage.inspect(path),MediaInfo.probe(tools,path)).equals(source))
                 throw new IOException("Source mismatch · "+path.getFileName());
         }
-        var graph=Composition.build(tools,cut,paths,p.width,p.height,p.fps,0,false,false);
         var cfg=new Settings();
         cfg.resolution="custom";cfg.customWidth=p.width;cfg.customHeight=p.height;cfg.fps=p.fps;
         String encoder=p.codec!=Codec.H264?p.codec.encoder:tools.select(cfg,!p.hardware||!prefs.editorHardware,s->System.getLogger("VClip").log(System.Logger.Level.INFO,s));
         Files.createDirectories(folder);
         Path temp=Files.createTempFile(folder,".movie-",".part");
-        try{
-            try{encode(graph,temp,cut,p,encoder);}
+        try(var plan=new Delivery(tools,cut,p,paths,prefs.editorInputs,prefs.editorBackground)){
+            delivery=plan;
+            check();
+            status="Preparing audio…";
+            plan.mix(folder);
+            try{encode(plan,temp,cut,p,encoder);}
             catch(IOException failure){
                 check();
                 if(encoder.equals(p.codec.encoder))throw failure;
+                plan.finish();
                 System.getLogger("VClip").log(System.Logger.Level.WARNING,"Retrying export in software",failure);
-                progress=0;encode(graph,temp,cut,p,"libx264");
+                progress=0;encode(plan,temp,cut,p,"libx264");
             }
             check();
             var info=MediaInfo.probe(tools,temp);
             if(!p.codec.stream.equals(info.codec())||info.width()!=p.width||info.height()!=p.height||
-               graph.contains("[mix]")!=info.audio()||!Double.isFinite(info.duration())||
+               plan.audible!=info.audio()||!Double.isFinite(info.duration())||
                Math.abs(info.duration()-cut.duration()/(double)Cut.SECOND)>Math.max(.1,2./p.fps))
                 throw new IOException("Unexpected export streams or duration");
             Projects.resolve(cut,media);
             check();
             return Pictures.publish(temp,name,".mp4");
-        }finally{Files.deleteIfExists(temp);}
+        }finally{delivery=null;Files.deleteIfExists(temp);}
     }
-    private void encode(List<String> graph,Path temp,Cut cut,Profile p,String encoder)throws Exception{
+    private void encode(Delivery plan,Path temp,Cut cut,Profile p,String encoder)throws Exception{
         check();
         started=System.nanoTime();status="Encoding · "+encoder;
-        var args=new ArrayList<>(graph);
+        var args=new ArrayList<>(plan.graph);
         boolean cpu=encoder.equals(p.codec.encoder);
         Collections.addAll(args,"-c:v",encoder,"-pix_fmt",cpu?"yuv420p":"nv12","-b:v",p.megabits+"M");
         if(cpu){
@@ -131,11 +136,13 @@ public final class MovieExport implements AutoCloseable {
             }catch(IOException e){System.getLogger("VClip").log(System.Logger.Level.DEBUG,"Progress stream ended",e);}
         });
         try{
+            plan.feed(child);
             while(!child.waitFor(250,TimeUnit.MILLISECONDS)){
                 check();
                 if(System.nanoTime()-last.get()>120_000_000_000L)throw new IOException("Encoder stalled");
             }
             log.join(1200);reader.join(1200);check();
+            plan.finish();
             if(child.exitValue()!=0)throw new IOException("FFmpeg failed · "+errors);
         }finally{
             active=null;
@@ -147,6 +154,8 @@ public final class MovieExport implements AutoCloseable {
     }
     public void cancel(){
         cancelled.set(true);
+        var plan=delivery;
+        if(plan!=null)plan.abort();
         Process child=active;
         if(child!=null)child.toHandle().destroyForcibly();
         else if(job!=null)job.interrupt();

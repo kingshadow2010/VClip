@@ -27,7 +27,7 @@ public record Projects(Path folder) {
         }
     }
     public Projects photos(){return new Projects(folder.resolve("photos"));}
-    public Cut read(String name)throws IOException{return read(name,Cut.class,524288);}
+    public Cut read(String name)throws IOException{return read(name,Cut.class,4194304);}
     public dev.vclip.media.PhotoProject readPhoto(String name)throws IOException{
         return photos().read(name,dev.vclip.media.PhotoProject.class,4194304);
     }
@@ -39,7 +39,7 @@ public record Projects(Path folder) {
         }catch(RuntimeException bad){throw new IOException("Invalid or newer VClip project",bad);}
     }
     public void write(String name,Cut cut,boolean replace)throws IOException{
-        writeJson(name,cut,replace,524288);
+        writeJson(name,cut,replace,4194304);
     }
     public void writePhoto(String name,dev.vclip.media.PhotoProject photo,boolean replace)throws IOException{
         photos().writeJson(name,photo,replace,4194304);

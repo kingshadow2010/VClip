@@ -64,3 +64,11 @@ The eight tabs include a compositing view for placement, opacity, fades, animate
 These are game captures from the isolated test world. The monitor is showing footage recorded during the earlier editor trial. Use -Pbench -Pmatched -PstudioShots for just the visual checks.
 
 [Edit at 1280 × 720](media/studio-edit-720.png) · [Composite at 1920 × 1080](media/studio-composite-1080.png)
+
+## Time-based decode and delivery
+
+A project may contain 256 segments within one hour and 4 MiB of JSON. Playback and multi-batch delivery share one frame schedule. A batch owns a half-open time range. Its sample boundaries derive from the original clock, which avoids drift from rounding each cut separately. The player seeks directly to the requested range. Frames travel through local FFmpeg pipes and a single presenter. Inputs per batch limits each FFmpeg graph independently to 2–32 sources, default eight. Audio preview and video preview can each open one graph. Export can run concurrently. This is an input budget, not a system memory ceiling. Dense layers can require increasing the budget.
+
+Short exports retain the single-process path. For longer compositions the worker mixes stereo 48 kHz PCM into a private temporary file in the output folder, then streams successive raw YUV batches into one MP4 encoder. This avoids a full raw-video spool, repeated lossy encoding and AAC priming at every cut. A one-hour mix needs about 659 MiB of free space in addition to the video. Temporary files are removed after normal completion, cancellation or handled errors. A killed JVM can leave temporary files.
+
+Opening a new graph may cause a playback pause. Stateful filters such as echo and noise reduction can reset at batch boundaries. Very dense keyframes or unusually long Windows paths can still exceed the OS command limit. Nested sequences and a global editor memory cap remain open.

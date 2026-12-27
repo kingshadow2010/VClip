@@ -201,6 +201,7 @@ abstract class Preferences extends Dialogs {
         number("Preview frame rate","8 to 30 FPS · does not change delivery",draft.previewRate,i->draft.previewRate=i);
         number("Proxy cache in MiB","32 to 2048 · one temporary proxy per project",draft.proxyMiB,i->draft.proxyMiB=i);
         number("Proxy quality","CRF 14 to 32 · lower means higher quality",draft.proxyCrf,i->draft.proxyCrf=i);
+        number("Inputs per batch","2 to 32 · maximum sources per FFmpeg graph",draft.editorInputs,i->draft.editorInputs=i);
         number("Export threads","1 to 4 · per software encoder",draft.editorThreads,i->draft.editorThreads=i);
         toggle("Background priority","Windows · lower priority for export and proxy jobs",draft.editorBackground,b->draft.editorBackground=b);
         toggle("Hardware export","Allow automatic H.264 acceleration with software fallback",draft.editorHardware,b->draft.editorHardware=b);

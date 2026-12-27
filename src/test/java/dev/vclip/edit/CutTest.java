@@ -13,6 +13,33 @@ class CutTest {
     private Cut initial(){
         return Cut.start(new Source("a.mp4",1,1,5*SECOND,true),60);
     }
+    @Test void windowsStayBoundedAndKeepOneClock()throws Exception{
+        var source=new Source("test.mp4",1,1,LIMIT,true);
+        var full=Cut.start(source,120);
+        for(int i=1;i<256;i++)full=full.split(i-1,i*(LIMIT/256));
+        var project=full;
+        var store=new Projects(dir);
+        store.write("hour",project,false);
+        assertEquals(project,store.read("hour"));
+        assertThrows(IllegalArgumentException.class,()->project.split(0,project.frame()));
+        long seek=project.frame()*47;
+        for(int fps:List.of(17,24,30,48,59,60,120)){
+            var spans=Span.plan(project,seek,fps,8,false);
+            long frame=0,tick=seek,total=0;
+            for(var span:spans){
+                assertEquals(tick,span.from());assertEquals(frame,span.first());
+                assertTrue(span.end()>span.from());
+                assertTrue(project.parts().stream().filter(p->p.start()<span.end()&&p.end()>span.from()).count()<=8);
+                frame+=span.frames();tick=span.end();total+=span.samples();
+            }
+            assertEquals(LIMIT,tick);
+            assertEquals(Math.ceilDiv((LIMIT-seek)*fps,SECOND),frame);
+            assertEquals(Math.round((LIMIT-seek)*48_000./SECOND),total);
+        }
+        var clip=initial().parts().getFirst();
+        var stack=initial().replace(-1,clip.place(1,0),clip.place(2,0));
+        assertThrows(IllegalArgumentException.class,()->Span.plan(stack,0,30,2,false));
+    }
     @Test void accurateEditsAndLocks(){
         var c=initial();
         for(int fps:List.of(24,30,48,60,120)){
@@ -62,7 +89,7 @@ class CutTest {
         assertEquals(LIMIT,full.duration());
         assertEquals(432000L,full.duration()/full.frame());
         assertThrows(IllegalArgumentException.class,full::moreTracks);
-        assertThrows(IllegalArgumentException.class,()->full.split(0,full.frame()));
+        assertEquals(25,full.split(0,full.frame()).parts().size());
         assertThrows(IllegalArgumentException.class,()->full.mark(LIMIT-full.frame()));
         var store=new Projects(dir);
         store.write("Long timeline",full,false);

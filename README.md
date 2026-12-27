@@ -18,7 +18,7 @@ Under **Recording**, choose **Minecraft only → Desktop · primary monitor**. R
 
 ## Make a cut
 
-Open a clip's **…** menu in Media library and choose **Edit video**. Use the seven workspaces to prepare preview proxies, make frame-level edits, animate position and volume, grade footage and mix audio. Export MP4 with H.264, HEVC or AV1 depending on your FFmpeg build. [Read the editor guide](docs/Studio-guide.md#cut-a-video) and [check performance and current limits](docs/Studio-verification.md#editor-trial-on-studio20). Use a full installation of FFmpeg and ffprobe for video editing. The small capture-only distribution lacks required filters.
+Open a clip's **…** menu in Media library and choose **Edit video**. Use the eight workspaces to prepare preview proxies, make frame-level edits, animate position and volume, grade footage and mix audio. Export MP4 with H.264, HEVC or AV1 depending on your FFmpeg build. [Read the editor guide](docs/Studio-guide.md#cut-a-video) and [check performance and current limits](docs/Phase-2.md). Use a full installation of FFmpeg and ffprobe for video editing. The small capture-only distribution lacks required filters.
 
 ![Video studio playing a gameplay clip with the Edit inspector open](docs/images/studio/video.png)
 

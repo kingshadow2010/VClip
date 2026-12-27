@@ -110,7 +110,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         require(version==1,"Unsupported project version");
         require(List.of(24,30,48,60,120).contains(fps),"Unsupported project FPS");
         tracks=List.copyOf(tracks);parts=List.copyOf(parts);markers=List.copyOf(markers);
-        require(tracks.size()>=4&&tracks.size()<=32&&tracks.size()%4==0&&parts.size()<=24&&markers.size()<=128,"Limit of 32 tracks, 24 segments and 128 markers");
+        require(tracks.size()>=4&&tracks.size()<=32&&tracks.size()%4==0&&parts.size()<=256&&markers.size()<=128,"Limit of 32 tracks, 256 segments and 128 markers");
         for(long t:markers)require(t>=0&&t<=LIMIT,"Invalid marker");
         for(int i=0;i<parts.size();i++){
             var p=parts.get(i);
