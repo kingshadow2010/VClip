@@ -18,12 +18,59 @@ public final class Library implements AutoCloseable {
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(24), Thread.ofPlatform().daemon().name("VClip library").factory());
     private final Map<Storage.Entry,Detail> cache = Collections.synchronizedMap(new LinkedHashMap<>(64,.75f,true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<Storage.Entry,Detail> e){ return size()>64; }
+        @Override protected boolean removeEldestEntry(Map.Entry<Storage.Entry,Detail> e){ return size()>32; }
     });
     private final Set<Storage.Entry> pending=ConcurrentHashMap.newKeySet();
     private final Consumer<String> notice;
     private final Path game;
     private volatile Tools tools;
+    public volatile Workspace workspace=Workspace.DEFAULT;
+    public volatile List<Storage.Entry> favorites=List.of();
+    private void refreshFavorites(){
+        favorites=workspace.favorites().isEmpty()?List.of():media.stream().filter(workspace::starred).toList();
+    }
+    public record Activity(long at,String label,String file){}
+    public record Usage(long video,long images,long projects,List<Activity> activity){
+        public long total(){return video+images+projects;}
+    }
+    public volatile Usage usage=new Usage(0,0,0,List.of());
+    private final Deque<Activity> renames=new ArrayDeque<>();
+    private Path preferences(){return game.resolve("config/vclip-workspace.properties");}
+    private void update(Workspace next)throws IOException{
+        if(!workspace.equals(next)){next.write(preferences());workspace=next;refreshFavorites();}
+    }
+    public void customize(String action){execute(()->update(workspace.layout(action)));}
+    public void favorite(List<Storage.Entry> entries,boolean add){
+        var files=List.copyOf(entries);
+        execute(()->update(workspace.star(files,add)));
+    }
+    private void summarize(Path destination)throws IOException{
+        long video=0,images=0,projects=0;
+        var events=new ArrayList<>(renames);
+        for(var e:media){
+            boolean image=Catalog.still(e.path());
+            if(image)images+=e.bytes();else video+=e.bytes();
+            if(events.size()<12)events.add(new Activity(e.created(),destination.equals(e.path().getParent())?
+                "Exported":image?"Screenshot":"Clip saved",e.name()));
+        }
+        for(var folder:List.of(projects().folder(),projects().photos().folder())){
+            if(!Files.isDirectory(folder))continue;
+            try(var paths=Files.newDirectoryStream(folder,"*.vclip")){
+                for(var path:paths){
+                    if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))continue;
+                    projects+=Files.size(path);
+                    events.add(new Activity(Files.getLastModifiedTime(path).toMillis(),"Project saved",path.getFileName().toString()));
+                }
+            }
+        }
+        usage=new Usage(video,images,projects,events.stream().sorted(Comparator.comparingLong(Activity::at).reversed()).limit(8).toList());
+    }
+    public void website(String url){
+        execute(()->{
+            String os=System.getProperty("os.name");
+            new ProcessBuilder(os.startsWith("Windows")?"explorer.exe":os.startsWith("Mac")?"open":"xdg-open",url).start();
+        });
+    }
     public Tools tools(){return tools;}
     public dev.vclip.edit.Projects projects(){return new dev.vclip.edit.Projects(game.resolve("vclip/projects"));}
     public volatile List<String> recent=List.of(),recentPhotos=List.of();
@@ -49,6 +96,7 @@ public final class Library implements AutoCloseable {
         execute(()->{
             if(revision.get()!=id)return;
             var result=Catalog.search(files,query,order,kind,exports(cfg));
+            if(kind.equals("Favorites"))result=result.stream().filter(workspace::starred).toList();
             if(revision.get()==id)filtered=result;
         });
     }
@@ -59,6 +107,7 @@ public final class Library implements AutoCloseable {
         previews.allowCoreThreadTimeOut(true);
         this.notice=notice;
         index=new Index(game.resolve("clips"),List.of(),0,-1);
+        execute(()->workspace=Workspace.read(preferences()));
     }
     public void refresh(Settings cfg) {
         execute(()->{
@@ -70,6 +119,7 @@ public final class Library implements AutoCloseable {
             catch(IOException e){media=files;notice.accept("Media folders · "+e.getMessage());}
             // Build home collections during the directory scan, never in a render callback.
             Path destination=exports(cfg);
+            refreshFavorites();
             shelves=new Shelves(media.stream().filter(e->Catalog.still(e.path())).toList(),
                 media.stream().filter(e->destination.equals(e.path().getParent())).toList());
             index=new Index(folder,files,used,free);
@@ -82,6 +132,7 @@ public final class Library implements AutoCloseable {
             } catch (IOException missing) { if(tools!=null)cache.clear();tools=null; notice.accept(missing.getMessage()); }
             recent=projects().recent();
             recentPhotos=projects().photos().recent();
+            summarize(destination);
         });
     }
     public void loadPhoto(String name,java.util.function.BiConsumer<Storage.Entry,dev.vclip.media.PhotoProject> ready){
@@ -104,6 +155,7 @@ public final class Library implements AutoCloseable {
             try{
                 Catalog.delete(files,roots(cfg));
                 files.forEach(cache::remove);
+                update(workspace.star(files,false));
                 notice.accept(files.size()+" deleted");
             } finally{refresh(cfg);}
         });
@@ -112,7 +164,13 @@ public final class Library implements AutoCloseable {
         execute(()->{
             Catalog.rename(file,stem,roots(cfg));
             cache.remove(file);
-            refresh(cfg);
+            var name=stem+file.name().substring(file.name().lastIndexOf('.'));
+            renames.addFirst(new Activity(System.currentTimeMillis(),"Renamed",name));
+            if(renames.size()>6)renames.removeLast();
+            try{
+                if(workspace.starred(file))update(workspace.star(List.of(file),false)
+                    .star(List.of(Catalog.inspect(file.path().resolveSibling(name))),true));
+            }finally{refresh(cfg);}
         });
     }
     public void open(Path p) {
@@ -134,7 +192,7 @@ public final class Library implements AutoCloseable {
                 try {
                     if(!file.equals(Catalog.inspect(file.path())))throw new IOException("File changed");
                     if(picture){
-                        var img=Pictures.read(file.path(),320);
+                        var img=Pictures.read(file.path(),640);
                         info=new MediaInfo("image",img.width(),img.height(),0,false,0);
                         cache.put(file,new Detail(info,img.pixels(),null));
                         return;
@@ -145,7 +203,7 @@ public final class Library implements AutoCloseable {
                         Processes.run(List.of(current.ffmpeg(),"-nostdin","-v","error","-y","-threads","1",
                             "-protocol_whitelist","file","-ss",""+Math.min(.4,info.duration()/3),"-f","mov",
                             "-i",file.path().toString(),"-frames:v","1","-vf",
-                            "scale=288:162:force_original_aspect_ratio=decrease,pad=288:162:(ow-iw)/2:(oh-ih)/2",png.toString()),12);
+                            "scale=640:360:force_original_aspect_ratio=decrease:flags=lanczos",png.toString()),12);
                         cache.put(file,new Detail(info,ImageIO.read(png.toFile()),null));
                     } finally { Files.deleteIfExists(png); }
                 } catch(InterruptedException e){ Thread.currentThread().interrupt(); }
@@ -156,6 +214,35 @@ public final class Library implements AutoCloseable {
             });}catch(RejectedExecutionException stopped){pending.remove(file);}
         }
         return detail;
+    }
+    // One demand-driven, silent storyboard. No decoder is running while the pointer is idle off a card.
+    private record Preview(Storage.Entry entry,BufferedImage sheet){}
+    private volatile Storage.Entry requested;
+    private volatile Preview story;
+    public BufferedImage storyboard(Storage.Entry file){
+        var current=story;
+        if(current!=null&&file.equals(current.entry()))return current.sheet();
+        var t=tools;
+        if(t==null||requested!=null||!previews.getQueue().isEmpty())return null;
+        requested=file;
+        try{previews.execute(()->{
+            try{
+                if(!file.equals(Catalog.inspect(file.path())))throw new IOException("Media changed");
+                Path png=Files.createTempFile("vclip-strip-", ".png");
+                try{
+                    Processes.run(List.of(t.ffmpeg(),"-nostdin","-v","error","-y","-threads","1",
+                        "-protocol_whitelist","file","-f","mov","-i",file.path().toString(),"-t","3",
+                        "-vf","fps=4,scale=384:216:force_original_aspect_ratio=decrease,pad=384:216:(ow-iw)/2:(oh-ih)/2,tile=4x3",
+                        "-frames:v","1",png.toString()),8);
+                    story=new Preview(file,ImageIO.read(png.toFile()));
+                }finally{Files.deleteIfExists(png);}
+            }catch(InterruptedException e){Thread.currentThread().interrupt();}
+            catch(IOException|RuntimeException e){
+                story=new Preview(file,null);
+                System.getLogger("VClip").log(System.Logger.Level.WARNING,"Hover preview failed",e);
+            }finally{requested=null;}
+        });}catch(RejectedExecutionException stopped){requested=null;}
+        return null;
     }
     @FunctionalInterface private interface Work { void run() throws Exception; }
     private void execute(Work work) {
@@ -171,7 +258,7 @@ public final class Library implements AutoCloseable {
         } catch (RejectedExecutionException e) { notice.accept("Library busy"); }
     }
     public void close() {
-        worker.shutdownNow();
+        worker.shutdown();
         previews.shutdownNow();
         pending.clear();
         try {
