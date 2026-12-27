@@ -59,15 +59,21 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                 if(Boolean.getBoolean("vclip.studioShots")){open(mc);stage=3;}}
             case 2->{if(t<14)return "idle";open(mc);stage++;}
             case 3->{
+                boolean photos=Boolean.getBoolean("vclip.studioShots");
+                if(photos&&t<6){
+                    for(var file:lib.media)if(file.name().startsWith("VClip-"))lib.detail(file);
+                    return "dashboard";
+                }
                 if(clip==null)clip=lib.media.stream().filter(e->e.name().startsWith("VClip-")&&
-                    lib.detail(e)!=null&&lib.detail(e).info()!=null&&lib.detail(e).info().duration()>=29).findFirst().orElse(null);
+                    lib.detail(e)!=null&&lib.detail(e).info()!=null&&lib.detail(e).info().duration()>=(photos?3:29))
+                    .min(java.util.Comparator.comparingDouble(e->photos?Math.abs(lib.detail(e).info().duration()-5):0)).orElse(null);
                 if((!Boolean.getBoolean("vclip.studioShots")&&t<28)||clip==null)return "dashboard";
                 edit();stage++;since=t;
             }
             case 4->{
                 if(Boolean.getBoolean("vclip.studioShots")){
                     if(elapsed<4||ui.movie.s.player.frame==null)return "loading";
-                    shot(mc);stage=12;since=t;return "screens";
+                    shot(mc);ui.click(16+(ui.W-32)/8*5+45,74);stage=16;since=t;return "screens";
                 }
                 if(elapsed<14)return "paused";
                 if(ui.movie.s.player.frame==null)throw new IllegalStateException(ui.movie.s.status);
@@ -109,7 +115,23 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                 if(elapsed<1)return "screens";
                 ui.click(16+(ui.W-32)/8*4+50,74);since=t;stage++;
             }
-            case 15->{if(elapsed<2)return "screens";shot(mc);since=t;stage++;}
+            case 15->{if(elapsed<2)return "screens";shot(mc);since=t;stage=20;}
+            case 16->{
+                if(elapsed<1)return "screens";
+                shot(mc);ui.click(ui.W-160,120);stage++;since=t;
+            }
+            case 17->{
+                if(elapsed<.5)return "screens";
+                ui.click(ui.W/2+544/2-8,(ui.H+466)/2-31);stage++;since=t;
+            }
+            case 18->{
+                if(elapsed<.5)return "screens";
+                ui.click(ui.W/2,(ui.H-466)/2+75+5*43);stage=19;since=t;
+            }
+            case 19->{
+                if(elapsed<.5)return "screens";
+                ui.click(ui.W-164,209);ui.release(ui.W-164,209);stage=12;since=t;
+            }
             default->{if(elapsed>2){mc.setScreen(null);return "end";}}
         }
         return "switch";

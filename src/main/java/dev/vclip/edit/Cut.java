@@ -29,7 +29,18 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         SHADOWS(-100,100,0), HIGHLIGHTS(-100,100,0), RED(-100,100,0), GREEN(-100,100,0), BLUE(-100,100,0),
         OPACITY(0,100,100), GRAIN(0,70,0), PIXEL_SIZE(0,64,0), DISTORTION(-100,100,0),
         PAN(-100,100,0), BASS(-15,15,0), MID(-15,15,0), TREBLE(-15,15,0), COMPRESSOR(1,12,1),
-        GATE(0,100,0), ECHO(0,80,0);
+        GATE(0,100,0), ECHO(0,80,0),
+        LIFT(-100,100,0), GAIN(0,300,100), OFFSET(-100,100,0), PIVOT(0,100,50),
+        BLACKS(-100,100,0), WHITES(-100,100,0),
+        RED_LOW(0,100,25), RED_MID(0,100,50), RED_HIGH(0,100,75),
+        GREEN_LOW(0,100,25), GREEN_MID(0,100,50), GREEN_HIGH(0,100,75),
+        BLUE_LOW(0,100,25), BLUE_MID(0,100,50), BLUE_HIGH(0,100,75),
+        RED_HUE(-180,180,0), YELLOW_HUE(-180,180,0), GREEN_HUE(-180,180,0),
+        CYAN_HUE(-180,180,0), BLUE_HUE(-180,180,0), MAGENTA_HUE(-180,180,0),
+        RED_SAT(-100,100,0), YELLOW_SAT(-100,100,0), GREEN_SAT(-100,100,0),
+        CYAN_SAT(-100,100,0), BLUE_SAT(-100,100,0), MAGENTA_SAT(-100,100,0),
+        LOW_ANGLE(0,359,0), LOW_AMOUNT(0,100,0), MID_ANGLE(0,359,0), MID_AMOUNT(0,100,0),
+        HIGH_ANGLE(0,359,0), HIGH_AMOUNT(0,100,0);
         public final int min,max,initial;
         Param(int a,int b,int c){min=a;max=b;initial=c;}
     }
@@ -56,11 +67,15 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
                     &&value>=param.min&&value<=param.max,"Invalid animation point");
         }
     }
-    public record Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings,List<Key> keys,int group) {
+    public record Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings,List<Key> keys,int group,Luts.Look look) {
+        public Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings,List<Key> keys,int group){
+            this(source,lane,start,offset,length,settings,keys,group,null);
+        }
+        public Part withLook(Luts.Look next){return new Part(source,lane,start,offset,length,settings,keys,group,next);}
         public Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings,List<Key> keys){
             this(source,lane,start,offset,length,settings,keys,0);
         }
-        public Part link(int id){return new Part(source,lane,start,offset,length,settings,keys,id);}
+        public Part link(int id){return new Part(source,lane,start,offset,length,settings,keys,id,look);}
         public Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings){
             this(source,lane,start,offset,length,settings,List.of());
         }
@@ -90,19 +105,19 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             boolean removed=points.removeIf(k->k.param==param&&k.tick==tick);
             if(value!=null)points.add(new Key(param,tick,value,curve));
             else require(removed,"No point at this frame");
-            return new Part(source,lane,start,offset,length,settings,points,group);
+            return new Part(source,lane,start,offset,length,settings,points,group,look);
         }
         public Part clear(Param param){
-            return new Part(source,lane,start,offset,length,settings,keys.stream().filter(k->k.param!=param).toList(),group);
+            return new Part(source,lane,start,offset,length,settings,keys.stream().filter(k->k.param!=param).toList(),group,look);
         }
         public long timeline(Key k){return start+Math.round((k.tick-offset)*100./value(Param.SPEED));}
         public long end(){return start+length;}
         public int value(Param p){return settings.getOrDefault(p,p.initial);}
         public long sourceAt(long time){return offset+Math.round((time-start)*value(Param.SPEED)/100.);}
-        public Part place(int target,long time){return new Part(source,target,time,offset,length,settings,keys,group);}
+        public Part place(int target,long time){return new Part(source,target,time,offset,length,settings,keys,group,look);}
         public Part range(long in,long out){
             require(in>=start&&out<=end()&&in<out,"Move the playhead inside the selection");
-            return new Part(source,lane,in,sourceAt(in),out-in,settings,keys,group);
+            return new Part(source,lane,in,sourceAt(in),out-in,settings,keys,group,look);
         }
         public Part adjust(Param p,int v){
             require(v>=p.min&&v<=p.max,"Choose "+p.min+" to "+p.max);
@@ -110,7 +125,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             values.putAll(settings);
             if(v==p.initial)values.remove(p);else values.put(p,v);
             long len=p==Param.SPEED?Math.round(length*value(p)/(double)v):length;
-            return new Part(source,lane,start,offset,len,values,keys,group);
+            return new Part(source,lane,start,offset,len,values,keys,group,look);
         }
     }
     private static void require(boolean test,String msg){if(!test)throw new IllegalArgumentException(msg);}
@@ -244,7 +259,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     }
     // Shift the source in-point at the segment's playback rate, including extensions.
     private static Part span(Part p,long start,long end){
-        return new Part(p.source,p.lane,start,p.sourceAt(start),end-start,p.settings,p.keys,p.group);
+        return new Part(p.source,p.lane,start,p.sourceAt(start),end-start,p.settings,p.keys,p.group,p.look);
     }
     public enum Tool { Slip, Roll, Slide, ExtendStart, ExtendEnd }
     public Cut precision(int index,Tool tool,long frames){
@@ -254,7 +269,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         long delta=frames*frame();
         var all=new ArrayList<>(parts);
         switch(tool){
-            case Slip->all.set(index,new Part(p.source,p.lane,p.start,p.sourceAt(p.start+delta),p.length,p.settings,p.keys,p.group));
+            case Slip->all.set(index,new Part(p.source,p.lane,p.start,p.sourceAt(p.start+delta),p.length,p.settings,p.keys,p.group,p.look));
             case ExtendStart->all.set(index,span(p,p.start+delta,p.end()));
             case ExtendEnd->all.set(index,span(p,p.start,p.end()+delta));
             case Roll,Slide->{
@@ -276,9 +291,9 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         var p=parts.get(index);
         for(int i=0;i<parts.size();i++){
             var q=parts.get(i);
-            if(p.lane==q.lane&&p.end()==q.start&&p.source.equals(q.source)&&p.settings.equals(q.settings)&&p.group==q.group&&p.keys.equals(q.keys)
+            if(p.lane==q.lane&&p.end()==q.start&&p.source.equals(q.source)&&p.settings.equals(q.settings)&&Objects.equals(p.look,q.look)&&p.group==q.group&&p.keys.equals(q.keys)
                     &&p.sourceAt(p.end())==q.offset){
-                var merged=new Part(p.source,p.lane,p.start,p.offset,p.length+q.length,p.settings,p.keys,p.group);
+                var merged=new Part(p.source,p.lane,p.start,p.offset,p.length+q.length,p.settings,p.keys,p.group,p.look);
                 return replace(i).replace(index-(i<index?1:0),merged);
             }
         }

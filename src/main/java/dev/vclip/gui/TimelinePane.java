@@ -25,6 +25,10 @@ final class TimelinePane {
     }
     private void pick(int index,boolean multi){
         sync();
+        if(session.beforeGrade&&(index!=session.selected||multi)){
+            session.beforeGrade=false;
+            session.preview(false);
+        }
         var linked=selection.members(index);
         if(multi&&picked.contains(index)){
             picked.removeAll(linked);
@@ -230,6 +234,10 @@ final class TimelinePane {
             ui.choose("Visible tracks",pages,pages.get(bank/4),choice->{
                 int index=pages.indexOf(choice);
                 if(index==size)session.apply(c.moreTracks());
+                if(session.beforeGrade){
+                    session.beforeGrade=false;
+                    session.preview(false);
+                }
                 bank=index*4;
                 session.selected=-1;
                 for(int i=0;i<c.parts().size();i++){

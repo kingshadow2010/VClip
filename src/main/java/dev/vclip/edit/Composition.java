@@ -105,21 +105,7 @@ final class Composition {
                 int w=Math.max(2,width*p.value(SCALE)/200*2),h=Math.max(2,height*p.value(SCALE)/200*2);
                 chain.add("scale="+w+":"+h+":force_original_aspect_ratio=decrease:force_divisible_by=2");
                 chain.add("setsar=1");
-                if(p.value(BRIGHTNESS)!=0||p.value(CONTRAST)!=100||p.value(SATURATION)!=100||p.value(GAMMA)!=100)
-                    chain.add("eq=brightness="+factor(p,BRIGHTNESS)+":contrast="+factor(p,CONTRAST)+
-                            ":saturation="+factor(p,SATURATION)+":gamma="+factor(p,GAMMA));
-                if(p.value(EXPOSURE)!=0)chain.add("exposure=exposure="+factor(p,EXPOSURE));
-                if(p.value(HUE)!=0)chain.add("hue=h="+p.value(HUE));
-                if(p.value(SHADOWS)!=0||p.value(HIGHLIGHTS)!=0){
-                    String low=factor(p,SHADOWS),high=factor(p,HIGHLIGHTS);
-                    chain.add("colorbalance=rs="+low+":gs="+low+":bs="+low+":rh="+high+":gh="+high+":bh="+high);
-                }
-                if(p.value(TEMPERATURE)!=0||p.value(TINT)!=0||p.value(RED)!=0||p.value(GREEN)!=0||p.value(BLUE)!=0){
-                    double warm=p.value(TEMPERATURE)/200.;
-                    chain.add("colorchannelmixer=rr="+Math.max(0,1+warm+p.value(RED)/100.)+
-                        ":gg="+Math.max(0,1-p.value(TINT)/200.+p.value(GREEN)/100.)+
-                        ":bb="+Math.max(0,1-warm+p.value(BLUE)/100.));
-                }
+                Grade.filters(p,chain);
                 if(p.value(PIXEL_SIZE)>1)chain.add("pixelize=w="+p.value(PIXEL_SIZE)+":h="+p.value(PIXEL_SIZE));
                 if(p.value(DISTORTION)!=0)chain.add("lenscorrection=k1="+factor(p,DISTORTION));
                 if(p.value(GRAIN)>0)chain.add("noise=alls="+p.value(GRAIN)+":allf=t+u:all_seed=42");

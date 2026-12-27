@@ -106,6 +106,14 @@ Click a lane name to link its controls to another track. The next lock, mute or 
 
 Timeline pictures identify source footage. When the file has audio, the strip also shows pre-mix sample peaks aligned with source trims and speed. Up to twelve distinct sources on screen get details at a time. Silence draws no peaks. These are source previews, so volume edits and effects do not change the strip.
 
+### Grade a video layer
+
+1. Select a picture or video and open **Color**. Use the menu above the sliders to switch between primaries, light, tonal range, white balance, channels and vignette, RGB curves, hue sectors and three tint wheels. Drag to change a setting. Release to update the frame and save one undo step. Click a numeric value for exact input.
+2. Each RGB curve has editable output values at 25%, 50% and 75% input. The endpoints stay fixed. The warm and cool controls target six color sectors. Drag a wheel away from its center to increase the tint. **Bypass** previews the selected layer without its grade. **Reset grade** removes its color adjustments and LUT. Undo restores them. Bypass never changes the export.
+3. Choose **RGB parade**, **Histogram**, **Waveform** or **Vectorscope** above the left plot. These plots sample the composited preview, including other visible layers and any preview proxy. The histogram uses logarithmic counts. Use them as a guide, especially at lower preview resolutions.
+4. To use a local preset, select **3D LUT → Open inbox**, copy a .cube file there and choose **Import**. The supported input is a 2–33 point RGB 3D table, up to 2 MiB, with a 0–1 domain. Import applies it before the other adjustments. **Library** reuses imported tables. **Remove** detaches one from the selected clip. Each list shows up to 256 files.
+5. Back up the vclip/luts folder in the game working directory with your projects. Removing the original from the inbox is safe after import. Removing or changing a managed copy can prevent a project from opening. Restore that copy or reimport the unchanged original under the same name.
+
 ## Reopen and recover work
 
 **Save as** creates a named copy. Use **Media library → Projects** to reopen a project. Photo entries have a Photo prefix. Both editors write a separate recovery copy after a quiet interval. After a crash, look for **Recovery** followed by a session identifier and save the recovered work under a new name. Recovery does not include source files.

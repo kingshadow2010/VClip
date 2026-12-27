@@ -11,14 +11,17 @@ import static dev.vclip.gui.Canvas.*;
 final class VideoWorkspace {
     private final Studio ui;
     private final MediaDock bin;
+    private final ColorPanel color;
     private int inspectorWidth,binWidth,resizing;
     void drag(int x,int y){
+        if(color.drag(x,y))return;
         if(resizing==0){ruler.drag(x,y);return;}
         if(resizing==1)inspectorWidth=Math.clamp(ui.W-x-16,230,Math.min(400,ui.W/3));
         else binWidth=Math.clamp(x-16,205,Math.min(336,ui.W/4));
         ui.dirty=true;
     }
     void release(){
+        color.release();
         resizing=0;
         ruler.release();
     }
@@ -53,13 +56,14 @@ final class VideoWorkspace {
         this.ui=ui;bin=new MediaDock(ui);
         s=new VideoSession(ui.engine.library,cut,name,ui.engine.settings());
         ruler=new TimelinePane(ui,s);
+        color=new ColorPanel(ui,s);
         loadProfile();
     }
     private boolean wasPlaying,wasWriting;
     boolean idle(){
         return !ruler.waiting&&!bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
     }
-    boolean redraw(){return ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
+    boolean redraw(){return s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
                 wasRunning!=s.export.running||!lastStatus.equals(s.status);}
     boolean exit(){
         if(full){full=false;return false;}
@@ -261,7 +265,7 @@ final class VideoWorkspace {
         ui.round(16,57,w-32,35,9,NAV);
         for(var tab:Mode.values()){
             int x=16+tab.ordinal()*step;
-            boolean hot=ui.hit(x,57,step,35,tab.name(),()->mode=tab);
+            boolean hot=ui.hit(x,57,step,35,tab.name(),()->{if(tab!=Mode.Color)color.finishCompare();mode=tab;});
             if(hot||mode==tab)ui.round(x+1,58,step-2,33,8,mode==tab?FIELD:LINE);
             int offset=x+(step-ui.length(tab.name(),13,true)-24)/2;
             ui.icon(icons[tab.ordinal()],offset,66,16,mode==tab?LILAC:SUB);
@@ -270,9 +274,10 @@ final class VideoWorkspace {
         }
         bin.waiting=false;
         int monitor=16;
-        if(w>=1130||mode==Mode.Media){
+        if(w>=1130||mode==Mode.Media||mode==Mode.Color){
             int size=Math.clamp(binWidth==0?w/5:binWidth,205,Math.min(336,w/4));
-            bin.draw(size,bottom,this::insert);
+            if(mode==Mode.Color)color.scope(shown==null?null:shown.image(),size,bottom);
+            else bin.draw(size,bottom,this::insert);
             handle(16+size,bottom,2);
             monitor+=size+10;
         }
@@ -280,6 +285,7 @@ final class VideoWorkspace {
         picture(monitor,100,start-monitor-10,bottom-100);
         ui.panel(start,100,pane,bottom-100);
         left=start+12;wide=pane-24;row=136;
+        if(mode==Mode.Color){color.draw(left,wide,bottom);return;}
         boolean video=p!=null&&video(p.lane()), sound=p!=null&&p.source().audio();
         String title=switch(mode){
             case Media->"SOURCE BIN";case Cut->"PRECISION CUT";case Edit->"INSPECTOR";
@@ -333,12 +339,6 @@ final class VideoWorkspace {
                 tool("Layer motion",video?()->animate(p):null);
                 tool("Insert overlay",this::add);
             }
-            case Color->{
-                tool("Light",video?()->params("Light",EXPOSURE,BRIGHTNESS,CONTRAST,GAMMA):null);
-                tool("Tonal range",video?()->params("Tone",HIGHLIGHTS,SHADOWS):null);
-                tool("White balance & hue",video?()->params("Color",TEMPERATURE,TINT,HUE,SATURATION):null);
-                tool("RGB channels",video?()->params("Channel gains",Param.RED,GREEN,BLUE):null);
-            }
             case Audio->{
                 tool("Level, balance & echo",sound?()->params("Mix",VOLUME,PAN,ECHO):null);
                 tool("Dynamics & cleanup",sound?()->params("Dynamics",NOISE_REDUCTION,GATE,COMPRESSOR):null);
@@ -364,6 +364,7 @@ final class VideoWorkspace {
         }
     }
     void draw(){
+        if(ui.modal==null)s.receive();
         loadProfile();
         int w=ui.W,h=ui.H,top=h-216;
         var frame=s.player.frame;

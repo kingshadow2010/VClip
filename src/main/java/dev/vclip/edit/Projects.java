@@ -64,7 +64,9 @@ public record Projects(Path folder) {
     }
     public static Map<Cut.Source,Path> resolve(Cut cut,List<Storage.Entry> entries)throws IOException{
         Map<Cut.Source,Path> sources=new HashMap<>();
+        var verified=new HashSet<Luts.Look>();
         for(var p:cut.parts()){
+            if(p.look()!=null&&verified.add(p.look()))Luts.verify(p.look());
             var s=p.source();
             if(sources.containsKey(s))continue;
             var e=entries.stream().filter(f->f.path().toString().equals(s.path())&&f.bytes()==s.bytes()

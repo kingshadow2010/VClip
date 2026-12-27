@@ -153,6 +153,82 @@ class MovieTest {
         await(()->player.cached==null);
         assertEquals(media.getFirst(),Storage.inspect(media.getFirst().path()));
     }
+    @Test void lookSurvivesEditingPreviewAndDelivery()throws Exception{
+        var input=Files.createTempFile(Luts.inbox(),"look-", ".cube");
+        Luts.Look look=null;
+        try(var player=new Monitor();var job=new MovieExport()){
+            Files.writeString(input,LutsTest.BLACK);
+            look=Luts.install(input);
+            var part=cut.parts().getFirst().withLook(look).range(0,SECOND);
+            var project=cut.replace(0,part).split(0,SECOND/2);
+            assertEquals(look,project.parts().getLast().look());
+            assertNull(Grade.reset(part).look());
+            var store=new Projects(root);
+            store.write("Look",project,false);
+            project=store.read("Look");
+            assertEquals(look,project.join(0).parts().getFirst().look());
+            var error=new AtomicReference<String>();
+            player.request(tools,media,project,0,320,false,error::set);
+            await(()->!player.loading);
+            assertNull(error.get());
+            assertEquals(0,player.frame.image().getRGB(150,80)&0xffffff);
+            var done=new AtomicReference<Path>();
+            job.start(tools,media,project,new MovieExport.Profile(320,180,30,4,128,false),root,"look",done::set);
+            await(()->!job.running);
+            assertNotNull(done.get(),job.status);
+            var png=root.resolve("look.png");
+            Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-i",done.get().toString(),
+                "-frames:v","1",png.toString()),15);
+            assertEquals(0,javax.imageio.ImageIO.read(png.toFile()).getRGB(150,80)&0xffffff);
+        }finally{
+            Files.deleteIfExists(input);
+            if(look!=null)Files.deleteIfExists(look.path());
+        }
+    }
+    @Test void previewGradeMatchesDecodedExport()throws Exception{
+        var p=cut.parts().getFirst().range(0,SECOND);
+        var source=cut.replace(0,p);
+        var graded=p.adjust(Param.LIFT,12).adjust(Param.GAIN,110).adjust(Param.OFFSET,-5)
+                .adjust(Param.RED_MID,85).adjust(Param.BLUE_HIGH,60).adjust(Param.BLACKS,-20)
+                .adjust(Param.WHITES,-15).adjust(Param.PIVOT,25).adjust(Param.CONTRAST,120)
+                .adjust(Param.LOW_AMOUNT,20).adjust(Param.MID_ANGLE,120).adjust(Param.MID_AMOUNT,18)
+                .adjust(Param.HIGH_AMOUNT,35).adjust(Param.RED_HUE,22).adjust(Param.GREEN_SAT,-70);
+        var project=source.replace(0,graded);
+        assertEquals(source,Grade.bypass(project,0));
+        assertEquals(80,Grade.reset(graded.adjust(Param.SCALE,80)).value(Param.SCALE));
+        var store=new Projects(root);
+        store.write("Grade",project,false);
+        assertEquals(project,store.read("Grade"));
+        try(var player=new Monitor();var job=new MovieExport()){
+            var error=new AtomicReference<String>();
+            player.request(tools,media,source,0,320,false,error::set);
+            await(()->!player.loading);
+            assertNull(error.get());
+            var before=player.frame.image();
+            player.request(tools,media,project,0,320,false,error::set);
+            await(()->!player.loading);
+            assertNull(error.get());
+            var after=player.frame.image();
+            var done=new AtomicReference<Path>();
+            job.start(tools,media,project,new MovieExport.Profile(320,180,30,4,128,false),root,"grade",done::set);
+            await(()->!job.running);
+            assertNotNull(done.get(),job.status);
+            var png=root.resolve("grade.png");
+            Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-i",done.get().toString(),
+                "-frames:v","1",png.toString()),15);
+            var decoded=javax.imageio.ImageIO.read(png.toFile());
+            long difference=0,loss=0;
+            for(int y=0;y<180;y++)for(int x=0;x<320;x++)for(int n=0;n<=16;n+=8){
+                int value=(after.getRGB(x,y)>>n)&255;
+                difference+=Math.abs(value-((before.getRGB(x,y)>>n)&255));
+                loss+=Math.abs(value-((decoded.getRGB(x,y)>>n)&255));
+            }
+            double samples=320*180*3;
+            System.out.printf("Grade change %.2f, encode error %.2f%n",difference/samples,loss/samples);
+            assertTrue(difference/samples>12);
+            assertTrue(loss/samples<6);
+        }
+    }
     @Test void stackedGradeAndAudioProcessRealMedia()throws Exception{
         var part=cut.parts().getFirst();
         for(var k:List.of(Param.EXPOSURE,Param.HUE,Param.TEMPERATURE,Param.TINT,Param.SHADOWS,Param.HIGHLIGHTS,

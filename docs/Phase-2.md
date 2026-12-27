@@ -78,3 +78,21 @@ Opening a new graph may cause a playback pause. Stateful filters such as echo an
 Source thumbnails share the library cache. A single cancellable FFmpeg worker decodes up to twelve visible sources in sequence. A 20 ms stereo peak envelope uses at most 180,000 bytes per hour of audio. Sixteen cached envelopes consume at most 2.75 MiB of peak data per editor. Closing the editor cancels analysis. A waveform failure has its own warning. The thumbnail identifies the source asset rather than a frame at the in-point.
 
 Automated checks include planning 256 segments over one hour at seven output rates, round-trip JSON, 30-cut playback and MP4 decode, mute gaps, batch cancellation, group drag, lock and collision rejection, blade clicks, deleting the last clip and undoing it. The hour check covers scheduling, not an hour of real-time playback. Track groups link controls and clip groups link selection. Trims remain local. Nesting and multi-frame filmstrips remain open.
+
+## Stage 4 · color
+
+The color workspace uses a shared typed FFmpeg chain for preview and delivery. Controls include lift, gamma, gain, offset, pivoted contrast, black and white trims, three tint wheels and six hue sectors. RGB curves use three fixed input positions. These are display-referred corrections with no managed wide-gamut or HDR pipeline. Slider and wheel moves commit once on release. Numeric controls allow precise adjustments. Bypass affects only the current monitor selection.
+
+The left scope samples the scaled output. A histogram, luma waveform, RGB parade and vectorscope reuse a single plot buffer. These are qualitative tools. Decimation, YUV conversion, monitor size and proxies can affect the readings.
+
+3D LUTs come from a local inbox. The importer bounds file size and table dimensions, checks finite components and row count, then writes normalized data under a content-derived name. Only a fixed directory and 64 hexadecimal digits can enter the filter path. Project resolution verifies the managed file. Sources and user-supplied paths stay out of filter syntax. LUTs must travel with the project. The library does not remove managed files automatically.
+
+Integration evidence covers preview, project persistence, bypass, grade reset, file validation and FFmpeg delivery. A 320 × 180 test-pattern frame changed by 29.28 mean absolute RGB levels after grading. The decoded H.264 output differed from the graded monitor by 0.23 levels on average. A separate black 2³ LUT survived a split, project reload and join and produced black samples in the monitor and decoded MP4. This is a small SDR sample, not a general color-accuracy guarantee.
+
+### Captures in Minecraft 1.21.11
+
+The benchmark instance opened a five-second forest recording. The tutorial and small replay counter are part of the source video. The first frame shows primaries at 1280 × 720. The second shows a midtone tint at 257 degrees and 21% strength after switching to 1920 × 1080.
+
+![Color primaries and parade at 720p](media/studio-grade-720.png)
+
+![Midtones wheel and parade at 1080p](media/studio-grade-1080.png)

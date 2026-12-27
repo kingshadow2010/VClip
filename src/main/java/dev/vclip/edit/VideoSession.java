@@ -17,6 +17,7 @@ public final class VideoSession implements AutoCloseable {
     public final Waveforms waves=new Waveforms();
     public int selected;
     public long time;
+    public boolean beforeGrade;
     public int resolution=640;
     private String recovery;
     public volatile String name,status="";
@@ -48,7 +49,7 @@ public final class VideoSession implements AutoCloseable {
     public void preview(boolean play){
         long end=cut().duration();
         if(play&&time>=end-cut().frame())time=0;
-        player.request(tools,library.media,cut(),Math.min(time,Math.max(0,end-cut().frame())),resolution,play,
+        player.request(tools,library.media,beforeGrade?Grade.bypass(cut(),selected):cut(),Math.min(time,Math.max(0,end-cut().frame())),resolution,play,
                 message->status=message);
     }
     public void seek(long t){
@@ -66,6 +67,7 @@ public final class VideoSession implements AutoCloseable {
         update();
     }
     private void update(){
+        beforeGrade=false;
         status="";
         selected=Math.clamp(selected,-1,cut().parts().size()-1);
         seek(time);
@@ -99,6 +101,29 @@ public final class VideoSession implements AutoCloseable {
             }catch(Exception e){report("Project save failed",e);}
             finally{writing=false;}
         });
+    }
+    /** Serialize inspector file requests with project I/O. Only the UI thread applies edits. */
+    private volatile Runnable result;
+    private boolean reading;
+    public <T> void inspect(Callable<T> work,Consumer<T> apply){
+        if(reading)return;
+        reading=true;
+        status="Reading local files…";
+        files.execute(()->{
+            try{
+                T value=work.call();
+                result=()->{status="";apply.accept(value);};
+            }catch(Exception e){result=()->report("Cannot load file",e);}
+        });
+    }
+    public boolean ready(){return result!=null;}
+    public void receive(){
+        Runnable action=result;
+        if(action!=null){
+            result=null;
+            reading=false;
+            action.run();
+        }
     }
     public void close(){
         waves.close();
