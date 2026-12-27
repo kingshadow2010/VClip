@@ -7,12 +7,18 @@ import java.util.List;
 
 /** A retained hit map and a cached, high DPI drawing surface. Coordinates are design pixels. */
 abstract class Canvas {
-    static final int BG=0x0d0f12, NAV=0x131518, CARD=0x191c20, FIELD=0x262b31, LINE=0x30353a,
-        INK=0xf5f7f9, SUB=0xbac1c8, MUTED=0x99a2ac, PURPLE=0x345043, LILAC=0xbaf65a,
+    static final int BG=0x0d0f12, NAV=0x14161a, CARD=0x191c21, FIELD=0x282d34, LINE=0x30343b,
+        INK=0xf5f7f9, SUB=0xc4cad2, MUTED=0xa0aab7, PURPLE=0x345043, LILAC=0xbaf65a,
         MINT=0x5be3c3, RED=0xff8793;
     Graphics2D g;
     int accent=LILAC;
     private long hoverSince;
+    private double sx,sy;
+    private double pixel(double value,double scale){return Math.rint(value*scale)/scale;}
+    void rule(int x,int y,int w,int color){
+        g.setColor(new Color(color));
+        g.fill(new Rectangle2D.Double(pixel(x,sx),pixel(y,sy),pixel(x+w,sx)-pixel(x,sx),1/sy));
+    }
     private boolean tooltipPending;
     boolean tooltipDue(){return tooltipPending&&System.nanoTime()-hoverSince>=350000000L;}
     static int blend(int a,int b,double p){
@@ -51,6 +57,8 @@ abstract class Canvas {
 
     void begin(Graphics2D draw, int mouseX,int mouseY) {
         g=draw; mx=mouseX; my=mouseY;
+        var transform=g.getTransform();
+        sx=transform.getScaleX();sy=transform.getScaleY();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
@@ -81,7 +89,7 @@ abstract class Canvas {
         hits.add(new Hit(box,action));
         if(!box.contains(mx,my)) return false;
         hover=x+"-"+y;
-        if(!hover.equals(previous)){changed=System.nanoTime(); animateUntil=changed+125000000L;}
+        if(!hover.equals(previous)&&previous.isEmpty())changed=System.nanoTime();
         tip=hint;
         return true;
     }
@@ -95,12 +103,16 @@ abstract class Canvas {
         tooltipPending=false;
         if(focus>=0 && focus<hits.size()){
             var a=hits.get(focus).area;
-            g.setColor(new Color(MINT));
+            g.setColor(new Color(accent));
             g.setStroke(new BasicStroke(2));
             g.drawRoundRect(a.x-2,a.y-2,a.width+4,a.height+4,16,16);
             return;
         }
-        if(!hover.equals(previous))hoverSince=System.nanoTime();
+        // Only animate the topmost hit, even when an icon sits inside a clickable card.
+        if(!hover.equals(previous)){
+            hoverSince=changed=System.nanoTime();
+            animateUntil=Math.max(animateUntil,changed+125000000L);
+        }
         tooltipPending=!tip.isEmpty()&&System.nanoTime()-hoverSince<350000000L;
         if(tip.isEmpty()||tooltipPending)return;
         int w=Math.min(length(tip,13,false)+24,W-40);
@@ -112,9 +124,9 @@ abstract class Canvas {
         g.setColor(new Color(color==LILAC?accent:color)); g.fillRoundRect(x,y,w,h,r*2,r*2);
     }
     void panel(int x,int y,int w,int h){
-        round(x,y+2,w,h,15,0x0c0d12);
-        round(x,y,w,h,15,LINE);
-        round(x+1,y+1,w-2,h-2,14,CARD);
+        round(x,y+3,w,h,14,0x090a0c);
+        round(x,y,w,h,14,LINE);
+        round(x+1,y+1,w-2,h-2,13,CARD);
     }
     void dot(int x,int y,int d,int c){g.setColor(new Color(c));g.fillOval(x-d/2,y-d/2,d,d);}
     Font font(int size,boolean bold){
@@ -132,7 +144,8 @@ abstract class Canvas {
             while(l<r){int mid=(l+r+1)/2;if(m.stringWidth(s.substring(0,mid)+"…")<=max)l=mid;else r=mid-1;}
             s=s.substring(0,l)+"…";
         }
-        g.setColor(new Color(c==LILAC?accent:c));g.drawString(s,x,cy+(m.getAscent()-m.getDescent())/2);
+        g.setColor(new Color(c==LILAC?accent:c));g.drawString(s,(float)pixel(x,sx),
+                (float)pixel(cy+(m.getAscent()-m.getDescent())*.5,sy));
     }
     void center(String s,int x,int cy,int w,int size,int c,boolean bold){
         text(s,x+Math.max(0,(w-length(s,size,bold))/2),cy,size,c,bold,w);
@@ -155,10 +168,18 @@ abstract class Canvas {
         g.draw(line);
     }
     void icon(String id,int x,int y,int size,int c){
-        var transform=g.getTransform();g.translate(x,y);g.scale(size/24.,size/24.);
+        var transform=g.getTransform();g.translate(pixel(x,sx),pixel(y,sy));
+        double edge=Math.rint(size*Math.min(sx,sy));
+        g.scale(edge/(24*sx),edge/(24*sy));
         var stroke=g.getStroke();
         g.setColor(new Color(c==LILAC?accent:c));g.setStroke(new BasicStroke(1.85f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
         switch(id){
+            case "expand" -> {g.drawRoundRect(2,4,20,16,4,4);path(9,5,9,19);}
+            case "check" -> path(4,12,10,18,21,6);
+            case "list" -> {for(int i=5;i<=19;i+=7){path(3,i,4,i);path(9,i,21,i);}}
+            case "refresh" -> {g.drawArc(3,3,18,18,45,282);path(19,2,19,7,14,7);}
+            case "time" -> {g.drawOval(2,2,20,20);path(12,6,12,12,16,14);}
+            case "external" -> {path(12,4,20,4,20,12);path(20,4,9,15);path(7,5,4,5,4,20,19,20,19,17);}
             case "favorite" -> path(12,2,15,9,22,9,17,14,18,21,12,18,6,21,7,14,2,9,9,9,12,2);
             case "camera" -> {path(2,7,7,7,9,4,15,4,17,7,22,7,22,20,2,20,2,7);g.drawOval(8,9,8,8);}
             case "about" -> {g.drawOval(2,2,20,20);g.fillOval(11,6,3,3);path(10,12,12,12,12,17,14,17);}

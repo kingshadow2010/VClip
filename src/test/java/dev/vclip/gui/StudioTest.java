@@ -261,6 +261,14 @@ class StudioTest {
         }
     }
 
+    @Test void nativePixelsAtFractionalGuiBounds(){
+        for(int pixels:new int[]{720,768,1080,1280,1366,1920,2160,2560,3840}){
+            for(int scale=1;scale<=6;scale++){
+                int units=Math.ceilDiv(pixels,scale);
+                assertEquals(pixels,Surface.projection(pixels,units,scale)*units*scale,.001);
+            }
+        }
+    }
     @Test void keyboardAndSurface() throws Exception {
         var cfg=new Settings();
         cfg.recordingEnabled=false;

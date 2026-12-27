@@ -25,6 +25,7 @@ public final class Dashboard extends Screen {
     private final Keys keys;
     private BufferedImage image;
     private DynamicTexture texture;
+    private java.nio.IntBuffer pixels;
     private int logicalWidth,logicalHeight,lastX,lastY;
     private long next,nextHover;
     private boolean takingShot;
@@ -78,7 +79,7 @@ public final class Dashboard extends Screen {
     }
     private void releaseTexture(){
         releaseVideo();
-        if(texture!=null){minecraft.getTextureManager().release(TEXTURE);texture=null;image=null;}
+        if(texture!=null){minecraft.getTextureManager().release(TEXTURE);texture=null;image=null;pixels=null;}
     }
     private int x(double p){return (int)(p*logicalWidth/width);}
     private int y(double p){return (int)(p*logicalHeight/height);}
@@ -102,6 +103,7 @@ public final class Dashboard extends Screen {
             image=new BufferedImage(tw,th,BufferedImage.TYPE_INT_ARGB);
             texture=new DynamicTexture("VClip",tw,th,false);
             minecraft.getTextureManager().register(TEXTURE,texture);
+            pixels=MemoryUtil.memIntBuffer(texture.getPixels().getPointer(),tw*th);
             next=0;
         }
         int px=x(mouseX),py=y(mouseY);
@@ -118,15 +120,21 @@ public final class Dashboard extends Screen {
                 int c=data[i];
                 data[i]=(c&0xff00ff00)|((c&255)<<16)|((c>>16)&255);
             }
-            MemoryUtil.memIntBuffer(texture.getPixels().getPointer(),data.length).put(data);
+            pixels.clear().put(data);
             texture.upload();
             next=now+250000000L;
             nextHover=now+33333333L;
             lastX=px;lastY=py;
         }
+        // GuiRenderer projects against physical size / GUI scale, while Screen dimensions
+        // round up. Cancel that rounding for both the dashboard and the monitor overlay.
+        var pose=graphics.pose();
+        pose.pushMatrix();
+        pose.scale(Surface.projection(pw,width,win.getGuiScale()),Surface.projection(ph,height,win.getGuiScale()));
         graphics.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height,tw,th,tw,th);
         if(ui.movie!=null&&ui.movie.overlay())blitVideo(graphics,ui.movie);
         else if(program!=null){releaseVideo();next=0;}
+        pose.popMatrix();
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
         if(e.button()==1)ui.context(x(e.x()),y(e.y()));
