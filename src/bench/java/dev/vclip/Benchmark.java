@@ -149,16 +149,26 @@ public final class Benchmark implements ClientModInitializer {
                         switch(page) {
                             case 8 -> tap(d,29,593);
                             case 9,14 -> tap(d,29,80);
-                            case 10 -> tap(d,904,310);
-                            case 15 -> tap(d,904,85);
-                            case 11,16 -> tap(d,378,381);
-                            case 12,17 -> tap(d,640,311);
-                            case 13,18 -> d.onClose();
+                            case 10 -> tap(d,29,404);
+                            case 15 -> tap(d,29,134);
+                            case 11 -> tap(d,378,381);
+                            case 16 -> tap(d,186,146);
+                            case 12 -> tap(d,640,311);
+                            case 17 -> tap(d,640,336);
+                            case 18 -> tap(d,29,80);
+                            case 13 -> d.onClose();
                         }
+                    } else if(page<=21&&Boolean.getBoolean("vclip.uiBench")){
+                        if(page==19)tap(d,29,80);
+                        int width=new int[]{1366,1920,2560}[page-19];
+                        int height=new int[]{768,1080,1440}[page-19];
+                        mc.options.guiScale().set(page-18);
+                        org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(),width,height);
+                        mc.resizeDisplay();
                     } else {d.onClose();stage++;}
                     // Give cold, external decoders time to present a frame before taking the review capture.
                     nextPage=now+switch(page){
-                        case 9,12 -> 3_000_000_000L;
+                        case 9,12,19,20,21 -> 3_000_000_000L;
                         case 17 -> 8_000_000_000L;
                         default -> 1_300_000_000L;
                     };

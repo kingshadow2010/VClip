@@ -18,7 +18,7 @@ class StudioTest {
         try{ui.draw(g,image.getWidth(),image.getHeight(),0,0,"F8");}finally{g.dispose();}
     }
     private void click(int x,int y){render();ui.click(x,y);}
-    private void page(int i){click(29,switch(i){case 0->80;case 1->134;case 5->image.getHeight()-188;case 6->image.getHeight()-34;case 7->image.getHeight()-127;default->242+54*(i-2);});assertEquals(i,ui.page);}
+    private void page(int i){click(29,switch(i){case 0->80;case 1->134;case 5->image.getHeight()-188;case 6->image.getHeight()-34;case 7->image.getHeight()-127;default->image.getHeight()==600?232+44*(i-2):242+54*(i-2);});assertEquals(i,ui.page);}
     private void type(int y,String value) {
         click(1100,y);
         assertTrue(ui.editing(),"Missing editor at "+y);
@@ -207,7 +207,7 @@ class StudioTest {
             click(1030,685);
             assertFalse(ui.edited);
             assertEquals(30,ui.draft.fps);
-            click(933,85);assertEquals(1,ui.page);
+            click(843,417);assertEquals(1,ui.page);
             click(74,27);assertEquals(0,ui.page);
             click(107,27);assertEquals(1,ui.page);
             page(0);
@@ -215,12 +215,12 @@ class StudioTest {
             ui.input("house");ui.submit();assertEquals(1,ui.page);
             page(0);render();
             ui.wheel(-1);assertTrue(ui.scroll>0);
-            click(1180,188);assertEquals(2,ui.page);assertEquals(0,ui.scroll);
+            click(1122,85);assertEquals(2,ui.page);assertEquals(0,ui.scroll);
             image=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
             page(0);render();
             for(int i=0;i<20;i++)ui.wheel(-1);
             render();assertEquals(ui.maxScroll,ui.scroll);
-            click(270,563);assertEquals(1,ui.page);
+            click(29,364);assertEquals(1,ui.page);
         }
     }
 

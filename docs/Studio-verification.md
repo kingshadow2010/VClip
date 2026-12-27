@@ -1,6 +1,19 @@
 # Studio verification · 2.0.0-dev.1
 
-## Home, desktop video and About
+## Dashboard refresh on studio/2.0
+
+The Windows Minecraft 1.21.11 development client ran in the isolated bench instance. The UI run visited Home, library, recording, audio, performance, storage, settings, About, screenshots and photo editing at 1280×720. Home was also captured at 1366×768, 1920×1080 and 2560×1440 with GUI scales 1, 2 and 3 respectively. The test used a fresh test world and local sample media. The [1440p dashboard](images/studio/home.png) and [replay health panel](images/studio/replay-health.png) are game screenshots.
+
+A second run used F9 and F8 with software H.264 at 1280×720 and audio off. Both clips decoded through FFmpeg with `-xerror`. FFprobe reported the following results.
+
+| Target | Duration | Video samples | Mean samples/s | Save time |
+| --- | ---: | ---: | ---: | ---: |
+| 30 FPS | 30.00 s | 480 | 16.0 | 2.244 s |
+| 60 FPS | 4.95 s | 226 | 45.7 | 1.264 s |
+
+The encoder held frames when the game could not supply a new one. The target rate and timeline ticks in the save log overstate the number of encoded samples in this run. These measurements include other workloads and cannot isolate recording overhead. The dashboard run did not cover VulkanMod, microphone capture, desktop capture or a long session.
+
+## Earlier Home, desktop video and About
 
 A clean offline 1.21.11 build on Windows completed in 1 minute 32 seconds. **41 tests passed, zero failed, zero skipped**. Both Windows capture tests and the workspace tests were enabled. The run used matching full FFmpeg and ffprobe executables. The earlier recording-tool path in OneClient returned access denied for ffprobe, so these results do not verify that installation.
 
