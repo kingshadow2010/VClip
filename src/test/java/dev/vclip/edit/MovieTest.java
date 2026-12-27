@@ -142,6 +142,23 @@ class MovieTest {
         Collections.addAll(graph,"-f","null","-");
         Processes.run(graph,20);
     }
+    @Test void deliveryRoundTripAndDecode()throws Exception{
+        var store=new Projects(root);
+        for(var codec:MovieExport.Codec.values()){
+            var p=new MovieExport.Profile(320,180,25,1,128,false,codec);
+            var project=cut.replace(0,cut.parts().getFirst().range(0,SECOND)).delivery(p).mark(SECOND);
+            store.write("Delivery",project,true);
+            assertEquals(p,store.read("Delivery").output());
+            try(var job=new MovieExport()){
+                var done=new AtomicReference<Path>();
+                job.start(tools,media,project,p,root,"delivery",done::set);
+                await(()->!job.running);
+                assertNotNull(done.get(),job.status);
+                assertEquals(codec.stream,MediaInfo.probe(tools,done.get()).codec());
+                Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-i",done.get().toString(),"-f","null","-"),20);
+            }
+        }
+    }
     @Test void audioSeekAndMute()throws Exception{
         var paths=Projects.resolve(cut,media);
         var args=Composition.sound(tools,cut,paths,SECOND);

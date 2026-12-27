@@ -12,10 +12,18 @@ import java.util.concurrent.atomic.*;
 import java.util.function.Consumer;
 
 public final class MovieExport implements AutoCloseable {
-    public record Profile(int width,int height,int fps,int megabits,int audioK,boolean hardware){
+    public enum Codec {
+        H264("h264","libx264"), HEVC("hevc","libx265"), AV1("av1","libaom-av1");
+        final String stream,encoder;
+        Codec(String stream,String encoder){this.stream=stream;this.encoder=encoder;}
+    }
+    public record Profile(int width,int height,int fps,int megabits,int audioK,boolean hardware,Codec codec){
+        public Profile(int width,int height,int fps,int megabits,int audioK,boolean hardware){
+            this(width,height,fps,megabits,audioK,hardware,Codec.H264);
+        }
         public Profile{
             if(width<160||height<90||width>3840||height>2160||width%2!=0||height%2!=0||
-                !List.of(24,30,48,60,120).contains(fps)||megabits<1||megabits>100||audioK<64||audioK>320)
+                codec==null||fps<1||fps>120||megabits<1||megabits>100||audioK<64||audioK>320)
                 throw new IllegalArgumentException("Invalid export settings");
         }
     }
@@ -66,20 +74,20 @@ public final class MovieExport implements AutoCloseable {
         var graph=Composition.build(tools,cut,paths,p.width,p.height,p.fps,0,false,false);
         var cfg=new Settings();
         cfg.resolution="custom";cfg.customWidth=p.width;cfg.customHeight=p.height;cfg.fps=p.fps;
-        String encoder=tools.select(cfg,!p.hardware,s->System.getLogger("VClip").log(System.Logger.Level.INFO,s));
+        String encoder=p.codec!=Codec.H264?p.codec.encoder:tools.select(cfg,!p.hardware,s->System.getLogger("VClip").log(System.Logger.Level.INFO,s));
         Files.createDirectories(folder);
         Path temp=Files.createTempFile(folder,".movie-",".part");
         try{
             try{encode(graph,temp,cut,p,encoder);}
             catch(IOException failure){
                 check();
-                if(encoder.equals("libx264"))throw failure;
+                if(encoder.equals(p.codec.encoder))throw failure;
                 System.getLogger("VClip").log(System.Logger.Level.WARNING,"Retrying export in software",failure);
                 progress=0;encode(graph,temp,cut,p,"libx264");
             }
             check();
             var info=MediaInfo.probe(tools,temp);
-            if(!"h264".equals(info.codec())||info.width()!=p.width||info.height()!=p.height||
+            if(!p.codec.stream.equals(info.codec())||info.width()!=p.width||info.height()!=p.height||
                graph.contains("[mix]")!=info.audio()||!Double.isFinite(info.duration())||
                Math.abs(info.duration()-cut.duration()/(double)Cut.SECOND)>Math.max(.1,2./p.fps))
                 throw new IOException("Unexpected export streams or duration");
@@ -92,9 +100,16 @@ public final class MovieExport implements AutoCloseable {
         check();
         started=System.nanoTime();status="Encoding · "+encoder;
         var args=new ArrayList<>(graph);
-        boolean cpu=encoder.equals("libx264");
+        boolean cpu=encoder.equals(p.codec.encoder);
         Collections.addAll(args,"-c:v",encoder,"-pix_fmt",cpu?"yuv420p":"nv12","-b:v",p.megabits+"M");
-        if(cpu)Collections.addAll(args,"-preset","veryfast","-threads","2");
+        if(cpu){
+            Collections.addAll(args,"-threads","2");
+            switch(p.codec){
+                case H264->Collections.addAll(args,"-preset","veryfast");
+                case HEVC->Collections.addAll(args,"-preset","veryfast","-x265-params","pools=none:frame-threads=2","-tag:v","hvc1");
+                case AV1->Collections.addAll(args,"-cpu-used","8","-row-mt","1");
+            }
+        }
         Collections.addAll(args,"-c:a","aac","-b:a",p.audioK+"k","-movflags","+faststart","-progress","pipe:1",
                 "-nostats","-y","-f","mp4",temp.toAbsolutePath().toString());
         Process child=new ProcessBuilder(args).start();

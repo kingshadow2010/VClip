@@ -104,11 +104,13 @@ public final class Monitor implements AutoCloseable {
         worker.execute(()->{
             try{
                 if(!tools.equals(checked)){Composition.check(tools);checked=tools;}
-                int fps=Math.min(30,cut.fps()),height=width*9/16;
+                double scale=width/(double)Math.max(cut.output().width(),cut.output().height());
+                int fps=Math.min(30,cut.fps()),height=Math.max(2,(int)Math.round(cut.output().height()*scale/2)*2);
+                int pixelsWide=Math.max(2,(int)Math.round(cut.output().width()*scale/2)*2);
                 var paths=Projects.resolve(cut,media);
                 var video=new HashMap<>(paths);
                 if(useProxy&&cached!=null&&video.containsKey(cached))video.put(cached,proxy);
-                var args=Composition.build(tools,cut,video,width,height,fps,start,true,!play);
+                var args=Composition.build(tools,cut,video,pixelsWide,height,fps,start,true,!play);
                 var mix=sound&&play?Composition.sound(tools,cut,paths,start):List.<String>of();
                 if(!play)Collections.addAll(args,"-frames:v","1");
                 Collections.addAll(args,"-an","-pix_fmt","bgr24","-threads","1","-f","rawvideo","pipe:1");
@@ -123,7 +125,7 @@ public final class Monitor implements AutoCloseable {
                     if(generation!=id)return;
                     long clock=0;
                     for(int i=0;generation==id;i++){
-                        var im=new BufferedImage(width,height,BufferedImage.TYPE_3BYTE_BGR);
+                        var im=new BufferedImage(pixelsWide,height,BufferedImage.TYPE_3BYTE_BGR);
                         byte[] pixels=((DataBufferByte)im.getRaster().getDataBuffer()).getData();
                         int n=pipe.readNBytes(pixels,0,pixels.length);
                         if(n==0&&i>0)break;

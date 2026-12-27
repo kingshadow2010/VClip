@@ -13,7 +13,8 @@ final class VideoWorkspace {
     final VideoSession s;
     final TimelinePane ruler;
     private boolean full;
-    private int height=720,rate=10,audio=192,fps;
+    private int width,height,rate,audio,fps;
+    private MovieExport.Codec codec;
     private boolean hardware=true;
     private dev.vclip.edit.Monitor.Frame shown;
 
@@ -21,7 +22,7 @@ final class VideoWorkspace {
         this.ui=ui;
         s=new VideoSession(ui.engine.library,cut,name);
         ruler=new TimelinePane(ui,s);
-        fps=cut.fps();
+        loadProfile();
     }
     boolean redraw(){return shown!=s.player.frame||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
                 wasRunning!=s.export.running||!lastStatus.equals(s.status);}
@@ -120,28 +121,50 @@ final class VideoWorkspace {
                     s.apply(s.cut().replace(s.selected,p.adjust(key,Integer.parseInt(n)))));
         });
     }
+    private void loadProfile(){
+        var p=s.cut().output();
+        width=p.width();height=p.height();fps=p.fps();rate=p.megabits();audio=p.audioK();hardware=p.hardware();codec=p.codec();
+    }
     private void settings(){
+        var profile=new MovieExport.Profile(width,height,fps,rate,audio,hardware,codec);
+        if(!s.cut().output().equals(profile))s.apply(s.cut().delivery(profile));
         List<String> options=List.of("Export MP4   ·   "+height+"p   ·   "+fps+" FPS",
-                "Resolution     "+height+"p","Frame rate     "+fps,"Video bitrate     "+rate+" Mbps",
-                "Audio bitrate     "+audio+" kbps","Encoder     "+(hardware?"Automatic":"Software"),
+                "Resolution     "+width+" × "+height,"Frame rate     "+fps,"Video bitrate     "+rate+" Mbps",
+                "Audio bitrate     "+audio+" kbps","Codec     "+codec+(codec==MovieExport.Codec.H264&&hardware?" · Auto":" · Software"),
                 "Destination     "+ui.engine.settings().exportDirectory,"Quality presets");
-        ui.choose("H.264  /  AAC",options,"",v->{
+        ui.choose(codec+"  /  AAC",options,"",v->{
             switch(options.indexOf(v)){
                 case 0 -> {
                     s.player.stop();s.status="";
-                    var profile=new MovieExport.Profile(height==480?854:height*16/9,height,fps,rate,audio,hardware);
+
                     s.export.start(s.tools,ui.engine.library.media,s.cut(),profile,ui.engine.library.exports(ui.engine.settings()),
                             s.name==null?"VClip-edit":s.name,path->{ui.engine.notice("Exported · "+path.getFileName());refresh();});
                 }
-                case 1 -> number("Output height",List.of(480,720,1080,1440,2160),height,n->height=n);
-                case 2 -> number("Frame rate",List.of(24,30,48,60,120),fps,n->fps=n);
+                case 1 -> ui.choose("Output size",List.of("480","720","1080","1440","2160","Custom"),""+height,choice->{
+                    if(choice.equals("Custom"))ui.edit("Custom resolution","Even dimensions · 160x90 to 3840x2160",width+"x"+height,t->{
+                        var dims=t.toLowerCase(Locale.ROOT).split("x",-1);
+                        if(dims.length!=2)throw new IllegalArgumentException("Use width x height");
+                        int x=Integer.parseInt(dims[0].strip()),y=Integer.parseInt(dims[1].strip());
+                        if(x<160||y<90||x>3840||y>2160||x%2!=0||y%2!=0)throw new IllegalArgumentException("Use even dimensions within range");
+                        width=x;height=y;settings();
+                    });
+                    else{height=Integer.parseInt(choice);width=height==480?854:height*16/9;settings();}
+                });
+                case 2 -> ui.edit("Frame rate","Whole frames per second · 1 to 120",""+fps,t->{
+                    int n=Integer.parseInt(t);
+                    if(n<1||n>120)throw new IllegalArgumentException("Choose 1–120 FPS");
+                    fps=n;settings();
+                });
                 case 3 -> ui.edit("Video bitrate","1 to 100 Mbps",""+rate,t->{
                     int n=Integer.parseInt(t);
                     if(n<1||n>100)throw new IllegalArgumentException("Choose 1–100 Mbps");
                     rate=n;settings();
                 });
                 case 4 -> number("AAC bitrate",List.of(96,128,160,192,256,320),audio,n->audio=n);
-                case 5 -> {hardware=!hardware;settings();}
+                case 5 -> ui.choose("Requires matching FFmpeg encoder",List.of("H.264 automatic","H.264 software","HEVC · libx265","AV1 · libaom"),"",choice->{
+                    codec=choice.startsWith("HEVC")?MovieExport.Codec.HEVC:choice.startsWith("AV1")?MovieExport.Codec.AV1:MovieExport.Codec.H264;
+                    hardware=choice.endsWith("automatic");settings();
+                });
                 case 7 -> ui.choose("Quality preset",List.of("Compact   ·   4 Mbps","Balanced   ·   10 Mbps","High   ·   24 Mbps","Master   ·   60 Mbps"),"",v2->{
                     rate=switch(v2.split(" ")[0]){case "Compact"->4;case "Balanced"->10;case "High"->24;default->60;};
                     settings();
@@ -168,7 +191,8 @@ final class VideoWorkspace {
     private void picture(int x,int y,int width,int height){
         ui.round(x,y,width,height,10,0x050609);
         if(shown!=null){
-            int w=Math.min(width,height*16/9),h=w*9/16;
+            double aspect=shown.image().getWidth()/(double)shown.image().getHeight();
+            int w=Math.min(width,(int)Math.round(height*aspect)),h=Math.min(height,(int)Math.round(w/aspect));
             ui.g.drawImage(shown.image(),x+(width-w)/2,y+(height-h)/2,w,h,null);
         }
         if(shown==null||s.player.loading)ui.center(s.player.loading?"Decoding…":s.status.isBlank()?"Add a clip to begin":s.status,
@@ -264,8 +288,8 @@ final class VideoWorkspace {
             }
             case Export->{
                 tool(wasRunning?"Cancel export":"Configure MP4",wasRunning?s.export::cancel:s.cut().duration()>0?this::settings:null);
-                ui.text(height+"p    /    "+fps+" FPS    /    "+rate+" Mbps",left,row+17,14,INK,true,wide);
-                ui.text("H.264    /    AAC "+audio+" kbps",left,row+49,13,SUB,false,wide);
+                ui.text(width+"×"+height+"    /    "+fps+" FPS    /    "+rate+" Mbps",left,row+17,14,INK,true,wide);
+                ui.text(codec+"    /    AAC "+audio+" kbps",left,row+49,13,SUB,false,wide);
                 ui.text(hardware?"Automatic encoder":"Software encoder",left,row+81,13,SUB,false,wide);
                 row+=105;
             }
@@ -277,6 +301,7 @@ final class VideoWorkspace {
         }
     }
     void draw(){
+        loadProfile();
         int w=ui.W,h=ui.H,top=h-216;
         var frame=s.player.frame;
         if(frame!=shown&&frame!=null&&!s.player.loading&&frame.time()>=s.time&&s.player.playing){
