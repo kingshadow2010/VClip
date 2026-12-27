@@ -27,6 +27,28 @@ public record Projects(Path folder) {
         }
     }
     public Projects photos(){return new Projects(folder.resolve("photos"));}
+    public Projects transitions(){return new Projects(folder.resolve("transitions"));}
+    public record Transition(int entrance,int exit,int inMs,int outMs){
+        public Transition{
+            if(entrance<0||entrance>Cut.Param.ENTRANCE.max||exit<0||exit>Cut.Param.EXIT.max
+                    ||inMs<0||inMs>Cut.Param.FADE_IN.max||outMs<0||outMs>Cut.Param.FADE_OUT.max||inMs+outMs==0)
+                throw new IllegalArgumentException("Set an entry or exit duration");
+        }
+        public static Transition of(Cut.Part p){
+            return new Transition(p.value(Cut.Param.ENTRANCE),p.value(Cut.Param.EXIT),
+                    p.value(Cut.Param.FADE_IN),p.value(Cut.Param.FADE_OUT));
+        }
+        public Cut.Part apply(Cut.Part p){
+            return p.adjust(Cut.Param.ENTRANCE,entrance).adjust(Cut.Param.EXIT,exit)
+                    .adjust(Cut.Param.FADE_IN,inMs).adjust(Cut.Param.FADE_OUT,outMs);
+        }
+    }
+    public void saveTransition(String name,Cut.Part p)throws IOException{
+        transitions().writeJson(name,Transition.of(p),false,1024);
+    }
+    public Transition loadTransition(String name)throws IOException{
+        return transitions().read(name,Transition.class,1024);
+    }
     public Cut read(String name)throws IOException{return read(name,Cut.class,4194304);}
     public dev.vclip.media.PhotoProject readPhoto(String name)throws IOException{
         return photos().read(name,dev.vclip.media.PhotoProject.class,4194304);

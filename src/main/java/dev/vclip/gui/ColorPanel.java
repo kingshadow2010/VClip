@@ -14,8 +14,8 @@ final class ColorPanel {
     private final VideoSession session;
     private final VideoScopes scopes=new VideoScopes();
     private Bank bank=Bank.Primary;
-    private int origin,width,cx,cy,radius;
-    private Param slider;
+    private int cx,cy,radius;
+    private final InspectorSliders sliders;
     private Part original,draft;
     private static final BufferedImage DISC=wheel();
     private static BufferedImage wheel(){
@@ -28,31 +28,27 @@ final class ColorPanel {
         }
         return image;
     }
-    ColorPanel(Studio ui,VideoSession session){this.ui=ui;this.session=session;}
+    ColorPanel(Studio ui,VideoSession session){this.ui=ui;this.session=session;sliders=new InspectorSliders(ui,session);}
     void scope(BufferedImage frame,int width,int bottom){scopes.draw(ui,frame,width,bottom);}
     void finishCompare(){
         if(session.beforeGrade){session.beforeGrade=false;session.preview(false);}
     }
-    private void start(Param key){
+    private void start(){
         session.player.stop();
-        slider=key;
         draft=original=session.part();
         drag(ui.clickX,ui.clickY);
     }
     boolean drag(int x,int y){
+        if(sliders.drag(x))return true;
         if(draft==null)return false;
-        if(slider!=null){
-            double position=Math.clamp((x-origin)/(double)width,0,1);
-            draft=original.adjust(slider,slider.min+(int)Math.round(position*(slider.max-slider.min)));
-        }else{
-            int hue=(int)Math.round(360*Math.atan2(y-cy,x-cx)/Math.TAU);
-            int strength=(int)Math.min(100,Math.round(100*Math.hypot(x-cx,y-cy)/radius));
-            draft=original.adjust(bank.controls.getFirst(),Math.floorMod(hue,360)).adjust(bank.controls.getLast(),strength);
-        }
+        int hue=(int)Math.round(360*Math.atan2(y-cy,x-cx)/Math.TAU);
+        int strength=(int)Math.min(100,Math.round(100*Math.hypot(x-cx,y-cy)/radius));
+        draft=original.adjust(bank.controls.getFirst(),Math.floorMod(hue,360)).adjust(bank.controls.getLast(),strength);
         ui.dirty=true;
         return true;
     }
     void release(){
+        sliders.release();
         if(draft==null)return;
         Part target=draft;
         draft=null;
@@ -68,23 +64,7 @@ final class ColorPanel {
         return Character.toUpperCase(n.charAt(0))+n.substring(1);
     }
     private void control(Part p,Param k,int x,int y,int w,int h){
-        int value=p.value(k);
-        int inset=Math.min(103,w*43/100);
-        origin=x+inset;width=w-inset-43;
-        boolean hot=ui.hit(origin-5,y,width+10,h,"Drag to adjust "+name(k),()->start(k));
-        int at=origin+(value-k.min)*width/(k.max-k.min);
-        int base=origin+(k.initial-k.min)*width/(k.max-k.min);
-        int cy=y+h/2;
-        ui.text(name(k),x,cy,12,hot?INK:SUB,true,inset-6);
-        ui.round(origin,cy-2,width,4,2,LINE);
-        ui.round(Math.min(at,base),cy-2,Math.abs(at-base),4,2,LILAC);
-        ui.dot(at,cy,hot?11:8,k==slider&&draft!=null?INK:LILAC);
-        boolean edit=ui.hit(x+w-36,y,36,h,"Enter exact value",()->
-            ui.edit(name(k),k.min+" to "+k.max+"  ·  default "+k.initial+
-                (k==Param.EXPOSURE?"  ·  hundredths of a stop":""),""+value,
-                text->session.apply(session.cut().replace(session.selected,p.adjust(k,Integer.parseInt(text))))));
-        ui.round(x+w-36,cy-10,36,21,5,edit?LINE:FIELD);
-        ui.center(""+value,x+w-36,cy,36,12,INK,true);
+        sliders.control(p,k,name(k),x,y,w,h);
     }
     private void drawDisc(Part p,int x,int y,int w,int h){
         radius=Math.min(h/2-4,w/2-5);
@@ -94,7 +74,7 @@ final class ColorPanel {
         double angle=Math.toRadians(degrees),r=radius*amount*.01;
         int a=cx+(int)Math.round(Math.cos(angle)*r),b=cy+(int)Math.round(Math.sin(angle)*r);
         ui.dot(a,b,13,BG);ui.dot(a,b,9,INK);ui.dot(a,b,5,BG);
-        ui.hit(cx-radius,cy-radius,radius*2,radius*2,"Drag to tint · center for neutral",()->start(null));
+        ui.hit(cx-radius,cy-radius,radius*2,radius*2,"Drag to tint · center for neutral",this::start);
         if(w>2*radius+94){
             ui.text(degrees+"°",x,cy-10,12,INK,true,45);
             ui.text(amount+"%",x,cy+10,12,SUB,true,45);
@@ -134,7 +114,7 @@ final class ColorPanel {
         if(space>=152)ui.text("Applied before the color controls",x,y+135,12,MUTED,false,w);
     }
     void draw(int left,int w,int bottom){
-        var p=draft!=null?draft:session.part();
+        var p=draft!=null?draft:sliders.current();
         if(p==null||!video(p.lane())){
             ui.center("Select a video layer",left,145,w,14,SUB,true);
             return;

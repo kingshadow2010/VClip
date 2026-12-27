@@ -185,6 +185,40 @@ class MovieTest {
             if(look!=null)Files.deleteIfExists(look.path());
         }
     }
+    @Test void texturePassChangesVideo()throws Exception{
+        var first=cut.parts().getFirst().range(0,SECOND);
+        var layer=first.place(1,0).adjust(Param.GLOW,65).adjust(Param.GRAIN,9).adjust(Param.SHAKE,4)
+                .adjust(Param.BACKDROP,12).adjust(Param.NOISE,12).adjust(Param.RGB_SHIFT,8)
+                .adjust(Param.TRAILS,3).adjust(Param.SCALE,75);
+        cut=cut.replace(0,first).replace(-1,layer);
+        try(var player=new Monitor();var job=new MovieExport()){
+            var error=new AtomicReference<String>();
+            player.request(tools,media,cut,0,320,false,error::set);
+            await(()->!player.loading);
+            assertNull(error.get());assertNotNull(player.frame);
+            var done=new AtomicReference<Path>();
+            job.start(tools,media,cut,new MovieExport.Profile(320,180,30,4,128,false),root,"effect",done::set);
+            await(()->!job.running);
+            assertNotNull(done.get(),job.status);
+            var effect=root.resolve("effects.raw");
+            Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-i",done.get().toString(),
+                    "-pix_fmt","rgb24","-f","rawvideo",effect.toString()),15);
+            byte[] raw=Files.readAllBytes(effect);
+            assertEquals(320*180*3*30,raw.length);
+            var rendered=player.frame.image();
+            player.request(tools,media,cut.remove(Set.of(1)),0,320,false,error::set);
+            await(()->!player.loading);
+            assertNull(error.get());
+            long delta=0,loss=0;
+            for(int y=0;y<180;y++)for(int x=0;x<320;x++)for(int channel=0;channel<3;channel++){
+                int shift=16-channel*8,value=(rendered.getRGB(x,y)>>shift)&255;
+                delta+=Math.abs(value-((player.frame.image().getRGB(x,y)>>shift)&255));
+                loss+=Math.abs(value-(raw[(320*y+x)*3+channel]&255));
+            }
+            assertTrue(delta>320*180*3*8);
+            assertTrue(loss<320*180*3*8);
+        }
+    }
     @Test void previewGradeMatchesDecodedExport()throws Exception{
         var p=cut.parts().getFirst().range(0,SECOND);
         var source=cut.replace(0,p);

@@ -1,6 +1,7 @@
 package dev.vclip.gui;
 
 import dev.vclip.*;
+import static dev.vclip.edit.Cut.Param.*;
 import dev.vclip.keybind.Keys;
 import dev.vclip.storage.Storage;
 import net.minecraft.client.Minecraft;
@@ -73,7 +74,13 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             case 4->{
                 if(Boolean.getBoolean("vclip.studioShots")){
                     if(elapsed<4||ui.movie.s.player.frame==null)return "loading";
-                    shot(mc);ui.click(16+(ui.W-32)/8*5+45,74);stage=16;since=t;return "screens";
+                    var s=ui.movie.s;
+                    var overlay=s.part().place(1,0).adjust(SCALE,81).adjust(MASK,2)
+                        .adjust(MASK_W,92).adjust(MASK_H,90).adjust(FEATHER,16)
+                        .adjust(BACKDROP,12).adjust(SATURATION,136).adjust(VOLUME,0);
+                    s.selected=1;
+                    s.apply(s.cut().replace(-1,overlay));
+                    ui.click(16+(ui.W-32)/8*4+45,74);stage=16;since=t;return "screens";
                 }
                 if(elapsed<14)return "paused";
                 if(ui.movie.s.player.frame==null)throw new IllegalStateException(ui.movie.s.status);
@@ -113,24 +120,26 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             case 14->{
                 if(!Boolean.getBoolean("vclip.studioShots")){stage++;break;}
                 if(elapsed<1)return "screens";
-                ui.click(16+(ui.W-32)/8*4+50,74);since=t;stage++;
+                ui.click(16+(ui.W-32)/8*3+50,74);
+                var s=ui.movie.s;
+                s.apply(s.cut().replace(s.selected,s.part().adjust(GLOW,32).adjust(RGB_SHIFT,2)));
+                stage=18;since=t;
             }
-            case 15->{if(elapsed<2)return "screens";shot(mc);since=t;stage=20;}
+            case 15->{
+                if(elapsed<2||ui.movie.s.player.loading)return "screens";
+                shot(mc);since=t;stage=20;
+            }
             case 16->{
-                if(elapsed<1)return "screens";
-                shot(mc);ui.click(ui.W-160,120);stage++;since=t;
+                if(elapsed<1||ui.movie.s.player.loading)return "screens";
+                ui.click(84,244);stage++;since=t;
             }
             case 17->{
-                if(elapsed<.5)return "screens";
-                ui.click(ui.W/2+544/2-8,(ui.H+466)/2-31);stage++;since=t;
+                if(elapsed<1)return "screens";
+                shot(mc);stage=12;since=t;
             }
             case 18->{
-                if(elapsed<.5)return "screens";
-                ui.click(ui.W/2,(ui.H-466)/2+75+5*43);stage=19;since=t;
-            }
-            case 19->{
-                if(elapsed<.5)return "screens";
-                ui.click(ui.W-164,209);ui.release(ui.W-164,209);stage=12;since=t;
+                if(elapsed<1)return "screens";
+                ui.click(92,204);stage=15;since=t;
             }
             default->{if(elapsed>2){mc.setScreen(null);return "end";}}
         }

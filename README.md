@@ -18,7 +18,7 @@ Under **Recording**, choose **Minecraft only → Desktop · primary monitor**. R
 
 ## Make a cut
 
-Open a clip's **…** menu in Media library and choose **Edit video**. Use the eight workspaces to prepare preview proxies, make frame-level edits, animate position and volume, grade footage and mix audio. The [Color workspace](docs/Studio-guide.md#grade-a-video-layer) includes tint wheels, curves, RGB scopes, local 3D LUTs and a preview bypass. Export MP4 with H.264, HEVC or AV1 depending on your FFmpeg build. [Read the editor guide](docs/Studio-guide.md#cut-a-video) and [check performance and current limits](docs/Phase-2.md). Use a full installation of FFmpeg and ffprobe for video editing. The small capture-only distribution lacks required filters.
+Open a clip's **…** menu in Media library and choose **Edit video**. Use the eight workspaces to prepare preview proxies, make frame-level edits, animate position, opacity and masks, grade footage and mix audio. [Composite layers](docs/Studio-guide.md#composite-two-layers) with a color key, blend modes, feathered shapes and reusable transitions. The [Color workspace](docs/Studio-guide.md#grade-a-video-layer) includes tint wheels, curves, RGB scopes, local 3D LUTs and a preview bypass. Export MP4 with H.264, HEVC or AV1 depending on your FFmpeg build. [Read the editor guide](docs/Studio-guide.md#cut-a-video) and [check performance and current limits](docs/Phase-2.md). Use a full installation of FFmpeg and ffprobe for video editing. The small capture-only distribution lacks required filters.
 
 ![Video studio playing a gameplay clip with the Edit inspector open](docs/images/studio/video.png)
 

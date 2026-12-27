@@ -61,7 +61,7 @@ The cap obscures throughput differences. The dashboard had severe frame-time spi
 
 The eight tabs include a compositing view for placement, opacity, fades, animated X/Y and adding layers. Click a thumbnail and choose a free destination lane to insert at the playhead. Drag either divider to resize the media bin and inspector. On narrow windows the bin is available in Media. Right-click a segment to select it, move the playhead and open precise edits. Existing project tools, original-source delivery, shortcuts and track controls are retained. The side panels have a fixed docking order. The Audio tab edits the selected source, with a multi-channel desk still pending.
 
-These are game captures from the isolated test world. The monitor is showing footage recorded during the earlier editor trial. Use -Pbench -Pmatched -PstudioShots for just the visual checks.
+These earlier Stage 2 captures are from the isolated test world. The monitor is showing footage recorded during the earlier editor trial. Use -Pbench -Pmatched -PstudioShots for the current visual checks. The current Composite inspector appears in Stage 5 below.
 
 [Edit at 1280 × 720](media/studio-edit-720.png) · [Composite at 1920 × 1080](media/studio-composite-1080.png)
 
@@ -96,3 +96,54 @@ The benchmark instance opened a five-second forest recording. The tutorial and s
 ![Color primaries and parade at 720p](media/studio-grade-720.png)
 
 ![Midtones wheel and parade at 1080p](media/studio-grade-1080.png)
+
+## Stage 5 · effects, transitions and compositing
+
+**Rendering path.** The inspector writes typed parameters into each immutable segment. Undo, project files, preview and export share the same values. LayerEffects builds a fixed FFmpeg graph. Color keying multiplies the existing alpha by the key matte. The shape, animated opacity and wipe multiply this result on the clip clock. Slide and shake use project placement. Screen and Multiply use neutral plates so the layer bounds and alpha are respected. Background blur operates on the layers already underneath the current one.
+
+**Editing.** Effects and Composite use a common inspector with a browser on wide windows and a group selector at all sizes. Sliders render on release. A group reset also clears its automation. Presets use validated local names, bounded JSON and exclusive creation. They store just the in and out styles and durations. [Control guide](Studio-guide.md#composite-two-layers).
+
+**What the tests measure.** A blue underlay and partially transparent red and green images make incorrect keying, direction or alpha visible. Tests save and reopen the project, seek the preview, export H.264, decode all 30 frames and compare selected pixels on the same frame. They cover four shapes, masking and opacity animation, keying, two non-default blends, edge transitions and preset persistence. A video test exercises a stack of texture effects. These are small deterministic SDR cases. They do not measure high-resolution throughput or guarantee a visual match for arbitrary source colors and resolutions.
+
+**Limits and tradeoffs.**
+
+- Custom geometry is a four-corner trapezoid with horizontal top and bottom edges. Use animated center and size to follow a subject manually. There is no freehand path editor or automatic object tracking.
+- Trails use a temporal average of up to six decoded frames. They restart after a seek or a decoder batch change. There is no optical flow or motion-vector blur. Grain and noise may start at a different phase after seeking.
+- Backdrop and glow use additional filter passes. Blur radii and RGB offsets are measured in render pixels. Judge them at final output size. Masks and zoom resample on CPU. Interactive throughput at 4K is unverified.
+- Cross dissolves require overlapping lanes. Entry and exit durations also affect audio. The two layers need to be arranged manually. Complex grades, effects and many simultaneous layers can hit the platform command-line length limit.
+
+### In-game review
+
+Minecraft 1.21.11, Fabric, isolated benchmark world. Both lanes reference a local five-second replay. The second lane has a feathered ellipse, a smaller scale and a blurred backdrop. The screenshot at 1920 × 1080 uses the same 640 px monitor. The final frame shows glow and a two-pixel RGB shift. The earlier 720p and 1080p color examples above were captured before the new layer controls.
+
+![Masked replay at 1280 × 720](media/studio-mask-720.png)
+
+[Mask at 1920 × 1080](media/studio-mask-1080.png) · [Light and texture at 1920 × 1080](media/studio-effects-1080.png)
+
+### Stage 5 verification
+
+The offline clean build took 3 min 46 s. Of 69 tests, 67 passed and two opt-in Windows capture tests were skipped. A subsequent isolated window test passed with a 640 × 360 animated test window, a 120 FPS target, at least 360 buffered frames and an FFprobe count matching the finalized clip. Full-display capture and a live microphone were not exercised. The Fabric JAR passed ZIP integrity checks. It contains the layer renderer and excludes the benchmark harness and native executables.
+
+Synthetic 720p replay input produced the following results. Timings include processing, not a count of distinct frames captured from a game.
+
+| Target FPS | Encoder | Frames submitted / parsed | Elapsed |
+|---|---|---|---|
+| 30 | libx264 | 203 / 195 | 1.61 s |
+| 60 | Quick Sync | 383 / 373 | 6.40 s |
+| 120 | Quick Sync | 743 / 733 | 9.67 s |
+
+The 120 FPS run fell behind real time. Two export tests previously timed out while Minecraft and the test suite competed for CPU and memory on this 8 GB host. Both passed at the original timeouts when run separately from the game. Concurrent export performance is still a risk. The earlier matched gameplay trial above predates the new compositing filters.
+
+### Acceptance status
+
+| Area | Evidence | Still open |
+|---|---|---|
+| Isolation and capture | Earlier matched trial, preview and export with active gameplay replay | Repeat after all changes, reduce dashboard stalls, desktop and live microphone checks |
+| Workspace and timeline | Eight desks, movable dividers, precise edits, groups, waveforms, batched playback and delivery | Free docking, nesting, filmstrips, gapless batch switches, longer sessions |
+| Color | Shared grading filters, scopes, local LUTs, bypass and decoded samples | Freely placed curves, high-resolution reference comparisons |
+| Layers | Compositing, keying, masks, edge transitions and texture filters | Tracked paths, motion estimation, high-resolution load testing |
+| Time and animation | Constant speed and selected position, mask, opacity and volume channels | Speed curves, reverse, freeze, expanded keyframes, graph tools |
+| Audio and titles | Source audio controls and stereo mix, image layers | Mixer, monitoring, separate audio imports, native title and subtitle tools |
+| Delivery | Single-job export, cancellation, decoded samples | Queue, long exports, full regression run across supported setups and release preparation |
+
+This branch is for development. The remaining work continues with Stage 6. No public release should use this checklist as a sign-off.

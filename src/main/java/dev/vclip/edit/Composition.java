@@ -10,11 +10,11 @@ import static dev.vclip.edit.Cut.Param.*;
 /** One typed filter graph for the player and exporter. No filenames or user expressions in filter code. */
 final class Composition {
     private Composition(){}
-    private static String seconds(long ticks){return String.format(Locale.ROOT,"%.7f",ticks/(double)SECOND);}
-    private static String factor(Part p,Param k){return Double.toString(p.value(k)/100.);}
+    static String seconds(long ticks){return String.format(Locale.ROOT,"%.7f",ticks/(double)SECOND);}
+    static String factor(Part p,Param k){return Double.toString(p.value(k)/100.);}
     // Overlay time starts at the requested project position. Audio time starts at
     // the first decoded sample of each part. Translate both to the source clock.
-    private static String animated(Part p,Param key,long origin){
+    static String animated(Part p,Param key,long origin){
         var points=p.keys().stream().filter(k->k.param()==key).toList();
         if(points.isEmpty())return factor(p,key);
         String expr=Double.toString(points.getLast().value()/100.);
@@ -106,13 +106,7 @@ final class Composition {
                 chain.add("scale="+w+":"+h+":force_original_aspect_ratio=decrease:force_divisible_by=2");
                 chain.add("setsar=1");
                 Grade.filters(p,chain);
-                if(p.value(PIXEL_SIZE)>1)chain.add("pixelize=w="+p.value(PIXEL_SIZE)+":h="+p.value(PIXEL_SIZE));
-                if(p.value(DISTORTION)!=0)chain.add("lenscorrection=k1="+factor(p,DISTORTION));
-                if(p.value(GRAIN)>0)chain.add("noise=alls="+p.value(GRAIN)+":allf=t+u:all_seed=42");
-                if(p.value(OPACITY)!=100)chain.add("format=rgba,colorchannelmixer=aa="+factor(p,OPACITY));
-                if(p.value(BLUR)>0)chain.add("gblur=sigma="+p.value(BLUR));
-                if(p.value(SHARPEN)>0)chain.add("unsharp=5:5:"+p.value(SHARPEN));
-                if(p.value(VIGNETTE)>0)chain.add("vignette");
+                LayerEffects.texture(p,chain,input,still);
                 chain.add("format=yuva420p");
                 // Cache one scaled frame. Never re-read a still from disk per output frame.
                 if(still&&!single){
@@ -120,13 +114,12 @@ final class Composition {
                     chain.add("setpts=N/("+fps+"*TB)");
                     chain.add("trim=duration="+seconds(duration));
                 }
-                chain.add("setpts=PTS+"+seconds(elapsed)+"/TB");
-                fades(p,chain,false);
+                chain.add("settb=AVTB,setpts=PTS+"+seconds(elapsed)+"/TB");
+                LayerEffects.matte(p,chain,input);
+                LayerEffects.transition(p,chain,input);
                 chain.add("setpts=PTS+("+seconds(start-elapsed)+")/TB");
                 filters.add("["+input+":v:0]"+String.join(",",chain)+"[v"+input+"]");
-                String position="x='(W-w)/2+W*"+animated(p,X,seek)+"':y='(H-h)/2+H*"+animated(p,Y,seek)+"'";
-                filters.add("[base"+layer+"][v"+input+"]overlay="+position+":eof_action=repeat:enable='gte(t,"+
-                        seconds(start)+")*lt(t,"+seconds(p.end()-seek)+")'[base"+(++layer)+"]");
+                LayerEffects.overlay(filters,p,seek,start,input,layer++);
             }
             if(audible){
                 var chain=new ArrayList<>(List.of("asetpts=PTS-STARTPTS","aresample=48000",
@@ -144,7 +137,7 @@ final class Composition {
                 }
                 chain.add("atrim=duration="+seconds(duration));
                 chain.add("asetpts=PTS+"+seconds(elapsed)+"/TB");
-                fades(p,chain,true);
+                audioFades(p,chain);
                 chain.add("asetpts=PTS-STARTPTS");
                 chain.add("adelay="+Math.round(start*48000./SECOND)+"S:all=1");
                 String label="[a"+input+"]";
@@ -167,11 +160,11 @@ final class Composition {
         if(!batch||sound)Collections.addAll(args,"-t",seconds(total));
         return args;
     }
-    private static void fades(Part p,List<String> chain,boolean audio){
+    private static void audioFades(Part p,List<String> chain){
         for(var key:List.of(FADE_IN,FADE_OUT)){
             long ticks=Math.min(p.length(),p.value(key)*SECOND/1000);
-            if(ticks>0)chain.add((audio?"afade":"fade")+"=t="+(key==FADE_IN?"in:st=0":"out:st="+seconds(p.length()-ticks))
-                    +":d="+seconds(ticks)+(audio?"":":alpha=1"));
+            if(ticks>0)chain.add("afade=t="+(key==FADE_IN?"in:st=0":"out:st="+seconds(p.length()-ticks))
+                    +":d="+seconds(ticks));
         }
     }
 }

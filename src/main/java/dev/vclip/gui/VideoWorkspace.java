@@ -12,9 +12,10 @@ final class VideoWorkspace {
     private final Studio ui;
     private final MediaDock bin;
     private final ColorPanel color;
+    private final LayerPanel layers;
     private int inspectorWidth,binWidth,resizing;
     void drag(int x,int y){
-        if(color.drag(x,y))return;
+        if(color.drag(x,y)||layers.drag(x))return;
         if(resizing==0){ruler.drag(x,y);return;}
         if(resizing==1)inspectorWidth=Math.clamp(ui.W-x-16,230,Math.min(400,ui.W/3));
         else binWidth=Math.clamp(x-16,205,Math.min(336,ui.W/4));
@@ -22,6 +23,7 @@ final class VideoWorkspace {
     }
     void release(){
         color.release();
+        layers.release();
         resizing=0;
         ruler.release();
     }
@@ -57,6 +59,7 @@ final class VideoWorkspace {
         s=new VideoSession(ui.engine.library,cut,name,ui.engine.settings());
         ruler=new TimelinePane(ui,s);
         color=new ColorPanel(ui,s);
+        layers=new LayerPanel(ui,s);
         loadProfile();
     }
     private boolean wasPlaying,wasWriting;
@@ -99,7 +102,7 @@ final class VideoWorkspace {
     }
     private void animate(Part p){
         var keys=new ArrayList<Param>();
-        if(video(p.lane()))keys.addAll(List.of(X,Y));
+        if(video(p.lane()))keys.addAll(List.of(X,Y,OPACITY,MASK_X,MASK_Y,MASK_W,MASK_H));
         if(p.source().audio())keys.add(VOLUME);
         var labels=keys.stream().map(VideoWorkspace::label).toList();
         ui.choose("Animate selected clip",labels,"",name->{
@@ -136,6 +139,10 @@ final class VideoWorkspace {
             });
     }
     private static String label(Param p){
+        if(p==MASK_W)return "Mask width";
+        if(p==MASK_H)return "Mask height";
+        if(p==MASK_X)return "Mask X";
+        if(p==MASK_Y)return "Mask Y";
         String text=p.name().replace('_',' ').toLowerCase(Locale.ROOT);
         return Character.toUpperCase(text.charAt(0))+text.substring(1);
     }
@@ -277,6 +284,7 @@ final class VideoWorkspace {
         if(w>=1130||mode==Mode.Media||mode==Mode.Color){
             int size=Math.clamp(binWidth==0?w/5:binWidth,205,Math.min(336,w/4));
             if(mode==Mode.Color)color.scope(shown==null?null:shown.image(),size,bottom);
+            else if(mode==Mode.Composite||mode==Mode.Effects)layers.browser(mode==Mode.Composite,size,bottom);
             else bin.draw(size,bottom,this::insert);
             handle(16+size,bottom,2);
             monitor+=size+10;
@@ -286,6 +294,10 @@ final class VideoWorkspace {
         ui.panel(start,100,pane,bottom-100);
         left=start+12;wide=pane-24;row=136;
         if(mode==Mode.Color){color.draw(left,wide,bottom);return;}
+        if(mode==Mode.Effects||mode==Mode.Composite){
+            layers.draw(mode==Mode.Composite,left,wide,bottom,this::animate,this::add);
+            return;
+        }
         boolean video=p!=null&&video(p.lane()), sound=p!=null&&p.source().audio();
         String title=switch(mode){
             case Media->"SOURCE BIN";case Cut->"PRECISION CUT";case Edit->"INSPECTOR";
@@ -326,18 +338,6 @@ final class VideoWorkspace {
                 tool("Transform",video?()->params("Transform",SCALE,CROP,X,Y,ROTATE,FLIP_X,FLIP_Y):null);
                 tool("Keyframes",p==null?null:()->animate(p));
                 tool("Speed & fades",p==null?null:()->params("Timing",SPEED,FADE_IN,FADE_OUT));
-            }
-            case Effects->{
-                tool("Blur & pixelation",video?()->params("Detail",BLUR,PIXEL_SIZE):null);
-                tool("Sharpen & grain",video?()->params("Texture",SHARPEN,GRAIN):null);
-                tool("Lens",video?()->params("Lens",VIGNETTE,DISTORTION):null);
-                tool("Opacity & fades",video?()->params("Composite",OPACITY,FADE_IN,FADE_OUT):null);
-            }
-            case Composite->{
-                tool("Picture in picture",video?()->params("Layer placement",SCALE,X,Y):null);
-                tool("Opacity & fades",video?()->params("Layer opacity",OPACITY,FADE_IN,FADE_OUT):null);
-                tool("Layer motion",video?()->animate(p):null);
-                tool("Insert overlay",this::add);
             }
             case Audio->{
                 tool("Level, balance & echo",sound?()->params("Mix",VOLUME,PAN,ECHO):null);

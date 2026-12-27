@@ -40,7 +40,13 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         RED_SAT(-100,100,0), YELLOW_SAT(-100,100,0), GREEN_SAT(-100,100,0),
         CYAN_SAT(-100,100,0), BLUE_SAT(-100,100,0), MAGENTA_SAT(-100,100,0),
         LOW_ANGLE(0,359,0), LOW_AMOUNT(0,100,0), MID_ANGLE(0,359,0), MID_AMOUNT(0,100,0),
-        HIGH_ANGLE(0,359,0), HIGH_AMOUNT(0,100,0);
+        HIGH_ANGLE(0,359,0), HIGH_AMOUNT(0,100,0),
+        MASK(0,4,0), MASK_X(-100,100,0), MASK_Y(-100,100,0), MASK_W(1,200,70), MASK_H(1,200,70),
+        FEATHER(0,100,0), EXPAND(-100,100,0), INVERT(0,1,0), ANGLE(-180,180,0),
+        TOP_LEFT(0,100,15), TOP_RIGHT(0,100,85), LOWER_LEFT(0,100,0), LOWER_RIGHT(0,100,100),
+        KEY_RGB(0,0xffffff,0x00ff00), KEY_RANGE(0,100,0), KEY_SOFT(0,100,8),
+        BLEND(0,2,0), BACKDROP(0,30,0), GLOW(0,100,0), RGB_SHIFT(0,32,0),
+        NOISE(0,70,0), TRAILS(1,6,1), SHAKE(0,15,0), ENTRANCE(0,5,0), EXIT(0,5,0);
         public final int min,max,initial;
         Param(int a,int b,int c){min=a;max=b;initial=c;}
     }
@@ -63,7 +69,8 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     /** Points follow the source across trims, splits and speed changes. */
     public record Key(Param param,long tick,int value,Curve curve){
         public Key{
-            require((param==Param.X||param==Param.Y||param==Param.VOLUME)&&tick>=0&&curve!=null
+            require((param==Param.X||param==Param.Y||param==Param.VOLUME||param==Param.OPACITY||
+                    param==Param.MASK_X||param==Param.MASK_Y||param==Param.MASK_W||param==Param.MASK_H)&&tick>=0&&curve!=null
                     &&value>=param.min&&value<=param.max,"Invalid animation point");
         }
     }
