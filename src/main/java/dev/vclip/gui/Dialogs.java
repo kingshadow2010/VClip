@@ -63,6 +63,8 @@ abstract class Dialogs extends Canvas {
         }else scroll=Math.clamp(scroll+step*62,0,maxScroll);
         dirty=true;
     }
+    private Modal last;
+    private long opened;
     void dialog(){
         resetHits();
         g.setColor(new java.awt.Color(3,4,10,193));g.fillRect(0,0,W,H);
@@ -70,7 +72,15 @@ abstract class Dialogs extends Canvas {
         int count=m.choices==null?0:m.choices.size();
         int height=count>0?78+Math.min(8,count)*43+(count>8?44:0):editing()?232:175;
         int width=Math.min(W-80,580),left=(W-width)/2,y=(H-height)/2;
+        if(last!=modal){
+            last=modal;opened=System.nanoTime();
+            animateUntil=Math.max(animateUntil,opened+140000000L);
+        }
+        double t=Math.min(1,(System.nanoTime()-opened)/140000000.);
+        g.setColor(new java.awt.Color(0,0,0,(int)(t*60)));
+        g.fillRoundRect(left-5,y-2,width+10,height+12,38,38);
         panel(left,y,width,height);
+        rule(left+23,y+51,(int)((width-46)*(1-(1-t)*(1-t))),blend(LINE,accent,.38));
         text(m.name,left+24,y+32,19,INK,true,width-84);
         iconButton("close","Cancel",left+width-48,y+17,()->modal=null);
         if(count>0){
@@ -87,7 +97,7 @@ abstract class Dialogs extends Canvas {
         }
         text(m.hint,left+24,y+69,14,SUB,false,width-48);
         if(editing()){
-            round(left+24,y+94,width-48,41,8,select?0x453773:FIELD);
+            round(left+24,y+94,width-48,41,8,select?blend(FIELD,accent,.15):FIELD);
             String display=m.accept==null?value:value+"│";
             int skip=0,end=display.length();
             while(skip<end){

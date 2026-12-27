@@ -28,6 +28,8 @@ public final class Studio extends StudioShell {
         var entry=files.getFirst();
         if(image)editPhoto(entry);else editMovie(entry);
     }
+    String platform="Fabric";
+    final Skyline sky=new Skyline();
     private final Home home=new Home(this);
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("MMM d, yyyy   HH:mm",Locale.ENGLISH);
     private final Runnable close;
@@ -172,6 +174,7 @@ public final class Studio extends StudioShell {
         tooltip(W,H);
         g=null;
     }
+    @Override boolean screenshots(){return kind.equals("Images");}
     void collection(String name){
         kind=name;search="";offset=0;selection.clear();selecting=false;
         navigate(1);

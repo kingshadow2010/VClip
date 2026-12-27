@@ -62,18 +62,19 @@ abstract class Preferences extends Dialogs {
         scroll=Math.min(scroll,maxScroll);
         if(maxScroll>0){
             int range=bottom-82,bar=range*range/(range+maxScroll);
-            round(W-14,82+(range-bar)*scroll/maxScroll,4,bar,2,0x55576d);
+            round(W-14,82+(range-bar)*scroll/maxScroll,4,bar,2,0x454d55);
         }
     }
     private void section(String title){
         text(title,x,row+12,12,LILAC,true,w);
         int inset=length(title,12,true)+16;
-        round(x+inset,row+12,w-inset,1,0,LINE);
+        rule(x+inset,row+12,w-inset,LINE);
         row+=34;
     }
     private void line(String title,String hint,int width){
         boolean hot=mx>=x&&mx<x+w&&my>=row&&my<row+60&&modal==null;
-        round(x,row,w,60,10,hot?0x202429:CARD);
+        round(x,row,w,60,11,hot?0x21262c:CARD);
+        if(hot)round(x,row+17,3,26,2,accent);
         if(length(hint,13,false)>w-width-55)
             hit(x,row,w-width-38,60,hint,()->details(title,hint));
         text(title,x+18,row+19,15,INK,true,w-width-55);

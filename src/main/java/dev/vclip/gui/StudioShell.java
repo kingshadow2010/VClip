@@ -7,7 +7,10 @@ import java.util.List;
 
 /** Shared desktop navigation. Toolbar edits go through the same staged settings as Recording. */
 abstract class StudioShell extends Preferences {
-    static final int BLACK=0x0d0f12, CHROME=0x15181b, GRAY=0xa5afb7, EDGE=0x32373b;
+    static final int BLACK=BG, CHROME=0x14171b, GRAY=0xb0bac6, EDGE=0x30353b;
+    private int rail;
+    private Boolean expanded;
+    abstract boolean screenshots();
     private static final String[] PAGES={"Home","Media library","Recording","Audio","Performance","Storage","Settings","About"};
     private static final String[] ICONS={"home","film","Recording","Audio","Performance","Storage","gear","about"};
     private final ArrayDeque<Integer> back=new ArrayDeque<>(),forward=new ArrayDeque<>();
@@ -49,10 +52,16 @@ abstract class StudioShell extends Preferences {
     }
 
     private void railButton(int index,int cy){
-        boolean hot=hit(6,cy-21,46,42,PAGES[index],()->navigate(index));
-        if(hot||page==index)round(8,cy-20,42,40,11,page==index?blend(CHROME,accent,.12):tint(CHROME,EDGE));
-        if(page==index)round(0,cy-12,3,24,2,accent);
-        icon(ICONS[index],18,cy-11,22,page==index?accent:hot?INK:GRAY);
+        navigation(ICONS[index],PAGES[index],cy,page==index&&(index!=1||!screenshots()),()->navigate(index));
+    }
+
+    private void navigation(String id,String name,int cy,boolean active,Runnable action){
+        boolean hot=hit(6,cy-21,rail-12,42,rail==58?name:"",action);
+        if(hot||active)round(8,cy-20,rail-16,40,10,active?blend(CHROME,accent,.115):tint(CHROME,EDGE));
+        if(active)round(0,cy-11,3,22,2,accent);
+        int color=active?accent:hot?INK:GRAY;
+        icon(id,19,cy-10,20,color);
+        if(rail>58)text(name,50,cy,14,color,active,rail-60);
     }
 
     private void profileMenu(){
@@ -74,59 +83,69 @@ abstract class StudioShell extends Preferences {
 
     private void dropdown(int left,int width,String title,String hint,Runnable action){
         boolean hot=hit(left,10,width,34,hint,action);
-        if(hot)round(left,10,width,34,7,0x292929);
+        round(left,10,width,34,8,hot?tint(CARD,FIELD):CARD);
         text(title,left+8,27,14,hot?INK:0xc3c3c5,false,width-33);
         icon("down",left+width-21,20,15,GRAY);
     }
 
     void desktop(Library.Index index,String binding){
-        x=82;w=W-x-24;
+        boolean wide=W>=1140&&(expanded==null?W>=1340:expanded);
+        rail=wide?174:58;
+        x=rail+24;w=W-x-24;
         round(0,0,W,H,0,CHROME);
-        round(58,54,W-46,H-42,12,page==0?BLACK:BG);
-        g.setColor(new Color(accent));
-        g.fillPolygon(new int[]{13,21,29,37,45,33,25},new int[]{16,16,31,16,16,39,39},7);
+        round(rail,54,W-rail,H-54,0,BG);
+        rule(rail,53,W-rail,LINE);
+        round(rail-1,54,1,H-54,0,LINE);
+        logo(13,11,32);
+        if(wide)text("VClip",52,26,21,INK,true,90);
         railButton(0,80);
-        railButton(1,134);
-        if(hit(6,167,46,42,"Video editor",()->editor(false)))round(8,168,42,40,10,tint(CHROME,EDGE));
-        icon("edit",18,177,22,GRAY);
-        int gap=Math.min(54,(H-380)/5);
+        navigation("Media library","Media library",134,page==1&&!screenshots(),()->collection("All media"));
+        navigation("edit","Video editor",188,false,()->editor(false));
+        int gap=Math.min(54,(H-430)/4);
         for(int i=2;i<=4;i++)railButton(i,188+(i-1)*gap);
         int shots=188+4*gap;
-        if(hit(6,shots-21,46,42,"Screenshots",()->collection("Images")))round(8,shots-20,42,40,10,tint(CHROME,EDGE));
-        icon("photo",18,shots-11,22,GRAY);
+        navigation("photo","Screenshots",shots,page==1&&screenshots(),()->collection("Images"));
         var cfg=engine.settings();
         int disk=H-194;
-        boolean hot=hit(4,disk-19,50,65,"Storage · "+bytes(index.free())+" free",()->navigate(5));
+        boolean hot=hit(4,disk-19,rail-8,65,"Storage · "+bytes(index.free())+" free",()->navigate(5));
         long limit=cfg.maxStorageBytes;
         double capacity=limit>0?limit:index.used()+(double)index.free();
         int angle=capacity<=0||index.used()==0||(index.free()<0&&limit==0)?0:Math.max(2,(int)(360*Math.min(1,index.used()/capacity)));
+        var stroke=g.getStroke();
         g.setStroke(new BasicStroke(3,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
         g.setColor(new Color(EDGE));g.drawOval(20,disk-9,18,18);
         g.setColor(new Color(angle>324?RED:accent));g.drawArc(20,disk-9,18,18,90,-angle);
-        center(bytes(index.used()).replace(" MiB","M").replace(" GiB","G"),3,disk+24,52,11,hot?INK:GRAY,true);
-        center("Clips",3,disk+38,52,11,GRAY,false);
+        g.setStroke(stroke);
+        if(wide){
+            text("Storage",50,disk,14,page==5?accent:hot?INK:GRAY,true,104);
+            text(bytes(index.used())+" in clips",18,disk+25,13,MUTED,false,rail-22);
+        }else{
+            center(bytes(index.used()).replace(" MiB","M").replace(" GiB","G"),3,disk+24,52,11,hot?INK:GRAY,true);
+            center("Clips",3,disk+38,52,11,GRAY,false);
+        }
         if(page==5)round(0,disk-10,3,22,2,accent);
         railButton(7,H-127);
-        hit(6,6,46,42,"About VClip",()->navigate(7));
-        iconButton("keys","Keybinds",13,H-105,controls);
+        navigation("keys","Keybinds",H-83,false,controls);
         railButton(6,H-34);
-
-        historyArrow(58,"left","Back",back,forward);
-        historyArrow(90,"right","Forward",forward,back);
+        hit(6,6,wide?103:46,42,"About VClip",()->navigate(7));
+        if(W>=1140)iconButton("expand",wide?"Collapse sidebar":"Expand sidebar",wide?rail-43:W-330,11,()->expanded=!wide);
+        int dx=rail-58;
+        historyArrow(58+dx,"left","Back",back,forward);
+        historyArrow(90+dx,"right","Forward",forward,back);
         var live=engine.live();
         String status=engine.status();
-        if(status.equals("Active"))pulse(138,27,accent);
-        else dot(138,27,8,cfg.recordingEnabled?0xffc86a:GRAY);
-        dropdown(146,176,cfg.desktopCapture?"Desktop · "+status:status,"Replay · "+status,()->choose("Instant replay",
+        if(status.equals("Active"))pulse(138+dx,27,accent);
+        else dot(138+dx,27,8,cfg.recordingEnabled?0xffc86a:GRAY);
+        dropdown(150+dx,174,(cfg.desktopCapture?"Desktop · ":"Replay · ")+status,"Replay · "+status,()->choose("Instant replay",
             List.of(draft.recordingEnabled?"Disable replay":"Enable replay","Capture source","Recording settings"),"",action->{
                 if(action.equals("Recording settings"))navigate(2);
                 else if(action.equals("Capture source"))sourceMenu();
                 else {draft.recordingEnabled=!draft.recordingEnabled;edited=true;}
             }));
-        int keyWidth=Math.clamp(length(binding,13,true)+12,26,Math.min(96,W-894));
-        int key=336;
+        int keyWidth=Math.clamp(length(binding,13,true)+12,26,Math.min(96,W-894-dx));
+        int key=336+dx;
         if(hit(key-4,10,keyWidth+8,34,"Change keybindings",controls))round(key-4,10,keyWidth+8,34,6,EDGE);
-        round(key,14,keyWidth,26,5,0x303030);
+        round(key,14,keyWidth,26,6,LINE);
         center(binding,key+2,27,keyWidth-4,13,INK,true);
         int clip=key+keyWidth+3;
         dropdown(clip,99,"Clip "+draft.clipDurationSeconds+"s","Clip duration",this::durationMenu);
@@ -142,8 +161,11 @@ abstract class StudioShell extends Preferences {
         icon(busy?"close":"save",save+10,18,18,BLACK);
         text(busy?"Cancel":"Save clip",save+35,27,14,BLACK,true,67);
         iconButton("close","Close",W-42,11,this::escape);
-        if(page>0)text(PAGES[page],x,68,14,SUB,true,w);
+        if(page>0){
+            icon(ICONS[page],x,60,17,accent);
+            text(page==1&&screenshots()?"Screenshots":PAGES[page],x+25,68,15,INK,true,w-25);
+        }
         double progress=Math.min(1,(System.nanoTime()-transition)/180000000.);
-        if(previousPage!=page&&progress<1)round(58,53,(int)((W-58)*progress),2,1,blend(accent,CHROME,progress));
+        if(previousPage!=page&&progress<1)round(rail,53,(int)((W-rail)*progress),2,1,blend(accent,CHROME,progress));
     }
 }

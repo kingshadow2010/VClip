@@ -27,7 +27,7 @@ final class Home {
         int hero=compact?194:216,stat=compact?62:78;
         int card=Math.min(compact?193:252,((w+14)/cols-14)*9/16+79);
         int bottom=ui.H-(ui.edited||ui.engine.applying()?67:0);
-        int total=hero+stat+card+194;
+        int total=hero+stat+card+203;
         int stack=0;
         for(var widget:prefs.widgets())stack+=height(widget)+14;
         ui.maxScroll=Math.max(0,74+Math.max(total,stack)-bottom);
@@ -44,8 +44,7 @@ final class Home {
         y+=stat+35;
         ui.text("Recent media",x,y,21,INK,true,w-310);
         ui.button(filter,x+w-261,y-16,114,32,false,()->ui.choose("Recent media",FILTERS,filter,s->filter=s));
-        ui.button("View library",x+w-137,y-16,100,32,false,()->ui.collection(filter));
-        ui.iconButton("Settings","Customize dashboard",x+w-32,y-16,this::customize);
+        action(x+w-137,y-19,137,"Media library","View library",()->ui.collection(filter));
         var files=switch(filter){
             case "Images"->lib.shelves.images();
             case "Exports"->lib.shelves.exports();
@@ -60,7 +59,7 @@ final class Home {
             ui.center(filter.equals("All media")?"Your first capture starts here":"No matching media",x,y+card/2,w,19,INK,true);
             ui.center(filter.equals("Favorites")?"Use the star on a media card to save it here":"Save a replay with "+binding+" or take a screenshot in a world",x,y+card/2+30,w,14,SUB,false);
         }else ui.grid(files,0,cols,1,y,card,w);
-        y+=card+34;
+        y+=card+49;
         ui.text("Quick actions",x,y,19,INK,true,w);
         y+=22;
         action(x,y,cell-12,"edit","Video editor",()->ui.editor(false));
@@ -93,63 +92,42 @@ final class Home {
         });
     }
 
-    // Vector contours are drawn directly at the output DPI, without a background bitmap.
-    static void banner(Studio u,int x,int y,int w,int h){
-        var g=u.g;
-        Shape old=g.getClip();
-        var stroke=g.getStroke();
-        var mask=new RoundRectangle2D.Double(x,y,w,h,34,34);
-        int mid=blend(0x181d20,blend(0x151a1b,u.accent,.17),.54);
-        g.setPaint(new GradientPaint(x,y,new Color(0x181d20),x+w,y,new Color(blend(0x151a1b,u.accent,.17))));
-        g.fill(mask);
-        g.clip(mask);
-        int left=x+w-h-32;
-        g.clipRect(x+w*54/100,y,w*46/100,h);
-        for(int i=20;i>=0;i--){
-            int dx=left+5*i,dy=y+h/6-4*i;
-            var path=new Path2D.Double();
-            path.moveTo(dx-h*.66,dy-h*.7);
-            path.curveTo(dx+h*.08,dy-h*.68,dx+h*.11,dy+h*.64,dx+h*.40,dy+h*.64);
-            path.curveTo(dx+h*.71,dy+h*.64,dx+h*.66,dy-h*.4,dx+h*1.32,dy-h*.4);
-            g.setColor(new Color(blend(0x222b26,u.accent,.88-i*.039)));
-            g.setStroke(new BasicStroke(i==0?4:1.45f));g.draw(path);
-        }
-        g.setPaint(new GradientPaint(x+w*.54f,y,new Color(mid),x+w*.78f,y,new Color(mid & 0xffffff,true)));
-        g.fillRect(x,y,w,h);
-        g.setClip(old);
-        g.setStroke(new BasicStroke(1));g.setColor(new Color(255,255,255,28));g.draw(mask);g.setStroke(stroke);
-    }
-
     private void hero(int x,int y,int w,int h,String binding){
         var engine=ui.engine;
         var live=engine.live();
         var p=live==null?engine.settings():live.video().cfg;
-        banner(ui,x,y,w,h);
-        int left=x+24,tail=y+h-59;
+        ui.sky.paint(ui,x,y,w,h);
+        int left=x+24,tail=y+h-60;
         String status=engine.status();
-        boolean on=status.equals("Active");
-        int tone=on?ui.accent:p.recordingEnabled?0xffcb72:GRAY;
-        if(p.recordingEnabled)ui.pulse(left+7,y+27,tone);else ui.dot(left+7,y+27,8,tone);
+        boolean on=status.equals("Active"),paused=status.equals("Paused");
+        int tone=on?ui.accent:p.recordingEnabled?0xffce80:SUB;
         String source=p.desktopCapture?"Desktop":engine.windowMode()?"Game window":"Minecraft";
-        ui.text("REPLAY   /   "+status.toUpperCase(Locale.ROOT)+"     ·     "+source,left+23,y+27,12,tone,true,w-90);
-        ui.text("VClip Studio",left,y+h/3,h<200?30:38,INK,true,w-100);
+        if(p.recordingEnabled)ui.pulse(left+7,y+26,tone);else ui.dot(left+7,y+26,8,tone);
+        boolean hot=ui.hit(left,y+10,w/2,32,paused?"Replay pauses in the dashboard. Close to resume.":"Recording settings · "+status,()->ui.navigate(2));
+        ui.text("REPLAY "+status.toUpperCase(Locale.ROOT)+"    /    "+source.toUpperCase(Locale.ROOT),
+                left+23,y+26,12,hot?INK:tone,true,w/2-24);
+        int size=h<200?34:41;
+        int mid=y+h/3-2;
+        ui.text("VClip",left,mid,size,INK,true,w);
+        ui.text("Studio",left+ui.length("VClip",size,true)+10,mid,size,ui.accent,true,w/2);
         String encoder=live==null?"Encoder idle":codec(live.video().codec);
-        ui.text(p.width()+" × "+p.height()+"    /    "+p.fps+" FPS target    /    "+encoder,left,y+h/2,14,SUB,false,w-100);
+        ui.text(p.width()+" × "+p.height()+"    ·    "+p.fps+" FPS target    ·    "+encoder,left,y+h/2,14,INK,false,w-152);
         double seconds=live==null?0:live.video().ring.displaySeconds();
-        int bar=Math.min(w-184,312);
-        ui.round(left,tail-21,bar,5,3,0x424a47);
-        ui.round(left,tail-21,(int)(bar*Math.clamp(seconds/p.clipDurationSeconds,0,1)),5,3,ui.accent);
-        ui.text((int)seconds+"s  /  "+p.clipDurationSeconds+"s",left+bar+15,tail-19,13,INK,true,120);
+        int bar=Math.min(w-182,314);
+        ui.meter(left,tail-21,bar,5,seconds/p.clipDurationSeconds,ui.accent);
+        String time=(int)seconds+"s  /  "+p.clipDurationSeconds+"s";
+        ui.text(time,left+bar+13,tail-19,13,INK,true,110);
         boolean busy=engine.saving();
-        ui.button(busy?"Cancel save":"Save clip   "+binding,left,tail,137,38,true,busy?engine::cancel:engine::save);
-        action(left+147,tail,140,"camera","Screenshot",ui.snapshot);
-        ui.button(p.recordingEnabled?"Stop replay":"Start replay",left+297,tail,114,38,false,()->{
+        ui.button(busy?"Cancel save":"Save clip   "+binding,left,tail,133,38,true,busy?engine::cancel:engine::save);
+        action(left+142,tail,135,"camera","Screenshot",ui.snapshot);
+        ui.button(p.recordingEnabled?"Stop replay":"Start replay",left+286,tail,112,38,false,()->{
             if(ui.edited||engine.applying()){engine.notice("Finish applying settings first");return;}
             ui.draft=engine.settings().copy();
             ui.draft.recordingEnabled=!ui.draft.recordingEnabled;
             ui.apply();
         });
-        ui.iconButton("Settings","Customize dashboard",x+w-46,y+11,this::customize);
+        ui.round(x+w-47,y+11,34,34,10,NAV);
+        ui.iconButton("Settings","Customize dashboard",x+w-46,y+12,this::customize);
     }
     private void action(int x,int y,int w,String icon,String name,Runnable run){
         boolean hot=ui.hit(x,y,w,38,name,run);
@@ -159,8 +137,7 @@ final class Home {
     }
     private void stat(int x,int y,int w,int h,String icon,String label,String value,Runnable action){
         boolean hot=ui.hit(x,y,w,h,"",action);
-        ui.panel(x,y,w,h);
-        if(hot)ui.round(x+1,y-1,w-2,h,14,ui.tint(CARD,FIELD));
+        ui.round(x,y,w,h,12,hot?ui.tint(CARD,FIELD):CARD);
         int left=x+15;
         if(w>=175){
             ui.round(left,y+h/2-19,38,38,11,blend(CARD,ui.accent,hot?.2:.09));
@@ -181,9 +158,11 @@ final class Home {
         var cfg=live==null?engine.settings():live.video().cfg;
         ui.panel(x,y,w,height(name));
         int page=switch(name){case "Storage"->5;case "Activity"->1;default->4;};
-        ui.text(name,x+18,y+26,17,INK,true,w-63);
+        String glyph=switch(name){case "Storage"->"Storage";case "Activity"->"time";default->"Performance";};
+        ui.icon(glyph,x+16,y+17,19,ui.accent);
+        ui.text(name.equals("Activity")?"Recent activity":name,x+44,y+26,16,INK,true,w-85);
         ui.iconButton("next","Open "+name,x+w-44,y+10,()->ui.navigate(page));
-        ui.round(x+18,y+50,w-36,1,0,LINE);
+        ui.rule(x+18,y+50,w-36,LINE);
         int a=x+18,b=w-36;
         switch(name){
             case "Storage"->{
@@ -199,13 +178,14 @@ final class Home {
                 line(a,b,y+184,"Projects",bytes(u.projects()),0xf5bf75,1);
             }
             case "Activity"->{
-                int cy=y+75;
+                int cy=y+71;
                 if(lib.usage.activity().isEmpty())ui.text("No recent files",a,cy,14,SUB,false,b);
                 for(var event:lib.usage.activity()){
                     if(cy>y+207)break;
-                    ui.text(event.label(),a,cy,13,INK,true,b-93);
+                    ui.dot(a+3,cy,6,ui.accent);
+                    ui.text(event.label(),a+14,cy,13,INK,true,b-103);
                     ui.text(DATE.format(Instant.ofEpochMilli(event.at()).atZone(ZoneId.systemDefault())),a+b-86,cy,12,MUTED,false,86);
-                    ui.text(event.file(),a,cy+20,13,SUB,false,b);
+                    ui.text(event.file(),a+14,cy+18,12,MUTED,false,b-14);
                     cy+=43;
                 }
             }
@@ -213,12 +193,14 @@ final class Home {
                 var video=live==null?null:live.video();
                 String audio=engine.audioError().isBlank()?label(cfg.audioMode):"Check device";
                 if(live!=null&&live.audio().active()>0)audio+=" · "+live.audio().active()+" active";
-                line(a,b,y+73,"Capture",cfg.desktopCapture?"Desktop":engine.windowMode()?"Window":"Minecraft",0,2);
-                line(a,b,y+103,"FPS",(video==null?"—":video.ring.recentFps())+" / "+cfg.fps,0,4);
+                long elapsed=video==null?0:video.submitted()/Math.max(1,cfg.fps);
+                line(a,b,y+73,"Submitted video",video==null?"—":String.format(Locale.ROOT,"%02d:%02d:%02d",elapsed/3600,elapsed/60%60,elapsed%60),0,2);
+                line(a,b,y+103,"Recent / target FPS",(video==null?"—":video.ring.recentFps())+" / "+cfg.fps,0,4);
                 line(a,b,y+133,"Encoder",video==null?"Idle":codec(video.codec),0,2);
                 line(a,b,y+163,"Audio",audio,0,3);
                 line(a,b,y+193,"Dropped / held",video==null?"—":video.frames.dropped.sum()+" / "+video.held(),0,4);
-                line(a,b,y+223,"Memory",bytes(ui.memory())+" / "+cfg.memoryMiB+" MiB",0,4);
+                line(a,b,y+219,"Memory",bytes(ui.memory())+" / "+cfg.memoryMiB+" MiB",0,4);
+                ui.meter(a,y+236,b,4,ui.memory()/(cfg.memoryMiB*1048576.),ui.accent);
             }
         }
     }

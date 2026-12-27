@@ -1,6 +1,5 @@
 package dev.vclip.gui;
 
-import java.awt.Color;
 import java.io.IOException;
 import java.util.Properties;
 import static dev.vclip.gui.StudioShell.*;
@@ -12,7 +11,7 @@ final class About {
         try(var in=About.class.getResourceAsStream("/dev/vclip/build.properties")){
             if(in==null)throw new IOException("Missing build metadata");
             p.load(in);
-            return "Version "+p.getProperty("version")+"     /     Minecraft "+p.getProperty("minecraft")+"     /     Fabric";
+            return "Version "+p.getProperty("version")+"     /     Minecraft "+p.getProperty("minecraft")+"     /     ";
         }catch(IOException ex){
             System.getLogger("VClip").log(System.Logger.Level.WARNING,"Build information unavailable",ex);
             return "Build information unavailable";
@@ -23,14 +22,11 @@ final class About {
         int width=Math.min(960,ui.w-10),x=ui.x+(ui.w-width)/2;
         int bottom=ui.H-(ui.edited||ui.engine.applying()?67:0);
         int y=85+Math.max(0,(bottom-85-474)/2);
-        Home.banner(ui,x,y,width,166);
+        ui.sky.paint(ui,x,y,width,166);
         ui.text("VClip Studio",x+28,y+42,36,INK,true,width-220);
         ui.text("Capture, edit and export your Minecraft moments locally.",x+30,y+88,15,INK,false,width-250);
-        ui.text(BUILD,x+30,y+130,14,SUB,false,width-225);
-        int left=x+width-179;
-        ui.g.setColor(new Color(ui.accent));
-        ui.g.fillPolygon(new int[]{left,left+28,left+56,left+84,left+112,left+70,left+42},
-            new int[]{y+42,y+42,y+98,y+42,y+42,y+126,y+126},7);
+        ui.text(BUILD+ui.platform,x+30,y+130,14,SUB,false,width-225);
+        ui.logo(x+width-149,y+28,108);
         ui.text("Creator",x,y+194,19,INK,true,width);
         int half=(width-14)/2;
         credit(ui,x,y+217,half,"Minecraft IGN","qEthernxlz");
@@ -46,7 +42,10 @@ final class About {
     }
 
     private static void link(Studio ui,int x,int y,int w,String title,String url){
-        ui.button(title,x,y,w,39,false,()->ui.engine.library.website(url));
+        boolean hot=ui.hit(x,y,w,39,url,()->ui.engine.library.website(url));
+        ui.round(x,y,w,39,9,hot?ui.tint(CARD,FIELD):CARD);
+        ui.text(title,x+14,y+19,14,hot?ui.accent:INK,true,w-49);
+        ui.icon("external",x+w-31,y+11,16,hot?ui.accent:SUB);
     }
 
     private static void credit(Studio ui,int x,int y,int w,String label,String value){

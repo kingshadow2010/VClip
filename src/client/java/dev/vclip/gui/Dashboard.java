@@ -33,6 +33,9 @@ public final class Dashboard extends Screen {
         super(Component.literal("VClip"));
         this.keys=keys;
         ui=new Studio(engine,super::onClose,()->minecraft.setScreen(new KeyBindsScreen(this,minecraft.options)));
+        var loader=net.fabricmc.loader.api.FabricLoader.getInstance();
+        ui.platform="Fabric Loader "+loader.getModContainer("fabricloader")
+                .map(mod->mod.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
         ui.snapshot=()->{
             if(minecraft.level==null){engine.notice("Enter a world to capture a screenshot");return;}
             if(ui.edited){engine.notice("Apply or revert your changes first");return;}

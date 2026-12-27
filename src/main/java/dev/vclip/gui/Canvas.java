@@ -26,6 +26,20 @@ abstract class Canvas {
         for(int shift=0;shift<=16;shift+=8)v|=(int)(((a>>shift)&255)*(1-p)+((b>>shift)&255)*p)<<shift;
         return v;
     }
+    void meter(int x,int y,int w,int h,double fraction,int color){
+        round(x,y,w,h,h/2,0x384147);
+        int filled=(int)Math.round(w*Math.clamp(fraction,0,1));
+        if(filled>0)round(x,y,filled,h,h/2,color);
+    }
+    void logo(int x,int y,int w){
+        var tx=g.getTransform();
+        g.translate(x,y);g.scale(w/32.,w/32.);
+        g.setColor(new Color(blend(accent,INK,.38)));
+        g.fillPolygon(new int[]{0,9,17,13,9},new int[]{4,4,20,28,22},5);
+        g.setColor(new Color(accent));
+        g.fillPolygon(new int[]{21,31,19,10},new int[]{4,4,28,28},4);
+        g.setTransform(tx);
+    }
     void pulse(int x,int y,int color){
         double wave=(1+Math.sin(System.nanoTime()/330000000.))/2;
         dot(x,y,16,blend(CARD,color,.1+.22*wave));
