@@ -10,6 +10,28 @@ import static dev.vclip.gui.Canvas.*;
 
 final class VideoWorkspace {
     private final Studio ui;
+    private final MediaDock bin;
+    private int inspectorWidth,binWidth,resizing;
+    void drag(int x,int y){
+        if(resizing==0){ruler.drag(x,y);return;}
+        if(resizing==1)inspectorWidth=Math.clamp(ui.W-x-16,230,Math.min(400,ui.W/3));
+        else binWidth=Math.clamp(x-16,205,Math.min(336,ui.W/4));
+        ui.dirty=true;
+    }
+    void release(){
+        resizing=0;
+        ruler.release();
+    }
+    void context(int x,int y){
+        if(full||!ruler.selectAt(x,y))return;
+        var choices=new ArrayList<>(List.of("Split","Trim start","Trim end","Duplicate","Join next","Delete"));
+        if(video(s.part().lane())&&s.part().source().audio())choices.add("Extract audio");
+        ui.choose("Segment   /   "+clock(s.time),choices,"",this::parts);
+    }
+    private void handle(int x,int bottom,int panel){
+        boolean hot=ui.hit(x,100,10,bottom-100,"Drag to resize",()->resizing=panel);
+        ui.round(x+4,(100+bottom)/2-16,2,32,1,hot||resizing==panel?LILAC:LINE);
+    }
     final VideoSession s;
     final TimelinePane ruler;
     private boolean full;
@@ -28,14 +50,14 @@ final class VideoWorkspace {
     private dev.vclip.edit.Monitor.Frame shown;
 
     VideoWorkspace(Studio ui,Cut cut,String name){
-        this.ui=ui;
+        this.ui=ui;bin=new MediaDock(ui);
         s=new VideoSession(ui.engine.library,cut,name,ui.engine.settings());
         ruler=new TimelinePane(ui,s);
         loadProfile();
     }
     private boolean wasPlaying,wasWriting;
     boolean idle(){
-        return ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
+        return !bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
     }
     boolean redraw(){return wasWriting!=s.writing||wasPlaying!=s.player.playing||(!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
                 wasRunning!=s.export.running||!lastStatus.equals(s.status);}
@@ -95,8 +117,9 @@ final class VideoWorkspace {
         var clips=ui.engine.library.media;
         if(clips.isEmpty()){ui.message("No clips","Place MP4 footage in the clips directory.");return;}
         var names=java.util.stream.IntStream.range(0,clips.size()).mapToObj(i->(i+1)+"   "+clips.get(i).name()).toList();
-        ui.choose("Add footage or image at playhead",names,"",choice->{
-            var entry=clips.get(names.indexOf(choice));
+        ui.choose("Add footage or image at playhead",names,"",choice->insert(clips.get(names.indexOf(choice))));
+    }
+    private void insert(Storage.Entry entry){
             var d=ui.engine.library.detail(entry);
             if(d==null||d.info()==null){ui.message("Media unavailable",d==null?"Loading metadata · try again shortly":d.error());return;}
             ui.choose("Choose destination track",s.cut().lanes(d.info().audio()),"",lane->{
@@ -107,7 +130,6 @@ final class VideoWorkspace {
                 });
                 if(s.cut().parts().size()>before)s.selected=before;
             });
-        });
     }
     private static String label(Param p){
         String text=p.name().replace('_',' ').toLowerCase(Locale.ROOT);
@@ -212,13 +234,16 @@ final class VideoWorkspace {
         if(shown==null||s.player.loading)ui.center(s.player.loading?"Decoding…":s.status.isBlank()?"Add a clip to begin":s.status,
                 x+15,y+height/2,width-30,14,INK,true);
     }
-    private enum Mode { Media, Cut, Edit, Effects, Color, Audio, Export }
+    private enum Mode { Media, Cut, Edit, Effects, Composite, Color, Audio, Export }
     private Mode mode=Mode.Edit;
     private boolean wasBuilding,wasLoading,wasRunning;
     private String lastStatus="";
     private int left,row,wide;
     private void tool(String label,Runnable action){
-        ui.button(label,left,row,wide,30,false,action);
+        boolean hot=ui.hit(left,row,wide,30,label,action);
+        ui.round(left,row,wide,30,6,hot?ui.tint(FIELD,0x384038):0x22262b);
+        ui.text(label,left+11,row+15,13,action==null?MUTED:hot?LILAC:INK,true,wide-37);
+        if(action!=null)ui.icon("next",left+wide-24,row+8,14,hot?LILAC:MUTED);
         row+=35;
     }
     private void proxy(Part part){
@@ -229,22 +254,35 @@ final class VideoWorkspace {
     }
     private void inspector(int w,int bottom,Part p){
         wasBuilding=s.player.building;wasLoading=s.player.loading;wasRunning=s.export.running;lastStatus=s.status;
-        int pane=Math.clamp(w/4,246,324),start=w-pane-16,step=(w-32)/7;
+        int pane=Math.clamp(inspectorWidth==0?Math.min(288,w/4):inspectorWidth,230,Math.min(400,w/3));
+        int start=w-pane-16,step=(w-32)/Mode.values().length;
+        String[] icons={"Media library","film","edit","Settings","photo","Recording","Audio","save"};
         ui.round(16,57,w-32,35,9,NAV);
         for(var tab:Mode.values()){
             int x=16+tab.ordinal()*step;
             boolean hot=ui.hit(x,57,step,35,tab.name(),()->mode=tab);
             if(hot||mode==tab)ui.round(x+1,58,step-2,33,8,mode==tab?FIELD:LINE);
-            ui.center(tab.name(),x,74,step,14,mode==tab?LILAC:SUB,true);
+            int offset=x+(step-ui.length(tab.name(),13,true)-24)/2;
+            ui.icon(icons[tab.ordinal()],offset,66,16,mode==tab?LILAC:SUB);
+            ui.text(tab.name(),offset+23,74,13,mode==tab?LILAC:SUB,true,step-25);
             if(tab==mode)ui.round(x+step/2-16,89,32,2,1,LILAC);
         }
-        picture(16,100,start-26,bottom-100);
+        bin.waiting=false;
+        int monitor=16;
+        if(w>=1130||mode==Mode.Media){
+            int size=Math.clamp(binWidth==0?w/5:binWidth,205,Math.min(336,w/4));
+            bin.draw(size,bottom,this::insert);
+            handle(16+size,bottom,2);
+            monitor+=size+10;
+        }
+        handle(start-10,bottom,1);
+        picture(monitor,100,start-monitor-10,bottom-100);
         ui.panel(start,100,pane,bottom-100);
         left=start+12;wide=pane-24;row=136;
         boolean video=p!=null&&video(p.lane()), sound=p!=null&&p.source().audio();
         String title=switch(mode){
             case Media->"SOURCE BIN";case Cut->"PRECISION CUT";case Edit->"INSPECTOR";
-            case Effects->"EFFECT STACK";case Color->"COLOR GRADE";case Audio->"CHANNEL STRIP";case Export->"DELIVERY";
+            case Composite->"COMPOSITE";case Effects->"EFFECT STACK";case Color->"COLOR GRADE";case Audio->"CHANNEL STRIP";case Export->"DELIVERY";
         };
         ui.text(title,left+2,118,12,LILAC,true,wide-64);
         if(p!=null)ui.text(laneName(p.lane()),left+wide-40,118,13,INK,true,40);
@@ -288,6 +326,12 @@ final class VideoWorkspace {
                 tool("Lens",video?()->params("Lens",VIGNETTE,DISTORTION):null);
                 tool("Opacity & fades",video?()->params("Composite",OPACITY,FADE_IN,FADE_OUT):null);
             }
+            case Composite->{
+                tool("Picture in picture",video?()->params("Layer placement",SCALE,X,Y):null);
+                tool("Opacity & fades",video?()->params("Layer opacity",OPACITY,FADE_IN,FADE_OUT):null);
+                tool("Layer motion",video?()->animate(p):null);
+                tool("Insert overlay",this::add);
+            }
             case Color->{
                 tool("Light",video?()->params("Light",EXPOSURE,BRIGHTNESS,CONTRAST,GAMMA):null);
                 tool("Tonal range",video?()->params("Tone",HIGHLIGHTS,SHADOWS):null);
@@ -312,6 +356,10 @@ final class VideoWorkspace {
             ui.round(left,row+7,wide,1,0,LINE);
             ui.text(java.nio.file.Path.of(p.source().path()).getFileName().toString(),left,row+24,13,INK,true,wide);
             ui.text("In  "+clock(p.offset())+"    /    "+clock(p.length()),left,row+43,12,SUB,false,wide);
+            if(row+89<bottom){
+                ui.round(left,row+59,wide,26,5,BG);
+                ui.text(p.value(SPEED)+"% speed     /     "+p.keys().size()+" keys     /     "+p.settings().size()+" edits",left+9,row+72,12,SUB,true,wide-14);
+            }
         }
     }
     void draw(){
@@ -333,7 +381,8 @@ final class VideoWorkspace {
             return;
         }
         ui.iconButton("back","Back to library",18,14,ui::escape);
-        ui.text("Video studio",61,30,19,INK,true,150);
+        ui.icon("film",60,19,22,LILAC);
+        ui.text("VClip Studio",91,30,18,INK,true,116);
         ui.text((s.name==null?"Untitled":s.name)+(s.changed()?"  •":""),216,30,14,SUB,false,w-740);
         ui.button("Undo",w-497,13,76,34,false,s.history.canUndo()?()->s.undo(true):null);
         ui.button("Redo",w-414,13,76,34,false,s.history.canRedo()?()->s.undo(false):null);

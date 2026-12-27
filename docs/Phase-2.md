@@ -38,3 +38,29 @@ Performance preferences control preview edge and rate, software encoding threads
 Use an isolated run/bench instance with a VClip-benchmark world and a local 30-second VClip recording. Set VCLIP_TEST_FFMPEG to a full FFmpeg executable with sibling ffprobe. Run the gpu.ps1 sampler in src/bench/java/dev/vclip from the repository root, redirect output to a log and create phase-stop.flag after both trials to finish. Remove that flag before a rerun. Run Gradle runClient -Pbench -Pbare, then runClient -Pbench -Pmatched. Redirect logs separately. Run Python src/bench/report.py with the GPU trace and the two Minecraft logs. Never ship a benchmark build.
 
 The bare build has the Fabric API and the trial entry point alone. HUD frame intervals are sampled in one world at 1280×720 with a fixed view, render distance 4, simulation distance 5, VSync off, cap 120, 20 seconds warm-up, then 14 seconds per state except full export jobs. Transitions have separate labels. Opening and closing work can spill into subsequent samples. The median is the reciprocal median frame interval. The 1% low is the reciprocal mean of the slowest 1% of intervals. Other columns are medians of approximately one-second samples. CPU is machine-normalized. Heap, working set and busiest individual GPU engine belong to the game PID only. System CPU includes external encoders and other apps. GPU activity is not total board load. The cap, background apps, caches and short duration limit comparisons.
+
+### Stage 1 results
+
+Measured on this Windows host before the layout change. The first bare run gave 119.93 median and 24.23 low but had no usable GPU trace. The repeat with counters is included below.
+
+| Scenario | Frames | Median FPS | 1% low | Java CPU % | System CPU % | GPU engine % | Heap MiB | Working set MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+ | bare | 1604 | 119.69 | 29.01 | 32.8 | 47.5 | 49.3 | 400.0 | 1272.5 | 
+ | idle | 1543 | 119.89 | 22.49 | 34.9 | 52.1 | 48.8 | 415.0 | 1272.0 | 
+ | dashboard | 1121 | 118.29 | 5.89 | 45.0 | 62.4 | 62.1 | 464.0 | 1330.5 | 
+ | paused | 1548 | 119.05 | 25.17 | 32.5 | 55.8 | 79.7 | 423.0 | 1338.0 | 
+ | preview | 1385 | 116.16 | 16.39 | 36.9 | 75.3 | 80.3 | 473.0 | 1378.5 | 
+ | export | 1325 | 118.45 | 22.43 | 31.9 | 88.2 | 46.1 | 494.0 | 1390.0 | 
+ | capture | 1598 | 119.43 | 27.86 | 27.6 | 50.6 | 29.7 | 475.0 | 1375.5 | 
+ | capture-preview | 1397 | 116.63 | 22.45 | 32.5 | 67.8 | 47.6 | 511.0 | 1429.0 | 
+ | capture-export | 1662 | 117.87 | 21.50 | 37.1 | 97.9 | 45.7 | 502.0 | 1437.5 | 
+
+The cap obscures throughput differences. The dashboard had severe frame-time spikes, and CPU headroom was very low during simultaneous export. This does not establish negligible overhead. Replay kept the same session through preview and export. Submission counts rose from 193 to 611, 1025 and 1515. The final ring count was 1513 with 32 held and 18 dropped. A 30-second, 900-frame recording and both exports passed full FFmpeg decode with -xerror. This test did not capture desktop or microphone.
+
+## Studio workspace
+
+The eight tabs include a compositing view for placement, opacity, fades, animated X/Y and adding layers. Click a thumbnail and choose a free destination lane to insert at the playhead. Drag either divider to resize the media bin and inspector. On narrow windows the bin is available in Media. Right-click a segment to select it, move the playhead and open precise edits. Existing project tools, original-source delivery, shortcuts and track controls are retained. The side panels have a fixed docking order. The Audio tab edits the selected source, with a multi-channel desk still pending.
+
+These are game captures from the isolated test world. The monitor is showing footage recorded during the earlier editor trial. Use -Pbench -Pmatched -PstudioShots for just the visual checks.
+
+[Edit at 1280 × 720](media/studio-edit-720.png) · [Composite at 1920 × 1080](media/studio-composite-1080.png)

@@ -153,6 +153,16 @@ class WorkspaceTest {
                 var s=ui.movie.s;
                 await(()->!s.player.loading);
                 assertNotNull(s.player.frame,s.status);
+                render();
+                int monitor=ui.movie.monitorX;
+                click(276,180);ui.drag(226,180);ui.release(226,180);render();
+                assertTrue(ui.movie.monitorX<monitor);
+                int before=ui.movie.monitorX;
+                click(971,200);ui.drag(900,200);ui.release(900,200);render();
+                assertTrue(ui.movie.monitorX<before);
+                for(int i=0;i<8;i++){click(70+156*i,75);render();assertNull(ui.modal);}
+                click(700,75);click(1020,148);assertNotNull(ui.modal);ui.escape();
+                click(380,75);render();ui.context(400,554);assertNotNull(ui.modal);ui.escape();
                 click(512,522);click(141,436);
                 assertEquals(2,s.cut().parts().size());
                 click(777,557);ui.drag(777,593);ui.release(777,593);

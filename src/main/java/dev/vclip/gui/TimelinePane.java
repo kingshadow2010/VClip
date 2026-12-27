@@ -64,6 +64,20 @@ final class TimelinePane {
             session.apply(session.cut().track(index,new Track(t.locked()^(n==0),t.hidden()^(n==3),t.mute()^(n==1),t.solo()^(n==2))));
         });
     }
+    boolean selectAt(int px,int py){
+        if(px<LEFT||px>=LEFT+width()||py<top||py>=top+ROW*4)return false;
+        long time=origin+ticks(px-LEFT);
+        int lane=bank+(py-top)/ROW;
+        for(int i=0;i<session.cut().parts().size();i++){
+            var part=session.cut().parts().get(i);
+            if(part.lane()==lane&&time>=part.start()&&time<part.end()){
+                session.selected=i;
+                session.seek(Math.clamp(session.cut().nearest(time),part.start(),part.end()-1));
+                return true;
+            }
+        }
+        return false;
+    }
     void draw(int y){
         var c=session.cut();
         bank=Math.min(bank,c.tracks().size()-4);
@@ -109,7 +123,7 @@ final class TimelinePane {
             int left=Math.max(LEFT,x(p.start())),right=Math.min(LEFT+width(),x(p.end())),line=top+(p.lane()-bank)*ROW+2;
             if(right<=left)continue;
             boolean active=session.selected==i;
-            int shade=video(p.lane())?(active?0x405a32:0x293944):(active?0x157867:0x19554e);
+            int shade=video(p.lane())?(active?0x354d33:0x2a3a50):(active?0x146653:0x19493f);
             boolean hover=ui.hit(left,line,right-left,30,"Select or drag to place",()->{
                 session.selected=index;
                 session.player.stop();
@@ -117,7 +131,10 @@ final class TimelinePane {
                 armed=true;moved=false;
             });
             ui.round(left,line,Math.max(1,right-left-1),30,5,hover?0x46604d:shade);
-            if(active)ui.round(left,line,3,30,1,MINT);
+            if(active){
+                ui.round(left,line,3,30,1,LILAC);
+                ui.round(left,line,Math.max(1,right-left-1),2,1,LILAC);
+            }
             for(var key:p.keys()){
                 int point=x(p.timeline(key));
                 if(point>=left&&point<right)ui.dot(point,line+26,5,LILAC);

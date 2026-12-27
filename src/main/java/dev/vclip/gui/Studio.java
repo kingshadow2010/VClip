@@ -17,7 +17,8 @@ public final class Studio extends StudioShell {
     private long hoverStart;
     private Workspace lastWorkspace;
     public void context(int px,int py){
-        if(modal!=null||movie!=null||photo!=null)return;
+        if(modal!=null||photo!=null)return;
+        if(movie!=null){movie.context(px,py);dirty=true;return;}
         for(var card:cards)if(card.box.contains(px,py)){optionsFor(card.entry);dirty=true;return;}
     }
     @Override void editor(boolean image){
@@ -74,8 +75,8 @@ public final class Studio extends StudioShell {
         movie.shortcut(action);dirty=true;return true;
     }
     void editPhoto(Storage.Entry entry){photo=new PhotoWorkspace(this,entry);}
-    public void drag(int x,int y){if(movie!=null)movie.ruler.drag(x,y);if(photo!=null&&photo.dragging())photo.drag(x,y);}
-    public void release(int x,int y){if(movie!=null)movie.ruler.release();if(photo!=null)photo.release(x,y);}
+    public void drag(int x,int y){if(movie!=null)movie.drag(x,y);if(photo!=null&&photo.dragging())photo.drag(x,y);}
+    public void release(int x,int y){if(movie!=null)movie.release();if(photo!=null)photo.release(x,y);}
     public void history(boolean undo){
         if(movie!=null&&modal==null){movie.s.undo(undo);dirty=true;}
         if(photo!=null&&modal==null){

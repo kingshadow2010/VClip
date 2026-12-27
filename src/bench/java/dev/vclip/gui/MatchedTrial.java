@@ -55,15 +55,20 @@ public final class MatchedTrial implements FrameTrial.Scenario {
         if(t>300)throw new IllegalStateException("Timeout stage "+stage);
         switch(stage){
             case 0->{Benchmark.configure(engine,false,30);stage++;}
-            case 1->{if(t<0)return "warm";stage++;}
+            case 1->{if(t<0)return "warm";stage++;
+                if(Boolean.getBoolean("vclip.studioShots")){open(mc);stage=3;}}
             case 2->{if(t<14)return "idle";open(mc);stage++;}
             case 3->{
                 if(clip==null)clip=lib.media.stream().filter(e->e.name().startsWith("VClip-")&&
                     lib.detail(e)!=null&&lib.detail(e).info()!=null&&lib.detail(e).info().duration()>=29).findFirst().orElse(null);
-                if(t<28||clip==null)return "dashboard";
+                if((!Boolean.getBoolean("vclip.studioShots")&&t<28)||clip==null)return "dashboard";
                 edit();stage++;since=t;
             }
             case 4->{
+                if(Boolean.getBoolean("vclip.studioShots")){
+                    if(elapsed<4||ui.movie.s.player.frame==null)return "loading";
+                    shot(mc);stage=12;since=t;return "screens";
+                }
                 if(elapsed<14)return "paused";
                 if(ui.movie.s.player.frame==null)throw new IllegalStateException(ui.movie.s.status);
                 ui.movieKey("Play");stage++;since=t;
@@ -99,6 +104,12 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                 GLFW.glfwSetWindowSize(mc.getWindow().handle(),1920,1080);since=t;stage++;
             }
             case 13->{if(elapsed<3)return "screens";shot(mc);stage++;since=t;}
+            case 14->{
+                if(!Boolean.getBoolean("vclip.studioShots")){stage++;break;}
+                if(elapsed<1)return "screens";
+                ui.click(16+(ui.W-32)/8*4+50,74);since=t;stage++;
+            }
+            case 15->{if(elapsed<2)return "screens";shot(mc);since=t;stage++;}
             default->{if(elapsed>2){mc.setScreen(null);return "end";}}
         }
         return "switch";
