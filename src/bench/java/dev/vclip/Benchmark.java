@@ -91,7 +91,7 @@ public final class Benchmark implements ClientModInitializer {
             click(Keys.register().save);
             stage=4;
         }
-        if (Boolean.getBoolean("vclip.uiBench") && stage==4 && t>5 && !engine.saving()) {
+        if (Boolean.getBoolean("vclip.uiBench") && stage==4 && t>9 && !engine.saving()) {
             click(Keys.register().shot);
             stage=5;
             joined=now-86_000_000_000L;
@@ -183,7 +183,17 @@ public final class Benchmark implements ClientModInitializer {
                         mc.options.guiScale().set(page-18);
                         org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(),width,height);
                         mc.resizeDisplay();
-                    } else {d.onClose();stage++;}
+                    } else if(page<=25&&Boolean.getBoolean("vclip.uiBench")){
+                        if(page==22){
+                            mc.options.guiScale().set(1);
+                            org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(),1280,720);
+                            mc.resizeDisplay();
+                        }else if(page==23||page==25)tap(d,913,101);
+                        else tap(d,640,267);
+                    } else {
+                        if(page==26)tap(d,640,267); // restore the bench layout
+                        d.onClose();stage++;
+                    }
                     // Give cold, external decoders time to present a frame before taking the review capture.
                     nextPage=now+switch(page){
                         case 9,12,19,20,21 -> 3_000_000_000L;

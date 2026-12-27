@@ -25,9 +25,9 @@ final class Home {
         int w=ui.w-(side==0?0:side+18);
         int cols=Math.clamp((w+14)/258,2,5);
         int hero=compact?194:216,stat=compact?62:78;
-        int card=Math.min(compact?193:252,((w+14)/cols-14)*9/16+79);
+        int card=Math.min(compact?193:ui.H<800?212:252,((w+14)/cols-14)*9/16+79);
         int bottom=ui.H-(ui.edited||ui.engine.applying()?67:0);
-        int total=hero+stat+card+203;
+        int total=hero+stat+card+(ui.H<800?155:193);
         int stack=0;
         for(var widget:prefs.widgets())stack+=height(widget)+14;
         ui.maxScroll=Math.max(0,74+Math.max(total,stack)-bottom);
@@ -59,9 +59,12 @@ final class Home {
             ui.center(filter.equals("All media")?"Your first capture starts here":"No matching media",x,y+card/2,w,19,INK,true);
             ui.center(filter.equals("Favorites")?"Use the star on a media card to save it here":"Save a replay with "+binding+" or take a screenshot in a world",x,y+card/2+30,w,14,SUB,false);
         }else ui.grid(files,0,cols,1,y,card,w);
-        y+=card+49;
-        ui.text("Quick actions",x,y,19,INK,true,w);
-        y+=22;
+        y+=card;
+        if(ui.H<800)y+=12;
+        else{
+            ui.text("Quick actions",x,y+32,19,INK,true,w);
+            y+=54;
+        }
         action(x,y,cell-12,"edit","Video editor",()->ui.editor(false));
         action(x+cell,y,cell-12,"photo","Photo editor",()->ui.editor(true));
         action(x+cell*2,y,cell-12,"folder","Projects",ui::projects);
@@ -193,8 +196,8 @@ final class Home {
                 var video=live==null?null:live.video();
                 String audio=engine.audioError().isBlank()?label(cfg.audioMode):"Check device";
                 if(live!=null&&live.audio().active()>0)audio+=" · "+live.audio().active()+" active";
-                long elapsed=video==null?0:video.submitted()/Math.max(1,cfg.fps);
-                line(a,b,y+73,"Submitted video",video==null?"—":String.format(Locale.ROOT,"%02d:%02d:%02d",elapsed/3600,elapsed/60%60,elapsed%60),0,2);
+                long elapsed=video==null?0:video.ring.endSlot()/Math.max(1,cfg.fps);
+                line(a,b,y+73,"Replay timeline",video==null?"—":String.format(Locale.ROOT,"%02d:%02d:%02d",elapsed/3600,elapsed/60%60,elapsed%60),0,2);
                 line(a,b,y+103,"Recent / target FPS",(video==null?"—":video.ring.recentFps())+" / "+cfg.fps,0,4);
                 line(a,b,y+133,"Encoder",video==null?"Idle":codec(video.codec),0,2);
                 line(a,b,y+163,"Audio",audio,0,3);

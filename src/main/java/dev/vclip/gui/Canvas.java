@@ -214,6 +214,7 @@ abstract class Canvas {
             case "Overview" -> { for(int i:new int[]{3,14}) for(int j:new int[]{3,14}) g.drawRoundRect(i,j,7,7,3,3); }
             case "Media library","My Clips" -> {g.drawRoundRect(2,7,20,14,4,4);path(5,3,19,3);path(10,11,15,14,10,17,10,11);}
             case "Recording" -> {g.drawOval(2,2,20,20);g.fillOval(8,8,8,8);}
+            case "mic" -> {g.drawRoundRect(9,2,6,13,6,6);g.drawArc(5,5,14,13,180,180);path(12,18,12,22);path(9,22,15,22);}
             case "Audio" -> {for(int i=0;i<5;i++){int v=new int[]{3,7,10,5,2}[i];path(2+5*i,12-v,2+5*i,12+v);}}
             case "Performance" -> {g.drawArc(2,4,20,20,-28,236);path(12,14,17,9);g.fillOval(10,12,4,4);}
             case "Storage" -> {path(2,15,5,5,19,5,22,15);g.drawRoundRect(2,13,20,7,4,4);path(6,16,8,16);}

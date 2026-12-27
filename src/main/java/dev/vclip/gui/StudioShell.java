@@ -13,7 +13,10 @@ abstract class StudioShell extends Preferences {
     abstract boolean screenshots();
     private static final String[] PAGES={"Home","Media library","Recording","Audio","Performance","Storage","Settings","About"};
     private static final String[] ICONS={"home","film","Recording","Audio","Performance","Storage","gear","about"};
-    private final ArrayDeque<Integer> back=new ArrayDeque<>(),forward=new ArrayDeque<>();
+    record Place(int page,String kind,String search,String order,int offset,boolean list){}
+    abstract Place location();
+    abstract void restore(Place place);
+    private final ArrayDeque<Place> back=new ArrayDeque<>(),forward=new ArrayDeque<>();
 
     abstract void projects();
     abstract void collection(String name);
@@ -23,12 +26,14 @@ abstract class StudioShell extends Preferences {
     abstract void searchMedia();
     abstract void escape();
 
+    void remember(){
+        if(back.size()==32)back.removeFirst();
+        back.addLast(location());
+        forward.clear();
+    }
+
     void navigate(int target){
-        if(target!=page){
-            if(back.size()==32)back.removeFirst();
-            back.addLast(page);
-            forward.clear();
-        }
+        if(target!=page)remember();
         showPage(target);
     }
 
@@ -43,10 +48,12 @@ abstract class StudioShell extends Preferences {
         if(page<2)engine.library.refresh(engine.settings());
     }
 
-    private void historyArrow(int left,String icon,String hint,ArrayDeque<Integer> from,ArrayDeque<Integer> to){
+    private void historyArrow(int left,String icon,String hint,ArrayDeque<Place> from,ArrayDeque<Place> to){
         boolean hot=!from.isEmpty()&&hit(left,11,32,32,hint,()->{
-            to.addLast(page);
-            showPage(from.removeLast());
+            to.addLast(location());
+            Place target=from.removeLast();
+            restore(target);
+            showPage(target.page());
         });
         icon(icon,left+7,18,18,from.isEmpty()?0x565656:hot?INK:GRAY);
     }

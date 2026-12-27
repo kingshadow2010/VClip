@@ -163,22 +163,37 @@ public final class Studio extends StudioShell {
         var n=engine.notice();
         if(n.until()>System.nanoTime() && modal==null) {
             int nw=Math.min(w,length(n.text(),14,true)+40), left=x+(w-nw)/2,top=H-(edited?115:57);
-            double fade=Math.clamp((n.until()-System.nanoTime())/200000000.,0,1);
-            if(fade<1){top+=(int)(14*(1-fade));animateUntil=n.until();}
+            long now=System.nanoTime(),remaining=n.until()-now;
+            long elapsed=engine.settings().noticeSeconds*1_000_000_000L-remaining;
+            double fade=Math.clamp(Math.min(elapsed,remaining)/180000000.,0,1);
+            Composite old=g.getComposite();
+            if(fade<1){
+                top+=(int)(12*(1-fade)*(1-fade));
+                animateUntil=Math.max(animateUntil,Math.min(n.until(),now+180000000L));
+                g.setComposite(AlphaComposite.SrcOver.derive((float)fade));
+            }
             round(left,top,nw,39,10,LINE);
             round(left+1,top+1,nw-2,37,9,FIELD);
-            round(left+8,top+11,3,17,2,LILAC);
+            round(left+8,top+11,3,17,2,accent);
             hit(left,top,nw,39,n.text(),()->details("VClip",n.text()));
             center(n.text(),left+10,top+19,nw-20,14,INK,true);
+            g.setComposite(old);
         }
         if(modal!=null)dialog();
         tooltip(W,H);
         g=null;
     }
     @Override boolean screenshots(){return kind.equals("Images");}
+    @Override Place location(){return new Place(page,kind,search,order,offset,listView);}
+    @Override void restore(Place place){
+        kind=place.kind();search=place.search();order=place.order();
+        offset=place.offset();listView=place.list();
+        selection.clear();selecting=false;
+    }
     void collection(String name){
-        kind=name;search="";offset=0;selection.clear();selecting=false;
+        if(page==1&&(!name.equals(kind)||!search.isEmpty()))remember();
         navigate(1);
+        kind=name;search="";offset=0;selection.clear();selecting=false;
     }
 
     @Override void searchMedia(){
@@ -196,6 +211,7 @@ public final class Studio extends StudioShell {
         text(title,left+33,y+h/2,13,color,true,width-37);
     }
     private void filterMedia(String name){
+        if(!name.equals(kind))remember();
         kind=name;
         offset=0;
         selection.clear();

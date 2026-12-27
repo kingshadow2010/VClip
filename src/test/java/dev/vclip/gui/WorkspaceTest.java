@@ -64,6 +64,9 @@ class WorkspaceTest {
             ui.openFile=opened::set;
             await(()->library.media.stream().allMatch(e->library.detail(e)!=null));
             for(var e:library.media)assertNotNull(library.detail(e).image(),e.name());
+            var video=library.index.entries().getFirst();
+            await(()->library.storyboard(video)!=null);
+            assertTrue(library.storyboard(video).getWidth()>library.storyboard(video).getHeight());
             capture("home-full");
             click(175,520);
             assertEquals(library.media.getFirst().path(),opened.get());

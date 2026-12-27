@@ -239,6 +239,13 @@ class StudioTest {
             click(843,417);assertEquals(1,ui.page);
             click(74,27);assertEquals(0,ui.page);
             click(107,27);assertEquals(1,ui.page);
+            click(29,404);assertTrue(ui.screenshots());
+            click(74,27);assertFalse(ui.screenshots());assertEquals(1,ui.page);
+            click(107,27);assertTrue(ui.screenshots());
+            page(3);click(910,355);
+            assertEquals("mic",ui.draft.audioMode);
+            assertEquals("off",engine.settings().audioMode);
+            click(1030,685);assertFalse(ui.edited);
             page(0);
             click(1009,26);assertTrue(ui.editing());
             ui.input("house");ui.submit();assertEquals(1,ui.page);

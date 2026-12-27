@@ -189,7 +189,31 @@ abstract class Preferences extends Dialogs {
         if(draft.game())info("Windows playback","Includes Minecraft, other apps and any mic monitoring played through the default output.");
         var live=engine.live();
         info("Active inputs",engine.audioError().isBlank()?(live==null?0:live.audio().active())+" recording   ·   Audio is mixed to mono AAC when available":engine.audioError());
+        if(draft.audioMode.equals("off")){
+            row+=20;
+            section("QUICK SETUP");
+            int half=(w-14)/2;
+            boolean windows=System.getProperty("os.name").startsWith("Windows");
+            if(windows)sourceCard(x,half,"monitor","desktop","Record Windows playback, including any mic monitoring.");
+            sourceCard(windows?x+half+14:x,windows?w-half-14:w,"mic","mic","Capture your voice without desktop sound.");
+            row+=122;
+            if(windows){
+                sourceCard(x,w,"Audio","desktop_mic","Mix Windows playback with a microphone. Set each volume separately before applying.");
+                row+=122;
+            }
+        }
     }
+
+    private void sourceCard(int left,int width,String icon,String mode,String hint){
+        boolean hot=hit(left,row,width,108,length(hint,13,false)>width-36?hint:"",()->{draft.audioMode=mode;edited=true;});
+        round(left,row,width,108,13,hot?tint(CARD,FIELD):CARD);
+        round(left+18,row+17,38,38,11,blend(CARD,accent,hot?.19:.09));
+        icon(icon,left+27,row+26,20,accent);
+        text(label(mode),left+70,row+36,17,INK,true,width-125);
+        icon("next",left+width-40,row+27,18,hot?accent:SUB);
+        text(hint,left+18,row+78,13,SUB,false,width-36);
+    }
+
     private void performance(){
         section("CAPTURE & ENCODING");
         number("Buffer memory in MiB","32 to 1024 · live video, audio and readback buffers",draft.memoryMiB,i->draft.memoryMiB=i);
