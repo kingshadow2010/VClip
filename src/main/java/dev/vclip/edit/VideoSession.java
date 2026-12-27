@@ -55,7 +55,7 @@ public final class VideoSession implements AutoCloseable {
     public void undo(boolean back){history.step(back);update();}
     private void update(){
         status="";
-        selected=Math.clamp(selected,0,Math.max(0,cut().parts().size()-1));
+        selected=Math.clamp(selected,-1,cut().parts().size()-1);
         seek(time);
         if(pending!=null)pending.cancel(false);
         Cut snapshot=cut();

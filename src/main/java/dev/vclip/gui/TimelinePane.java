@@ -67,7 +67,9 @@ final class TimelinePane {
     void draw(int y){
         var c=session.cut();
         bank=Math.min(bank,c.tracks().size()-4);
+        if(session.part()!=null)bank=session.part().lane()/4*4;
         top=y+36;
+        ui.round(0,y,ui.W,ui.H-y,0,NAV);
         ui.button("Tracks "+(bank/4+1)+"/"+c.tracks().size()/4,18,ui.H-34,102,28,false,()->{
             var pages=new ArrayList<String>();
             for(int i=0;i<c.tracks().size();i+=4)pages.add(String.join("   ",c.lanes(true).subList(i,i+4)));
@@ -77,9 +79,13 @@ final class TimelinePane {
                 int index=pages.indexOf(choice);
                 if(index==size)session.apply(c.moreTracks());
                 bank=index*4;
+                session.selected=-1;
+                for(int i=0;i<c.parts().size();i++){
+                    if(c.parts().get(i).lane()/4==index){session.selected=i;break;}
+                }
             });
         });
-        ui.round(0,y,ui.W,ui.H-y,0,NAV);
+
         ui.button(snap?"Snap on":"Snap off",18,y+3,102,29,snap,()->snap=!snap);
         ui.hit(LEFT,y,width(),ROW*5,"Seek",()->session.seek(position(ui.clickX,-1)));
         long step=SECOND;

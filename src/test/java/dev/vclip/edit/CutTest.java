@@ -49,6 +49,25 @@ class CutTest {
         assertEquals(project,store.read("Tracks"));
         assertEquals("V3",laneName(4));assertEquals("A4",laneName(7));
     }
+    @Test void fullTimelineRoundTripsWithoutFrameDrift()throws Exception{
+        var cut=Cut.start(new Source("hour.mp4",1,1,LIMIT,true),120);
+        for(int i=1;i<8;i++)cut=cut.moreTracks();
+        for(int i=1;i<24;i++)cut=cut.split(i-1,i*(LIMIT/24));
+        for(int i=1;i<24;i++){
+            var part=cut.parts().get(i);
+            cut=cut.replace(i,part.place(i+8,part.start()));
+        }
+        for(int i=0;i<128;i++)cut=cut.mark(i*cut.frame());
+        var full=cut;
+        assertEquals(LIMIT,full.duration());
+        assertEquals(432000L,full.duration()/full.frame());
+        assertThrows(IllegalArgumentException.class,full::moreTracks);
+        assertThrows(IllegalArgumentException.class,()->full.split(0,full.frame()));
+        assertThrows(IllegalArgumentException.class,()->full.mark(LIMIT-full.frame()));
+        var store=new Projects(dir);
+        store.write("Long timeline",full,false);
+        assertEquals(full,store.read("Long timeline"));
+    }
     @Test void historyAndAutosave()throws Exception{
         var h=new History(initial());
         h.apply(h.current().split(0,SECOND));

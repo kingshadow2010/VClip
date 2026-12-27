@@ -162,6 +162,12 @@ class WorkspaceTest {
                 ui.history(false);ui.movieKey("Mark");
                 await(()->!s.player.loading);
                 capture("video-studio");
+                click(65,696);click(640,398);
+                assertEquals(8,s.cut().tracks().size());
+                assertNull(s.part());
+                ui.history(true);
+                assertEquals(4,s.cut().tracks().size());
+                s.selected=1;
                 canvas=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
                 capture("video-compact");
                 canvas=new BufferedImage(1280,720,BufferedImage.TYPE_INT_ARGB);
