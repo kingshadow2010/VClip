@@ -86,13 +86,16 @@ public record Projects(Path folder) {
     }
     public static Map<Cut.Source,Path> resolve(Cut cut,List<Storage.Entry> entries)throws IOException{
         Map<Cut.Source,Path> sources=new HashMap<>();
+        var byPath=new HashMap<String,Storage.Entry>();
+        for(var item:entries)byPath.put(item.path().toString(),item);
         var verified=new HashSet<Luts.Look>();
         for(var p:cut.parts()){
             if(p.look()!=null&&verified.add(p.look()))Luts.verify(p.look());
             var s=p.source();
             if(sources.containsKey(s))continue;
-            var e=entries.stream().filter(f->f.path().toString().equals(s.path())&&f.bytes()==s.bytes()
-                &&f.modified()==s.modified()).findFirst().orElseThrow(()->new IOException("Missing or changed media · "+s.path()));
+            var e=byPath.get(s.path());
+            if(e==null||e.bytes()!=s.bytes()||e.modified()!=s.modified())
+                throw new IOException("Missing or changed media · "+s.path());
             if(!Catalog.inspect(e.path()).equals(e))throw new IOException("Media changed · "+e.name());
             if(Catalog.still(e.path())){
                 if(s.audio()||s.duration()!=5*Cut.SECOND)throw new IOException("Invalid still image timing");

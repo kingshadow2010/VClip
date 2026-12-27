@@ -15,10 +15,13 @@ record Span(long from,long end,long first,long frames,long samples) {
         var reverse=sorted.stream().filter(Part::reversed).toList();
         var result=new ArrayList<Span>();
         long cursor=seek,first=0,stop=cut.duration();
+        int head=0;
         while(cursor<stop){
+            while(head<sorted.size()&&sorted.get(head).end()<=cursor)head++;
             long end=stop,next=Math.ceilDiv((stop-seek)*fps,SECOND);
             int inputs=0;
-            for(var p:sorted){
+            for(int i=head;i<sorted.size();i++){
+                var p=sorted.get(i);
                 if(p.end()<=cursor||++inputs<=limit)continue;
                 next=(p.start()-seek)*fps/SECOND;
                 end=seek+next*SECOND/fps;

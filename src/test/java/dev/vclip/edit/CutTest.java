@@ -13,6 +13,27 @@ class CutTest {
     private Cut initial(){
         return Cut.start(new Source("a.mp4",1,1,5*SECOND,true),60);
     }
+    @Test void longCutsPreserveOrderHistoryAndRecovery()throws Exception{
+        var store=new Projects(dir);
+        var source=new Source("source.mp4",1,1,LIMIT,true);
+        for(int count:new int[]{100,256,500,1000}){
+            var history=new History(Cut.start(source,30));
+            for(int i=1;i<count;i++)
+                history.apply(history.current().split(i-1,i*SECOND));
+            var result=history.current();
+            assertEquals(count,result.parts().size());
+            history.step(true);assertEquals(count-1,history.current().parts().size());
+            history.step(false);assertEquals(result,history.current());
+            for(String name:List.of("long",Projects.RECOVERY)){
+                store.write(name,result,true);
+                var reopened=store.read(name);
+                assertEquals(result,reopened);
+                long seek=(count-1)*SECOND;
+                assertEquals(seek,Span.plan(reopened,seek,30,8,true).getFirst().from());
+                assertEquals(LIMIT,Span.plan(reopened,0,30,8,false).getLast().end());
+            }
+        }
+    }
     @Test void linkedEditsAreAtomic()throws Exception{
         var c=initial().split(0,SECOND).split(1,2*SECOND);
         var ids=java.util.Set.of(0,1);
@@ -44,7 +65,7 @@ class CutTest {
         var store=new Projects(dir);
         store.write("hour",project,false);
         assertEquals(project,store.read("hour"));
-        assertThrows(IllegalArgumentException.class,()->project.split(0,project.frame()));
+        assertEquals(257,project.split(0,project.frame()).parts().size());
         long seek=project.frame()*47;
         for(int fps:List.of(17,24,30,48,59,60,120)){
             var spans=Span.plan(project,seek,fps,8,false);

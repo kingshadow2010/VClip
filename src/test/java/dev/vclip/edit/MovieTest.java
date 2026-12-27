@@ -53,6 +53,42 @@ class MovieTest {
         for(int i=1;i<30;i++)out=out.split(i-1,i*SECOND/10);
         return out;
     }
+    @Test void thousandCutPlaybackDeliveryAndCancellation()throws Exception{
+        var source=cut.parts().getFirst().source();
+        var profile=new MovieExport.Profile(160,90,30,2,128,false);
+        var prefs=new dev.vclip.config.Settings();
+        prefs.editorInputs=16;
+        var store=new Projects(root);
+        for(int count:new int[]{100,256,500,1000}){
+            var parts=new ArrayList<Part>();
+            for(int i=0;i<count;i++)
+                parts.add(new Part(source,0,i*cut.frame(),i%60*cut.frame(),cut.frame(),Map.of()));
+            var sequence=new Cut(1,30,cut.tracks(),parts,List.of(),profile);
+            store.write(Projects.RECOVERY,sequence,true);
+            var reopened=store.read(Projects.RECOVERY);
+            assertEquals(sequence,reopened);
+            try(var player=new Monitor();var job=new MovieExport(prefs)){
+                var error=new AtomicReference<String>();
+                player.request(tools,media,reopened,(count-6)*cut.frame(),320,true,error::set);
+                await(()->!player.playing);
+                assertNull(error.get());assertNotNull(player.frame);
+                var out=new AtomicReference<Path>();
+                job.start(tools,media,reopened,profile,root,"abort",out::set);
+                await(()->job.status.startsWith("Encoding")||!job.running);
+                job.cancel();await(()->!job.running);
+                assertNull(out.get());assertEquals("Export cancelled",job.status);
+                job.start(tools,media,reopened,profile,root,"cuts"+count,out::set);
+                for(int n=0;n<2400&&job.running;n++)Thread.sleep(100);
+                assertNotNull(out.get(),job.status);
+                var info=MediaInfo.probe(tools,out.get());
+                assertTrue(info.audio());assertEquals(count/30.,info.duration(),.04);
+                var raw=root.resolve("frames"+count+".yuv");
+                Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-threads","1","-i",out.get().toString(),
+                        "-pix_fmt","yuv420p","-f","rawvideo",raw.toString(),"-map","0:a","-f","null","-"),45);
+                assertEquals((long)count*160*90*3/2,Files.size(raw));
+            }
+        }
+    }
     @Test void batchPlaybackAndExport()throws Exception{
         var large=segmented();
         var store=new Projects(root);

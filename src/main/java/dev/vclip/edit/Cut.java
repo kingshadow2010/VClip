@@ -93,7 +93,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             this(source,lane,start,offset,length,settings,List.of());
         }
         public Part {
-            require(group>=0&&group<=256,"Invalid clip group");
+            require(group>=0,"Invalid clip group");
             if(keys==null)keys=List.of(); // Projects written before animation support.
             require(keys.size()<=64,"Maximum 64 animation points per segment");
             keys=keys.stream().sorted(Comparator.comparing(Key::param).thenComparingLong(Key::tick)).toList();
@@ -231,15 +231,16 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         require(version==1,"Unsupported project version");
         require(List.of(24,30,48,60,120).contains(fps),"Unsupported project FPS");
         tracks=List.copyOf(tracks);parts=List.copyOf(parts);markers=List.copyOf(markers);
-        require(tracks.size()>=4&&tracks.size()<=32&&tracks.size()%4==0&&parts.size()<=256&&markers.size()<=128,"Limit of 32 tracks, 256 segments and 128 markers");
+        require(tracks.size()>=4&&tracks.size()<=32&&tracks.size()%4==0&&markers.size()<=128,"Limit of 32 tracks and 128 markers");
         for(long t:markers)require(t>=0&&t<=LIMIT,"Invalid marker");
-        for(int i=0;i<parts.size();i++){
-            var p=parts.get(i);
+        // Never reorder the persisted list. Editor selection refers to its indices.
+        var ordered=parts.toArray(Part[]::new);
+        Arrays.sort(ordered,Comparator.comparingLong(Part::start));
+        long[] ends=new long[tracks.size()];
+        for(var p:ordered){
             require(p.lane<tracks.size(),"Missing track");
-            for(int j=0;j<i;j++){
-                var q=parts.get(j);
-                require(p.lane!=q.lane||q.start>=p.end()||p.start>=q.end(),"Track occupied · use a second track");
-            }
+            require(ends[p.lane]<=p.start,"Track occupied · use a second track");
+            ends[p.lane]=p.end();
         }
     }
     public static Cut start(Source source,int fps){
@@ -317,9 +318,11 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     }
     public Cut link(Set<Integer> indices,boolean together){
         require(!together||indices.size()>1,"Select at least two clips");
-        var used=new BitSet();
-        parts.forEach(p->used.set(p.group));
-        int id=together?used.nextClearBit(1):0;
+        var used=new HashSet<Integer>();
+        parts.forEach(p->used.add(p.group));
+        int available=1;
+        while(used.contains(available))available++;
+        int id=together?available:0;
         return edit(indices,p->p.link(id));
     }
     public Cut move(Set<Integer> indices,long delta,int lanes){
