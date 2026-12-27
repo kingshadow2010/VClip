@@ -156,7 +156,7 @@ final class LayerPanel {
             case Edges->ui.button("Presets",x,bottom-35,half,27,false,()->presets(p));
             case Shape->ui.button(p.value(INVERT)==0?"Invert":"Inverted",x,bottom-35,half,27,p.value(INVERT)!=0,
                     ()->commit(p,p.adjust(INVERT,1-p.value(INVERT))));
-            case Place,Center->ui.button("Keyframes",x,bottom-35,half,27,false,()->animate.accept(p));
+            case Place,Center->ui.button("Keyframes",x,bottom-35,half,27,false,p.held()?null:()->animate.accept(p));
             case Corners->ui.button("Use shape",x,bottom-35,half,27,false,p.value(MASK)==4?null:()->commit(p,p.adjust(MASK,4)));
             default->ui.button("Add layer",x,bottom-35,half,27,false,add);
         }

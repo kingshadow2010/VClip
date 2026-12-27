@@ -201,6 +201,17 @@ class WorkspaceTest {
                 capture("finish-layer");
                 ui.history(true);
                 click(700,75);click(1020,120);assertNotNull(ui.modal);ui.escape();
+                click(380,75);click(1010,254);click(1010,380);
+                assertNotNull(ui.modal);
+                click(640,338);
+                assertTrue(s.part().ramped(),s.status);
+                await(()->!s.player.loading);
+                capture("timing-curve");
+                canvas=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
+                capture("timing-small");
+                canvas=new BufferedImage(1280,720,BufferedImage.TYPE_INT_ARGB);
+                ui.history(true);
+                assertFalse(s.part().ramped());
                 click(380,75);render();ui.context(400,554);assertNotNull(ui.modal);ui.escape();
                 ui.movieKey("Blade");click(512,557);
                 assertEquals(2,s.cut().parts().size());

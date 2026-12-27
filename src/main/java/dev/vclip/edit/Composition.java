@@ -23,11 +23,7 @@ final class Composition {
             var right=points.get(i+1);
             String u="max(0,(t-("+seconds(p.timeline(left)-origin)+"))/"+
                     seconds(Math.max(1,p.timeline(right)-p.timeline(left)))+")";
-            String shape=switch(left.curve()){
-                case Linear->u;
-                case EaseIn->"pow("+u+",2)";
-                case EaseOut->"(1-pow(1-"+u+",2))";
-            };
+            String shape=TimeMap.shape(left,u);
             expr="if(lt(t,"+seconds(p.timeline(right)-origin)+"),"+left.value()/100.+"+("+
                 (right.value()-left.value())/100.+")*"+shape+","+expr+")";
         }
@@ -54,7 +50,7 @@ final class Composition {
         return cut.parts().stream().anyMatch(p->audible(cut.tracks().get(p.lane()),p,solo));
     }
     private static boolean audible(Track track,Part p,boolean solo){
-        return p.source().audio()&&!track.mute()&&(!solo||track.solo())&&
+        return !p.held()&&p.source().audio()&&!track.mute()&&(!solo||track.solo())&&
                 (p.value(VOLUME)>0||p.keys().stream().anyMatch(k->k.param()==VOLUME));
     }
     static List<String> raw(Tools tools,Cut cut,Map<Source,Path> paths,Span span,int width,int height,int fps,
@@ -83,7 +79,7 @@ final class Composition {
             if((!visible&&!audible)||p.end()<=seek||p.start()>=end||(single&&p.start()>seek))continue;
             long from=Math.max(seek,p.start()),start=from-seek,elapsed=from-p.start();
             long in=p.sourceAt(from),duration=Math.min(p.end(),end)-from;
-            String speed=factor(p,SPEED);
+            long out=p.held()?Math.min(p.source().duration(),in+SECOND):Math.max(in+1,p.sourceAt(from+duration));
             Path path=paths.get(p.source());
             boolean still=dev.vclip.storage.Catalog.still(path);
             if(still){
@@ -91,10 +87,11 @@ final class Composition {
                 Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-f","image2","-pattern_type","none",
                         "-c:v",decoder,"-framerate",""+fps,"-i",path.toString());
             }else Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-ss",seconds(in),
-                    "-t",seconds(Math.max(1,p.sourceAt(from+duration)-in)),"-f","mov","-i",paths.get(p.source()).toString());
+                    "-t",seconds(Math.max(1,out-in)),"-f","mov","-i",paths.get(p.source()).toString());
             if(visible){
                 var chain=new ArrayList<String>();
-                chain.add("setpts=(PTS-STARTPTS)/"+speed);
+                if(p.held())chain.add("trim=end_frame=1");
+                chain.add(TimeMap.video(p,in));
                 if(p.value(CROP)>0){
                     double ratio=1-p.value(CROP)*.02;
                     chain.add("crop=trunc(iw*"+ratio+"/2)*2:trunc(ih*"+ratio+"/2)*2");
@@ -109,7 +106,7 @@ final class Composition {
                 LayerEffects.texture(p,chain,input,still);
                 chain.add("format=yuva420p");
                 // Cache one scaled frame. Never re-read a still from disk per output frame.
-                if(still&&!single){
+                if((still||p.held())&&!single){
                     chain.add("loop=loop=-1:size=1:start=0");
                     chain.add("setpts=N/("+fps+"*TB)");
                     chain.add("trim=duration="+seconds(duration));
@@ -123,7 +120,7 @@ final class Composition {
             }
             if(audible){
                 var chain=new ArrayList<>(List.of("asetpts=PTS-STARTPTS","aresample=48000",
-                        "aformat=channel_layouts=stereo","atempo="+speed,"volume='"+animated(p,VOLUME,from)+"':eval=frame"));
+                        "aformat=channel_layouts=stereo",TimeMap.audio(p,in,out,input),"volume='"+animated(p,VOLUME,from)+"':eval=frame"));
                 if(p.value(NOISE_REDUCTION)>0)chain.add("afftdn");
                 if(p.value(GATE)>0)chain.add("agate=threshold="+p.value(GATE)/1000.);
                 if(p.value(BASS)!=0)chain.add("bass=g="+p.value(BASS));

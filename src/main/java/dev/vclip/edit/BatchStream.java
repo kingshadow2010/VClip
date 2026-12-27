@@ -30,6 +30,12 @@ final class BatchStream extends InputStream {
         width=w;height=h;this.fps=fps;this.audio=audio;this.single=single;
         this.display=display;this.background=background;
     }
+    private IOException failure(String message){
+        String reason=tail.toString();
+        if(audio&&reason.contains("rubberband")&&reason.contains("No such filter"))
+            return new IOException("Speed ramp audio needs FFmpeg with Rubber Band · change FFmpeg in Settings or mute the track");
+        return new IOException(message+" · "+reason);
+    }
     private boolean advance()throws IOException{
         if(child!=null){
             try{
@@ -38,7 +44,7 @@ final class BatchStream extends InputStream {
                     throw new IOException("Too much decoded data");
                 if(!child.waitFor(5,TimeUnit.SECONDS)||child.exitValue()!=0){
                     reader.join(500);
-                    throw new IOException("Batch decode failed · "+tail);
+                    throw failure("Batch decode failed");
                 }
                 pipe.close();
                 child=null;
@@ -68,7 +74,11 @@ final class BatchStream extends InputStream {
             if(audio&&produced>0&&left<=4){
                 size=(int)Math.min(left,len);
                 Arrays.fill(b,off,off+size,(byte)0);
-            }else throw new EOFException("Incomplete batch · missing "+left+" bytes · "+tail);
+            }else{
+                try{reader.join(500);}
+                catch(InterruptedException ex){Thread.currentThread().interrupt();throw new InterruptedIOException();}
+                throw failure("Incomplete batch · missing "+left+" bytes");
+            }
         }
         produced+=size;left-=size;
         return size;

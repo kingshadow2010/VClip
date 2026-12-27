@@ -46,7 +46,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         TOP_LEFT(0,100,15), TOP_RIGHT(0,100,85), LOWER_LEFT(0,100,0), LOWER_RIGHT(0,100,100),
         KEY_RGB(0,0xffffff,0x00ff00), KEY_RANGE(0,100,0), KEY_SOFT(0,100,8),
         BLEND(0,2,0), BACKDROP(0,30,0), GLOW(0,100,0), RGB_SHIFT(0,32,0),
-        NOISE(0,70,0), TRAILS(1,6,1), SHAKE(0,15,0), ENTRANCE(0,5,0), EXIT(0,5,0);
+        NOISE(0,70,0), TRAILS(1,6,1), SHAKE(0,15,0), ENTRANCE(0,5,0), EXIT(0,5,0), HOLD(0,1,0);
         public final int min,max,initial;
         Param(int a,int b,int c){min=a;max=b;initial=c;}
     }
@@ -65,11 +65,15 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             return new Source(e.path().toString(),e.modified(),e.bytes(),Catalog.still(e.path())?5*SECOND:Math.round(info.duration()*SECOND),info.audio());
         }
     }
-    public enum Curve { Linear, EaseIn, EaseOut }
+    public enum Curve { Linear, EaseIn, EaseOut, Bezier }
     /** Points follow the source across trims, splits and speed changes. */
-    public record Key(Param param,long tick,int value,Curve curve){
+    public record Key(Param param,long tick,int value,Curve curve,int first,int second){
+        public Key(Param param,long tick,int value,Curve curve){
+            this(param,tick,value,curve,0,curve==Curve.Bezier?100:0);
+        }
         public Key{
-            require((param==Param.X||param==Param.Y||param==Param.VOLUME||param==Param.OPACITY||
+            require(first>=0&&first<=100&&second>=0&&second<=100,"Control heights must be between 0 and 100");
+            require((param==Param.SPEED||param==Param.X||param==Param.Y||param==Param.VOLUME||param==Param.OPACITY||
                     param==Param.MASK_X||param==Param.MASK_Y||param==Param.MASK_W||param==Param.MASK_H)&&tick>=0&&curve!=null
                     &&value>=param.min&&value<=param.max,"Invalid animation point");
         }
@@ -89,10 +93,13 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         public Part {
             require(group>=0&&group<=256,"Invalid clip group");
             if(keys==null)keys=List.of(); // Projects written before animation support.
-            require(keys.size()<=16,"Maximum 16 animation points per segment");
+            require(keys.size()<=64,"Maximum 64 animation points per segment");
             keys=keys.stream().sorted(Comparator.comparing(Key::param).thenComparingLong(Key::tick)).toList();
             Key previous=null;
+            int channel=0;
             for(var key:keys){
+                channel=previous!=null&&previous.param==key.param?channel+1:1;
+                require(channel<=(key.param==Param.SPEED?10:16),"Maximum 10 speed points or 16 per other channel");
                 require(key.tick<=source.duration&&(previous==null||key.param!=previous.param||key.tick!=previous.tick),
                     "Invalid or duplicate point");
                 previous=key;
@@ -100,27 +107,81 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             settings=Map.copyOf(settings);
             settings.forEach((p,v)->require(v>=p.min&&v<=p.max,"Invalid "+p));
             int speed=settings.getOrDefault(Param.SPEED,100);
+            boolean hold=settings.getOrDefault(Param.HOLD,0)==1;
+            require(!hold||(video(lane)&&!TimeMap.ramp(keys)&&speed==100),"Freeze frames are silent video only");
             require(lane>=0&&lane<32&&start>=0&&start<LIMIT&&length>0&&length<=LIMIT-start
-                &&offset>=0&&offset<source.duration&&offset+Math.round(length*speed/100.)<=source.duration+1,
+                &&offset>=0&&offset<source.duration&&(hold||TimeMap.source(keys,speed,offset,length)<=source.duration+1),
                 "Outside media or timeline");
             require(video(lane)||source.audio,"Source has no audio");
         }
+        public boolean ramped(){return TimeMap.ramp(keys);}
+        public boolean held(){return value(Param.HOLD)!=0;}
+        public long sourceEnd(){return Math.min(source.duration,sourceAt(end()));}
+        private Part points(List<Key> next){
+            var ordered=next.stream().sorted(Comparator.comparing(Key::param).thenComparingLong(Key::tick)).toList();
+            // Keep the exact trimmed duration when only a visual/audio point changes.
+            boolean retimed=!keys.stream().takeWhile(k->k.param==Param.SPEED).toList()
+                    .equals(ordered.stream().takeWhile(k->k.param==Param.SPEED).toList());
+            long duration=retimed?
+                    TimeMap.length(ordered,value(Param.SPEED),offset,sourceEnd()):length;
+            return new Part(source,lane,start,offset,duration,settings,ordered,group,look);
+        }
         public Part key(Param param,long time,Integer value,Curve curve){
-            require(start<=time&&time<end(),"Place playhead inside selected clip");
-            long tick=sourceAt(time);
+            return key(param,time,value,curve,0,curve==Curve.Bezier?100:0);
+        }
+        public Part key(Param param,long time,Integer value,Curve curve,int first,int second){
+            require(start<=time&&time<=end()&&!held(),"Place playhead on a moving clip");
+            long tick=Math.min(source.duration,sourceAt(time));
             var points=new ArrayList<>(keys);
             boolean removed=points.removeIf(k->k.param==param&&k.tick==tick);
-            if(value!=null)points.add(new Key(param,tick,value,curve));
+            if(value!=null)points.add(new Key(param,tick,value,curve,first,second));
             else require(removed,"No point at this frame");
-            return new Part(source,lane,start,offset,length,settings,points,group,look);
+            return points(points);
+        }
+        public Part transfer(Key point,long target,boolean copy){
+            require(keys.contains(point)&&target>=start&&target<=end(),"Place playhead on the selected clip");
+            long tick=Math.min(source.duration,sourceAt(target));
+            require(keys.stream().noneMatch(k->k.param==point.param&&k.tick==tick),"Point already exists at destination");
+            var next=new ArrayList<>(keys);
+            if(!copy)next.remove(point);
+            next.add(new Key(point.param,tick,point.value,point.curve,point.first,point.second));
+            return points(next);
+        }
+        public Part remove(Key point){
+            require(keys.contains(point),"Select an existing point");
+            return points(keys.stream().filter(k->!point.equals(k)).toList());
         }
         public Part clear(Param param){
-            return new Part(source,lane,start,offset,length,settings,keys.stream().filter(k->k.param!=param).toList(),group,look);
+            return points(keys.stream().filter(k->k.param!=param).toList());
         }
-        public long timeline(Key k){return start+Math.round((k.tick-offset)*100./value(Param.SPEED));}
+        public Part ramp(int... speeds){
+            require(!held()&&speeds.length>=2&&speeds.length<=10,"Select a moving clip");
+            var points=new ArrayList<>(keys);
+            points.removeIf(k->k.param==Param.SPEED);
+            for(int i=0;i<speeds.length;i++)
+                points.add(new Key(Param.SPEED,offset+(sourceEnd()-offset)*i/(speeds.length-1),speeds[i],Curve.Bezier));
+            return points(points);
+        }
+        public long timeline(Key k){return start+TimeMap.length(keys,value(Param.SPEED),offset,k.tick);}
         public long end(){return start+length;}
         public int value(Param p){return settings.getOrDefault(p,p.initial);}
-        public long sourceAt(long time){return offset+Math.round((time-start)*value(Param.SPEED)/100.);}
+        public long sourceAt(long time){return held()?offset:TimeMap.source(keys,value(Param.SPEED),offset,time-start);}
+        public int sample(Param param,long time){return (int)Math.round(sampleValue(param,time));}
+        public double sampleValue(Param param,long time){
+            Key left=null;
+            for(var k:keys)if(k.param==param){
+                if(timeline(k)>=time){
+                    if(left==null)return k.value;
+                    double u=(time-timeline(left))/(double)Math.max(1,timeline(k)-timeline(left));
+                    if(param==Param.SPEED)u=(sourceAt(time)-left.tick)/(double)(k.tick-left.tick);
+                    double t=u*(TimeMap.a(left)+u*(TimeMap.b(left)+u*TimeMap.c(left)));
+                    if(param==Param.SPEED)return 100/(TimeMap.stretch(left)*(1-t)+TimeMap.stretch(k)*t);
+                    return left.value+(k.value-left.value)*t;
+                }
+                left=k;
+            }
+            return left==null?value(param):left.value;
+        }
         public Part place(int target,long time){return new Part(source,target,time,offset,length,settings,keys,group,look);}
         public Part range(long in,long out){
             require(in>=start&&out<=end()&&in<out,"Move the playhead inside the selection");
@@ -131,7 +192,9 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             var values=new EnumMap<Param,Integer>(Param.class);
             values.putAll(settings);
             if(v==p.initial)values.remove(p);else values.put(p,v);
-            long len=p==Param.SPEED?Math.round(length*value(p)/(double)v):length;
+            require(p!=Param.HOLD,"Use Freeze frame");
+            require(p!=Param.SPEED||(!held()&&!ramped()),"Clear the speed curve before setting constant speed");
+            long len=p==Param.SPEED?Math.round((sourceEnd()-offset)*100./v):length;
             return new Part(source,lane,start,offset,len,values,keys,group,look);
         }
     }
@@ -249,6 +312,24 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     public Cut split(int index,long time){
         var p=parts.get(index);
         return replace(index,p.range(p.start,time),p.range(time,p.end()));
+    }
+    /** Replace only the selected time range. The surrounding source and
+     * subsequent edits stay in sync even when the original clip has a ramp. */
+    public Cut freeze(int index,long tick,long duration){
+        var p=parts.get(index);
+        require(video(p.lane)&&!p.held()&&tick>=p.start&&tick<p.end()&&duration>0&&duration<=p.end()-tick,
+                "Freeze must fit inside a video clip");
+        var next=new ArrayList<Part>();
+        if(tick>p.start)next.add(p.range(p.start,tick));
+        var settings=new EnumMap<Param,Integer>(Param.class);
+        settings.putAll(p.settings);
+        settings.remove(Param.SPEED);
+        settings.put(Param.HOLD,1);
+        for(var point:p.keys)if(point.param!=Param.SPEED)
+            settings.put(point.param,p.sample(point.param,tick));
+        next.add(new Part(p.source,p.lane,tick,p.sourceAt(tick),duration,settings,List.of(),p.group,p.look));
+        if(tick+duration<p.end())next.add(p.range(tick+duration,p.end()));
+        return replace(index,next.toArray(Part[]::new));
     }
     public Cut ripple(int index){
         var p=parts.get(index);

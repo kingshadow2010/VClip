@@ -127,7 +127,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             }
             case 15->{
                 if(elapsed<2||ui.movie.s.player.loading)return "screens";
-                shot(mc);since=t;stage=20;
+                shot(mc);since=t;stage=Boolean.getBoolean("vclip.studioShots")?19:22;
             }
             case 16->{
                 if(elapsed<1||ui.movie.s.player.loading)return "screens";
@@ -140,6 +140,22 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             case 18->{
                 if(elapsed<1)return "screens";
                 ui.click(92,204);stage=15;since=t;
+            }
+            case 19->{
+                if(elapsed<1)return "screens";
+                ui.click(16+(ui.W-32)/8*2+50,74);
+                var s=ui.movie.s;
+                s.apply(s.cut().replace(s.selected,s.part().ramp(200,50,200)));
+                s.seek(s.part().length()/2);
+                stage=20;since=t;
+            }
+            case 20->{
+                if(elapsed<1||ui.movie.s.player.loading)return "screens";
+                ui.click(ui.W-145,254);stage=21;since=t;
+            }
+            case 21->{
+                if(elapsed<1)return "screens";
+                shot(mc);since=t;stage=22;
             }
             default->{if(elapsed>2){mc.setScreen(null);return "end";}}
         }

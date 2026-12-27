@@ -13,6 +13,7 @@ final class VideoWorkspace {
     private final MediaDock bin;
     private final ColorPanel color;
     private final LayerPanel layers;
+    private final MotionPanel motion;
     private int inspectorWidth,binWidth,resizing;
     void drag(int x,int y){
         if(color.drag(x,y)||layers.drag(x))return;
@@ -30,7 +31,7 @@ final class VideoWorkspace {
     void context(int x,int y){
         if(full||!ruler.selectAt(x,y))return;
         var choices=new ArrayList<>(List.of("Split","Trim start","Trim end","Duplicate","Join next","Delete"));
-        if(video(s.part().lane())&&s.part().source().audio())choices.add("Extract audio");
+        if(video(s.part().lane())&&!s.part().held()&&s.part().source().audio())choices.add("Extract audio");
         ui.choose("Segment   /   "+clock(s.time),choices,"",this::parts);
     }
     private void handle(int x,int bottom,int panel){
@@ -60,6 +61,7 @@ final class VideoWorkspace {
         ruler=new TimelinePane(ui,s);
         color=new ColorPanel(ui,s);
         layers=new LayerPanel(ui,s);
+        motion=new MotionPanel(ui,s,ruler);
         loadProfile();
     }
     private boolean wasPlaying,wasWriting;
@@ -101,24 +103,8 @@ final class VideoWorkspace {
         }
     }
     private void animate(Part p){
-        var keys=new ArrayList<Param>();
-        if(video(p.lane()))keys.addAll(List.of(X,Y,OPACITY,MASK_X,MASK_Y,MASK_W,MASK_H));
-        if(p.source().audio())keys.add(VOLUME);
-        var labels=keys.stream().map(VideoWorkspace::label).toList();
-        ui.choose("Animate selected clip",labels,"",name->{
-            var key=keys.get(labels.indexOf(name));
-            var points=p.keys().stream().filter(k->k.param()==key&&p.timeline(k)>=p.start()&&p.timeline(k)<p.end()).toList();
-            var choices=new ArrayList<>(List.of("Set linear","Set ease in","Set ease out","Remove at playhead","Clear channel"));
-            for(var k:points)choices.add("Go to "+clock(p.timeline(k))+"   ·   "+k.value()+"%   "+k.curve());
-            ui.choose(name+" · "+clock(s.time),choices,"",v->{
-                int n=choices.indexOf(v);
-                if(n>=5){s.seek(p.timeline(points.get(n-5)));ruler.follow();return;}
-                if(n==4){modify(()->s.cut().replace(s.selected,p.clear(key)));return;}
-                if(n==3){modify(()->s.cut().replace(s.selected,p.key(key,s.time,null,null)));return;}
-                ui.edit("Set "+name,key.min+" to "+key.max+"% · curve to next point",""+p.value(key),value->
-                    s.apply(s.cut().replace(s.selected,p.key(key,s.time,Integer.parseInt(value),Curve.values()[n]))));
-            });
-        });
+        mode=Mode.Edit;
+        motion.show(p,video(p.lane())?X:VOLUME);
     }
     private void add(){
         var clips=ui.engine.library.media;
@@ -138,7 +124,7 @@ final class VideoWorkspace {
                 if(s.cut().parts().size()>before)s.selected=before;
             });
     }
-    private static String label(Param p){
+    static String label(Param p){
         if(p==MASK_W)return "Mask width";
         if(p==MASK_H)return "Mask height";
         if(p==MASK_X)return "Mask X";
@@ -232,7 +218,7 @@ final class VideoWorkspace {
             default->parts(action);
         }
     }
-    private static String clock(long t){
+    static String clock(long t){
         return String.format(Locale.ROOT,"%02d:%02d.%03d",t/SECOND/60,t/SECOND%60,t%SECOND*1000/SECOND);
     }
     private void picture(int x,int y,int width,int height){
@@ -272,7 +258,7 @@ final class VideoWorkspace {
         ui.round(16,57,w-32,35,9,NAV);
         for(var tab:Mode.values()){
             int x=16+tab.ordinal()*step;
-            boolean hot=ui.hit(x,57,step,35,tab.name(),()->{if(tab!=Mode.Color)color.finishCompare();mode=tab;});
+            boolean hot=ui.hit(x,57,step,35,tab.name(),()->{if(tab!=Mode.Color)color.finishCompare();motion.open=false;mode=tab;});
             if(hot||mode==tab)ui.round(x+1,58,step-2,33,8,mode==tab?FIELD:LINE);
             int offset=x+(step-ui.length(tab.name(),13,true)-24)/2;
             ui.icon(icons[tab.ordinal()],offset,66,16,mode==tab?LILAC:SUB);
@@ -298,7 +284,9 @@ final class VideoWorkspace {
             layers.draw(mode==Mode.Composite,left,wide,bottom,this::animate,this::add);
             return;
         }
-        boolean video=p!=null&&video(p.lane()), sound=p!=null&&p.source().audio();
+        if(p==null||p.held())motion.open=false;
+        if(mode==Mode.Edit&&motion.open){motion.draw(left,wide,bottom);return;}
+        boolean video=p!=null&&video(p.lane()), sound=p!=null&&!p.held()&&p.source().audio();
         String title=switch(mode){
             case Media->"SOURCE BIN";case Cut->"PRECISION CUT";case Edit->"INSPECTOR";
             case Composite->"COMPOSITE";case Effects->"EFFECT STACK";case Color->"COLOR GRADE";case Audio->"CHANNEL STRIP";case Export->"DELIVERY";
@@ -336,8 +324,9 @@ final class VideoWorkspace {
                     ui.choose("Edit at "+clock(s.time),opts,"",this::parts);
                 });
                 tool("Transform",video?()->params("Transform",SCALE,CROP,X,Y,ROTATE,FLIP_X,FLIP_Y):null);
-                tool("Keyframes",p==null?null:()->animate(p));
-                tool("Speed & fades",p==null?null:()->params("Timing",SPEED,FADE_IN,FADE_OUT));
+                tool("Keyframes",p==null||p.held()?null:()->animate(p));
+                if(p!=null&&p.held())tool("Freeze frame · fades",()->params("Timing",FADE_IN,FADE_OUT));
+                else tool("Speed & fades",p==null?null:()->motion.show(p,SPEED));
             }
             case Audio->{
                 tool("Level, balance & echo",sound?()->params("Mix",VOLUME,PAN,ECHO):null);
@@ -359,7 +348,7 @@ final class VideoWorkspace {
             ui.text("In  "+clock(p.offset())+"    /    "+clock(p.length()),left,row+43,12,SUB,false,wide);
             if(row+89<bottom){
                 ui.round(left,row+59,wide,26,5,BG);
-                ui.text(p.value(SPEED)+"% speed     /     "+p.keys().size()+" keys     /     "+p.settings().size()+" edits",left+9,row+72,12,SUB,true,wide-14);
+                ui.text((p.held()?"Freeze":p.ramped()?"Speed curve":p.value(SPEED)+"% speed")+"     /     "+p.keys().size()+" keys     /     "+p.settings().size()+" edits",left+9,row+72,12,SUB,true,wide-14);
             }
         }
     }
@@ -409,7 +398,7 @@ final class VideoWorkspace {
         ui.button("+",w-54,y,34,34,false,()->ruler.zoom(true));
         String status=job.running||!job.status.isEmpty()?job.status+job.remaining():s.status;
         if(!s.status.isEmpty()&&!job.running)status=s.status;
-        boolean audible=s.cut().parts().stream().anyMatch(clip->clip.source().audio());
+        boolean audible=s.cut().parts().stream().anyMatch(clip->!clip.held()&&clip.source().audio());
         ui.button(s.player.sound?"Sound on":"Sound off",20,top-43,105,32,s.player.sound,audible?()->{
             s.player.sound=!s.player.sound;
             if(s.player.playing)s.preview(true);

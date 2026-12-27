@@ -134,6 +134,27 @@ Synthetic 720p replay input produced the following results. Timings include proc
 
 The 120 FPS run fell behind real time. Two export tests previously timed out while Minecraft and the test suite competed for CPU and memory on this 8 GB host. Both passed at the original timeouts when run separately from the game. Concurrent export performance is still a risk. The earlier matched gameplay trial above predates the new compositing filters.
 
+## Stage 6 · retiming and animation
+
+**Edit → Speed & fades** opens a graph of speed against timeline time. The horizontal coordinate is seekable. A point menu supports locating, copying, moving and removing a key. The graph is cached by segment, property and size. The curve on each interval can be linear, ease in, ease out, smooth or custom cubic Bézier with two adjustable control heights. Trims and splits keep the keys in source time. The editor rejects a retime that collides with another segment.
+
+The speed curve interpolates time stretch in source space. Integrating it yields a strictly increasing map that is inverted to seek and draw the waveform. The FFmpeg graph uses the same integral with a seek offset. Audio follows the average rate of each subinterval, using a bounded number of tempo commands on a separate Rubber Band filter per audible input. A 20 ms command offset accounts for short-window processing at 48 kHz. Constant-speed audio still uses `atempo`. A full build with `rubberband` is required for audible curves. This is an approximation. Very long segments and sharp changes need more testing.
+
+The integration test creates four synchronized flashes and tones in four seconds of footage, applies the 200% → 50% → 200% preset and decodes both streams of the resulting MP4. The export contains 150 frames at 30 FPS. Times below are in seconds.
+
+| Source | Calculated | Video | Audio |
+|---|---|---|---|
+| 0.5 | 0.2910 | 0.3000 | 0.2985 |
+| 1.5 | 1.5410 | 1.5667 | 1.5482 |
+| 2.5 | 3.4590 | 3.4667 | 3.4656 |
+| 3.5 | 4.7090 | 4.7333 | 4.7157 |
+
+The clean build took 3 min 23 s. 70 tests passed, and two opt-in Windows capture tests were skipped. The JAR passed ZIP integrity checks and contains the retiming engine. The largest measured separation was under 19 ms in this sample. The test also decoded the 90 frames following a two-second seek, checked three of them against the export, and separately verified a silent one-second frame hold in a four-second export. Unit tests cover the inverse mapping, curve bounds, point edits, locks, split and join, project reopen and collisions. Slow motion repeats available images.
+
+The Minecraft 1.21.11 test world ran the editor at 1280 × 720 and 1920 × 1080. The capture below shows the slow-center preset applied to V2 with the feathered mask and backdrop blur from Stage 5.
+
+![Speed graph in Minecraft at 1920 × 1080](media/studio-timing-1080.png)
+
 ### Acceptance status
 
 | Area | Evidence | Still open |
@@ -142,8 +163,8 @@ The 120 FPS run fell behind real time. Two export tests previously timed out whi
 | Workspace and timeline | Eight desks, movable dividers, precise edits, groups, waveforms, batched playback and delivery | Free docking, nesting, filmstrips, gapless batch switches, longer sessions |
 | Color | Shared grading filters, scopes, local LUTs, bypass and decoded samples | Freely placed curves, high-resolution reference comparisons |
 | Layers | Compositing, keying, masks, edge transitions and texture filters | Tracked paths, motion estimation, high-resolution load testing |
-| Time and animation | Constant speed and selected position, mask, opacity and volume channels | Speed curves, reverse, freeze, expanded keyframes, graph tools |
+| Time and animation | Speed curves, frame holds, graph, custom easing and animation of position, masks, opacity and volume | Reverse, motion interpolation, scale, rotation, color, effects and title animation |
 | Audio and titles | Source audio controls and stereo mix, image layers | Mixer, monitoring, separate audio imports, native title and subtitle tools |
 | Delivery | Single-job export, cancellation, decoded samples | Queue, long exports, full regression run across supported setups and release preparation |
 
-This branch is for development. The remaining work continues with Stage 6. No public release should use this checklist as a sign-off.
+This branch is for development. Stage 6 is in progress. Stages 7–12 remain open. No public release should use this checklist as a sign-off.

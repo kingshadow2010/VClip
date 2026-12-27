@@ -196,7 +196,7 @@ final class TimelinePane {
                     label+=47;
                 }
             }
-            if(source.audio()&&right-label>28){
+            if(!part.held()&&source.audio()&&right-label>28){
                 var wave=session.waves.request(session.tools,known,source,ui.engine.settings().editorBackground);
                 if(wave!=null&&wave.failure()==null){
                     mid-=4;

@@ -82,7 +82,7 @@ Projects reference their original footage and artwork. Keep those files in place
 3. **Tracks** switches between banks of four lanes. Add two video and two audio lanes per bank, up to 16 of each. Switching banks selects the first segment in that bank or clears selection. In **Cut → Precision edits**, use signed frame offsets for slip, slide, rolling a shared edge and fine trims. Ripple delete closes space on the selected lane only. Check neighboring material and track locks if the operation is rejected.
 4. Select a segment. Use **Edit segment** for splitting, trimming at the playhead, duplicating, deleting or joining adjacent compatible ranges of the same source. **Extract audio** moves the sound to A1 and silences the original segment. Free that space first.
 5. Use **Transform** for scale, position, flips, crop and quarter turns. Adjust color, gamma, blur, sharpening and vignette. Choose a speed from 50–200%. Fades use milliseconds. For a dissolve, overlap footage on different video lanes and fade the upper image. Adjust audio gain and noise reduction separately. Track controls include locking, visibility, muting and solo.
-6. Under **Edit → Keyframes**, animate horizontal or vertical position, opacity, mask center, mask size or audio level. Place the playhead over the segment, choose a property and enter a value using linear, ease-in or ease-out interpolation. Select a saved point to seek to it. Up to 16 points share a segment. Points follow source time through trims.
+6. Open **Edit → Keyframes**. Choose the property above the graph. Click the graph to seek, then use **Set point** to choose a curve and enter the value. The curve applies from this point to the next. **Smooth S** eases both ends. For custom Bézier easing, enter the value followed by two control heights between 0 and 100. Horizontal handles stay at one third and two thirds of the interval.
 7. **Color** adjusts light, tonal range, white balance, hue and RGB gains. **Effects** controls focus, light, texture, motion and transitions. **Composite** controls placement, opacity, blending, keying and masking. **Audio** adjusts level, balance, echo, dynamics, noise reduction and three EQ bands.
 8. For repeated work on one video, select it and use **Media → Build preview proxy**. Choose 320, 640 or 960 px. Seeking cancels preparation. One temporary proxy up to 256 MiB is kept during the session. Use originals for final detail checks. Audio and exports always use original media.
 9. Use 320 or 640 pixel preview and **Full** for a larger view. Preview is limited to 30 FPS and can lag on slower hardware. Frame stepping uses the timeline grid. Enable **Sound on** to hear the mix.
@@ -97,6 +97,16 @@ Projects reference their original footage and artwork. Keep those files in place
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+S | Save the current project |
 | Tab / Shift+Tab / Enter | Traverse and activate dashboard actions |
+
+### Retime a clip
+
+1. Select a video segment. Under **Edit → Speed & fades → Timing & presets**, try **Slow center**. The source starts at double speed, slows to half speed and accelerates again. Four seconds of footage become five. Make room on the same lane before slowing footage down.
+2. Choose **Set point** to key a speed between 50% and 200%. Points follow source frames through trims and splits. Changing the curve can move the playhead and change the segment length. Presets and constant speed replace existing speed points. **Clear ramp** goes back to the underlying speed.
+3. Click a point or use **Points** to find it, move or copy it to the playhead, or delete it. **Clear channel** removes just that property's animation. A segment holds up to 64 points, with at most 10 for speed and 16 per other channel.
+4. For a still beat, place the playhead over moving footage. Choose **Timing & presets → Freeze frames at playhead** and enter a frame count. This replaces that many timeline frames with a silent hold. Later footage stays in place. Undo restores the original edit.
+5. **Fade in** and **Fade out** in the same menu use milliseconds. Opening **Keyframes** also gives access to position, opacity, mask center, mask size and volume when supported by the selected media.
+
+For audible speed ramps, use an FFmpeg build with the `rubberband` filter. Check with `ffmpeg -filters` and set the path under **Settings**. Alternatively, mute the ramped track or choose constant speed. Slow motion repeats available frames. Optical interpolation and reverse playback remain open.
 
 ### Work with several segments
 
