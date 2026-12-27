@@ -10,7 +10,7 @@ This branch is for development and testing. For the published recorder see the [
 
 ![VClip Home with captures from the Minecraft test world](docs/images/studio/home.png)
 
-Use the top bar to change instant replay settings or save a clip. Open a recent capture from **Catch Up**, resume an edit in **My projects**, or search the full [media library](docs/images/studio/library.png).
+Use the top bar to change instant replay settings or save a clip. Use **Recent media** to open a capture or star a favorite. Scroll to **Quick actions** to reopen a project, or search the [media library](docs/images/studio/library.png). The sliders on Home change the layout, accent and widgets.
 
 ## Capture the desktop on Windows
 
@@ -28,7 +28,7 @@ Choose **Edit image** on a screenshot. Crop, tune color, draw, add type and expo
 
 ![Photo studio showing an F9 screenshot from the test world](docs/images/studio/photo.png)
 
-The Home, library and timeline views use VClip's test renderer with real Minecraft captures from the development world. The photo editor screenshot comes from the game.
+Home, library, About and the photo editor were captured in Minecraft. The timeline uses VClip's test renderer with footage from the development world.
 
 ## Install the development build
 

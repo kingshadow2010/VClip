@@ -14,9 +14,13 @@ Install the [development JAR and dependencies](../README.md#install-the-developm
 
 Open **Home** with **F7**. The top bar shows replay status, your current save key, clip length and capture profile. Use the dropdowns to enable or disable replay, pick a duration or change resolution and frame rate. Choose **Apply changes** to save them. The panel on the right shows the current replay and storage values.
 
-**Catch Up** shows recent recordings. Select a thumbnail to open the file or **…** to edit or manage it. **My projects** reopens saved edits. Scroll past **Screenshots** to filter the latest media, or use **View all** for the full library. The magnifier searches across media by filename.
+**Recent media** combines screenshots and clips. Click a thumbnail to open it, or right-click for editing and file actions. Hover over a video to preview its opening seconds without sound. Click the star to add or remove a favorite. Select **Favorites** in the media type menu on Home or in the library. The magnifier searches by filename.
 
-Use the icons on the left for the library, projects, recording, audio, performance, storage, keybindings and settings. Hover for labels. The arrows at the top switch between recently visited pages.
+Scroll down to **Quick actions** to edit the latest video or image, reopen projects or adjust recording settings. The camera action closes Studio to capture the game. **Start replay** and **Stop replay** change your saved replay preference.
+
+Click the sliders on Home to choose compact or expanded spacing, change the accent, hide or show widgets and move a visible widget to the top. Preferences and favorite paths are stored in the instance's `config/vclip-workspace.properties`. Moving a file outside VClip can break its favorite link. Activity uses local file timestamps and recent in-session renames.
+
+Hover over the icons on the left for labels. The arrows at the top switch between recently visited pages.
 
 ## Record gameplay
 
