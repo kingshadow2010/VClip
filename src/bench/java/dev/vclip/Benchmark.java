@@ -97,6 +97,14 @@ public final class Benchmark implements ClientModInitializer {
                 live==null?0:live.video().ring.bytes(),engine.saving(),java.time.LocalTime.now().withNano(0),
                 mc.getFramerateLimitTracker().getThrottleReason(),engine.status());
         }
+        if(Boolean.getBoolean("vclip.editorBench")){
+            if(t>100)throw new IllegalStateException("Editor benchmark timed out");
+            if(stage==0&&t>8){click(Keys.register().open);stage=6;}
+            if(mc.screen instanceof Dashboard d&&t>11)
+                stage=dev.vclip.gui.EditorTrial.step(mc,d,t,stage);
+            if(stage==10&&t>45)mc.stop();
+            return;
+        }
         if(Boolean.getBoolean("vclip.fastBench")) {
             mc.player.setYRot((float)(t*35));
             switch(stage) {
