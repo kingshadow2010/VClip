@@ -57,6 +57,8 @@ public final class FrameTrial implements ClientModInitializer {
         if(!mode.equals(next)){
             if(count>0){
                 Arrays.sort(deltas,0,count);
+                System.out.printf(Locale.ROOT,"TIMES %s %.2f %.2f %.2f %.2f%n",mode,
+                    deltas[count/2]/1e6,deltas[(count-1)*95/100]/1e6,deltas[(count-1)*99/100]/1e6,deltas[count-1]/1e6);
                 int n=(count+99)/100;
                 double tail=0;
                 for(int i=count-n;i<count;i++)tail+=deltas[i];

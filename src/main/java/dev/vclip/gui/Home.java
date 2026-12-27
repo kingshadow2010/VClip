@@ -58,7 +58,7 @@ final class Home {
             ui.icon("Media library",x+w/2-17,y+card/2-56,34,ui.accent);
             ui.center(filter.equals("All media")?"Your first capture starts here":"No matching media",x,y+card/2,w,19,INK,true);
             ui.center(filter.equals("Favorites")?"Use the star on a media card to save it here":"Save a replay with "+binding+" or take a screenshot in a world",x,y+card/2+30,w,14,SUB,false);
-        }else ui.grid(files,0,cols,1,y,card,w);
+        }else if(!ui.priming)ui.grid(files,0,cols,1,y,card,w);
         y+=card;
         if(ui.H<800)y+=12;
         else{
@@ -106,7 +106,7 @@ final class Home {
         int tone=on?ui.accent:p.recordingEnabled?0xffce80:SUB;
         String source=p.desktopCapture?"Desktop":engine.windowMode()?"Game window":"Minecraft";
         if(p.recordingEnabled)ui.pulse(left+7,y+26,tone);else ui.dot(left+7,y+26,8,tone);
-        boolean hot=ui.hit(left,y+10,w/2,32,paused?"Replay pauses in the dashboard. Close to resume.":"Recording settings · "+status,()->ui.navigate(2));
+        boolean hot=ui.hit(left,y+10,w/2,32,paused?"Replay paused · check focus and recording settings":"Recording settings · "+status,()->ui.navigate(2));
         ui.text("REPLAY "+status.toUpperCase(Locale.ROOT)+"    /    "+source.toUpperCase(Locale.ROOT),
                 left+23,y+26,12,hot?INK:tone,true,w/2-24);
         int size=h<200?34:41;

@@ -35,7 +35,7 @@ public record Tools(String ffmpeg, String ffprobe) {
                 "-filter_threads","1"));
         String dim = cfg.width()+"x"+cfg.height(), fps = ""+cfg.fps;
         if (probe) Collections.addAll(cmd,"-f","lavfi","-i","color=s="+dim+":r="+fps,"-frames:v","3");
-        else Collections.addAll(cmd,"-f","rawvideo","-pix_fmt",inputFormat,"-s:v",dim,"-framerate",fps,"-i","pipe:0");
+        else Collections.addAll(cmd,"-probesize","32","-analyzeduration","0","-threads","1","-f","rawvideo","-pix_fmt",inputFormat,"-s:v",dim,"-framerate",fps,"-i","pipe:0");
         boolean cpu = encoder.equals("libx264");
         Collections.addAll(cmd,"-an","-c:v",encoder,"-pix_fmt",cpu ? "yuv420p":"nv12",
                 "-b:v",cfg.kbps()+"k","-g",fps,"-bf","0");

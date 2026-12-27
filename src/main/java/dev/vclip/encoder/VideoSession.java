@@ -16,7 +16,9 @@ public final class VideoSession implements AutoCloseable {
     public final FrameQueue frames;
     public final String inputFormat;
     // All encoders run without B frames. Each access unit consumes one capture timestamp.
-    private final java.util.concurrent.ArrayBlockingQueue<Long> slots = new java.util.concurrent.ArrayBlockingQueue<>(512);
+    private record Submission(long slot, long start) {}
+    private volatile long latencyNs;
+    private final java.util.concurrent.ArrayBlockingQueue<Submission> slots = new java.util.concurrent.ArrayBlockingQueue<>(512);
     private final Process process;
     private final Thread writer, reader, errors;
     private final Processes.Tail tail = new Processes.Tail();
@@ -42,7 +44,9 @@ public final class VideoSession implements AutoCloseable {
         reader = Thread.ofPlatform().daemon().name("VClip H.264").start(() -> {
             try (InputStream in = process.getInputStream()) {
                 new AccessUnits((data, key) -> {
-                    ring.append(data, key, slots.remove());
+                    var stamp = slots.remove();
+                    latencyNs += System.nanoTime()-stamp.start();
+                    ring.append(data, key, stamp.slot());
                 }).read(in);
                 if (!closing) failure.compareAndSet(null, new IOException("Encoder stopped"));
             } catch (Exception | OutOfMemoryError e) { if (!closing) failure.compareAndSet(null,e); }
@@ -70,9 +74,10 @@ public final class VideoSession implements AutoCloseable {
                 held += target-nextSlot;
                 // Let the player hold the previous picture for missed slots.
                 // Re-encoding those pixels here would starve incoming frames.
-                slots.add(target);
-                send(pipe, frame);
-                frames.release(frame);
+                try {
+                    slots.add(new Submission(target, System.nanoTime()));
+                    send(pipe, frame);
+                } finally { frames.release(frame); }
                 nextSlot = target+1;
             }
         } catch (Exception | OutOfMemoryError e) { if (!closing) failure.compareAndSet(null,e); }
@@ -105,6 +110,8 @@ public final class VideoSession implements AutoCloseable {
         }
     }
 
+    /** Sum of wall times from pipe admission through access-unit assembly. */
+    public long latencyNs() { return latencyNs; }
     public long submitted() { return submitted; }
     public long held() { return held; }
     public long origin() { return origin; }

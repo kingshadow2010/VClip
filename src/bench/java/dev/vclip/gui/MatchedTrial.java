@@ -16,7 +16,8 @@ public final class MatchedTrial implements FrameTrial.Scenario {
     private int stage;
     private double since;
     private ReplayEngine.Live recording;
-    private long sent;
+    private long sent,encoded,held,dropped,lastCheck,latency;
+    private int maxDepth;
     private void open(Minecraft mc){
         Dashboard screen=new Dashboard(VClip.engine(),Keys.register());
         mc.setScreen(screen);
@@ -43,6 +44,11 @@ public final class MatchedTrial implements FrameTrial.Scenario {
         if(recording!=VClip.engine().live()||recording.video().submitted()<=sent)
             throw new IllegalStateException("Replay interrupted");
         var v=recording.video();
+        long now=System.nanoTime(),count=v.ring.count(),ns=v.latencyNs();
+        if(lastCheck!=0)System.out.printf(java.util.Locale.ROOT,"CAPTURE_WINDOW %s %.2f %d %d %.2f %d%n",
+                v.codec,(count-encoded)*1e9/(now-lastCheck),v.held()-held,v.frames.dropped.sum()-dropped,
+                (ns-latency)/1e6/Math.max(1,count-encoded),maxDepth);
+        lastCheck=now;encoded=count;held=v.held();dropped=v.frames.dropped.sum();latency=ns;maxDepth=0;
         sent=v.submitted();
         System.out.printf("TRIAL_CAPTURE %d %d %d %d%n",sent,v.ring.count(),v.held(),v.frames.dropped.sum());
     }
@@ -53,6 +59,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
     public String step(Minecraft mc,double t){
         var engine=VClip.engine();
         var lib=engine.library;
+        if(recording!=null)maxDepth=Math.max(maxDepth,recording.video().frames.depth());
         double elapsed=t-since;
         if(t>300)throw new IllegalStateException("Timeout stage "+stage);
         switch(stage){

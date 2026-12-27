@@ -105,11 +105,16 @@ public final class Studio extends StudioShell {
         }else super.wheel(d);
     }
 
+    final boolean priming;
     public Studio(ReplayEngine engine, Runnable close, Runnable controls){
+        this(engine,close,controls,false);
+    }
+    Studio(ReplayEngine engine,Runnable close,Runnable controls,boolean priming){
+        this.priming=priming;
         this.engine=engine;this.close=close;this.controls=controls;
         openFile=engine.library::open;
         draft=engine.settings().copy();
-        engine.library.refresh(engine.settings());
+        if(!priming)engine.library.refresh(engine.settings());
     }
     public boolean changed(){return dirty || imported!=null;}
     public boolean redraw(){return changed() || tooltipDue() || (movie!=null&&movie.redraw()) || System.nanoTime()<animateUntil;}

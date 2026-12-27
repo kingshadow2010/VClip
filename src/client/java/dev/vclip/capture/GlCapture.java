@@ -18,7 +18,8 @@ public final class GlCapture implements AutoCloseable {
         if (size==0 && now < due) return;
         int pack = glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING);
         try {
-            if (size>0) poll(session.frames);
+            // Drain signalled fences after a slow frame. Never wait on the GPU.
+            while (size>0 && poll(session.frames)) { }
             if (now < due) return;
             if(active==null)origin=now;
             // Select at most one capture per presentation slot. Match the encoder's rounding
@@ -96,9 +97,9 @@ public final class GlCapture implements AutoCloseable {
         }
     }
 
-    private void poll(FrameQueue queue) {
+    private boolean poll(FrameQueue queue) {
         int state=glClientWaitSync(fence[head],0,0);
-        if (state==GL_TIMEOUT_EXPIRED) return;
+        if (state==GL_TIMEOUT_EXPIRED) return false;
         if (state==GL_WAIT_FAILED) throw new IllegalStateException("GPU readback failed");
         glDeleteSync(fence[head]);
         fence[head]=0;
@@ -120,6 +121,7 @@ public final class GlCapture implements AutoCloseable {
         }
         size--;
         head=(head+1)%buffers.length;
+        return true;
     }
 
     @Override public void close() {

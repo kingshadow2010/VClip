@@ -35,6 +35,8 @@ public final class VClip implements ClientModInitializer {
             if(engine!=null) engine.disconnect();
         });
         Keys keys=Keys.register();
+        ClientLifecycleEvents.CLIENT_STARTED.register(mc->
+            Dashboard.prime(engine,mc.getWindow().getWidth(),mc.getWindow().getHeight()));
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
             if(engine.settings().desktopCapture) update(mc);
             else if(vulkan) {

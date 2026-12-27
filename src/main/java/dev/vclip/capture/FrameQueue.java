@@ -31,5 +31,6 @@ public final class FrameQueue {
         ready.add(frame);
     }
     public void release(Frame frame) { free.add(frame); }
+    public int depth() { return ready.size(); }
     public Frame poll() throws InterruptedException { return ready.poll(250, TimeUnit.MILLISECONDS); }
 }

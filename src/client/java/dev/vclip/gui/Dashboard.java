@@ -28,11 +28,35 @@ public final class Dashboard extends Screen {
     private java.nio.IntBuffer pixels;
     private int logicalWidth,logicalHeight,lastX,lastY;
     private long next,nextHover;
+    private static final boolean TRACE=Boolean.getBoolean("vclip.matched");
+    private boolean first=true;
     private boolean takingShot;
+    // First use of Java2D, font fallback and the icon paths can take a second.
+    // Prime an isolated view without library scans, decoder or GL access.
+    public static void prime(ReplayEngine engine,int width,int height){
+        if(width<=0||height<=0)return;
+        Thread.ofPlatform().daemon().priority(Thread.MIN_PRIORITY).name("VClip UI warmup").start(()->{
+            try{
+                int w=Math.min(1920,width),h=Math.min(1080,height);
+                double scale=Surface.scale(w,h);
+                var studio=new Studio(engine,()->{},()->{},true);
+                var raster=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+                var draw=raster.createGraphics();
+                try{
+                    draw.scale(scale,scale);
+                    studio.draw(draw,(int)Math.round(w/scale),(int)Math.round(h/scale),-1,-1,"");
+                }finally{draw.dispose();studio.dispose();}
+            }catch(RuntimeException|LinkageError failure){
+                System.getLogger("VClip").log(System.Logger.Level.WARNING,"UI warmup failed",failure);
+            }
+        });
+    }
     public Dashboard(ReplayEngine engine,Keys keys){
         super(Component.literal("VClip"));
         this.keys=keys;
+        long start=System.nanoTime();
         ui=new Studio(engine,super::onClose,()->minecraft.setScreen(new KeyBindsScreen(this,minecraft.options)));
+        if(TRACE)System.out.println("DASH_OPEN "+(System.nanoTime()-start));
         var loader=net.fabricmc.loader.api.FabricLoader.getInstance();
         ui.platform="Fabric Loader "+loader.getModContainer("fabricloader")
                 .map(mod->mod.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
@@ -43,7 +67,7 @@ public final class Dashboard extends Screen {
             takingShot=true;
         };
     }
-    public boolean recordingAllowed(){return ui.movie!=null && ui.engine.settings().recordEditor;}
+    public boolean recordingAllowed(){return ui.engine.settings().recordEditor;}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){ui.escape();}
     @Override public void removed(){
@@ -113,19 +137,26 @@ public final class Dashboard extends Screen {
         if(ui.movie!=null){ui.movie.externalMonitor=true;ui.movie.syncClock();}
         long now=System.nanoTime();
         if((now>=next && (next==0 || ui.movie==null || !ui.movie.idle())) || ui.changed() || (now>=nextHover && (ui.redraw() || px!=lastX || py!=lastY))){
+            long paint=System.nanoTime();
             var draw=image.createGraphics();
             try {
                 draw.scale(tw/(double)logicalWidth,th/(double)logicalHeight);
                 ui.draw(draw,logicalWidth,logicalHeight,px,py,keys.save.getTranslatedKeyMessage().getString());
             }finally{draw.dispose();}
+            long copy=System.nanoTime();
             int[] data=((DataBufferInt)image.getRaster().getDataBuffer()).getData();
             for(int i=0;i<data.length;i++){
                 int c=data[i];
                 data[i]=(c&0xff00ff00)|((c&255)<<16)|((c>>16)&255);
             }
             pixels.clear().put(data);
+            long upload=System.nanoTime();
             texture.upload();
-            next=now+250000000L;
+            long done=System.nanoTime();
+            if(TRACE&&(first||done-paint>20_000_000L))
+                System.out.printf("DASH_DRAW %s %s %d %d %d%n",ui.movie==null?"desk":"movie",first,copy-paint,upload-copy,done-upload);
+            first=false;
+            next=done+(ui.movie==null && ui.engine.live()==null?500000000L:250000000L);
             nextHover=now+33333333L;
             lastX=px;lastY=py;
         }

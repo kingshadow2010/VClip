@@ -220,7 +220,7 @@ abstract class Preferences extends Dialogs {
         number("Software threads","1 to 8 · limits libx264 parallelism",draft.threads,i->draft.threads=i);
         encoder();
         row+=14;section("STUDIO  /  VIDEO EDITOR");
-        toggle("Record while editing","Includes the video editor and its dialogs in replay footage",draft.recordEditor,b->draft.recordEditor=b);
+        toggle("Record with Studio open","Include the dashboard, editors and dialogs in replay footage",draft.recordEditor,b->draft.recordEditor=b);
         toggle("Idle suspension","Stop refreshing an unchanged editor",draft.editorSuspend,b->draft.editorSuspend=b);
         number("Preview size","Longest edge in pixels · even values from 240 to 1280",draft.previewEdge,i->draft.previewEdge=i);
         number("Preview frame rate","8 to 30 FPS · does not change delivery",draft.previewRate,i->draft.previewRate=i);

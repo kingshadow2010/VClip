@@ -6,8 +6,10 @@ import java.awt.image.BufferedImage;
 import java.util.Random;
 import static dev.vclip.gui.Canvas.*;
 
-/** A small, deterministic block landscape. One cached background per open studio. */
+/** A small, deterministic block landscape. Share only the last finished, immutable raster. */
 final class Skyline {
+    private record Layer(int color,BufferedImage image){}
+    private static volatile Layer cached;
     private BufferedImage sky;
     private int palette;
 
@@ -16,11 +18,17 @@ final class Skyline {
         var tx=g.getTransform();
         int w=(int)Math.round(width*tx.getScaleX()),h=(int)Math.round(height*tx.getScaleY());
         if(w<=0||h<=0)return;
+        var layer=cached;
+        if(layer!=null && layer.color==ui.accent && layer.image.getWidth()==w && layer.image.getHeight()==h){
+            palette=layer.color;
+            sky=layer.image;
+        }
         if(sky==null||sky.getWidth()!=w||sky.getHeight()!=h||palette!=ui.accent){
             palette=ui.accent;
             sky=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB_PRE);
             var painter=sky.createGraphics();
             try {render(painter,w,h);} finally {painter.dispose();}
+            cached=new Layer(palette,sky);
         }
         // Blit at 1:1 regardless of the fractional desktop layout scale.
         g.setTransform(new AffineTransform());
