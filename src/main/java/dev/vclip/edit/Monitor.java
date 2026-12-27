@@ -4,6 +4,8 @@ import dev.vclip.encoder.*;
 import dev.vclip.storage.Storage;
 import java.awt.image.*;
 import java.io.*;
+import java.nio.file.*;
+import dev.vclip.storage.MediaInfo;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
@@ -22,7 +24,69 @@ public final class Monitor implements AutoCloseable {
     public volatile boolean playing,loading;
     public volatile Frame frame;
 
+    // Access the temporary file only on the decoder worker. Original audio and exports
+    // always resolve from library entries, even when the monitor uses a proxy.
+    private Path proxy;
+    public volatile Cut.Source cached;
+    public volatile boolean building;
+    public volatile boolean useProxy=true;
+    private void discard()throws IOException{
+        if(proxy!=null)Files.deleteIfExists(proxy);
+        proxy=null;cached=null;
+    }
+    public synchronized void prepare(Tools tools,List<Storage.Entry> media,Cut.Source source,int width,Consumer<String> message){
+        if(width!=320&&width!=640&&width!=960)throw new IllegalArgumentException("Unsupported proxy width");
+        stop();
+        long id=generation;
+        building=true;
+        worker.execute(()->{
+            Path temp=null;
+            try{
+                var path=Projects.resolve(Cut.start(source,30),media).get(source);
+                if(dev.vclip.storage.Catalog.still(path))throw new IOException("Choose a video");
+                discard();
+                temp=Files.createTempFile("vclip-preview-", ".mp4");
+                if(id!=generation)return;
+                var proc=new ProcessBuilder(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-protocol_whitelist","file",
+                    "-threads","1","-f","mov","-i",path.toString(),"-map","0:v:0","-an","-vf",
+                    "scale="+width+":"+width*9/16+":force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+                    "-fps_mode","passthrough","-c:v","libx264","-g","15","-preset","veryfast","-threads","1",
+                    "-crf","21","-fs","256M","-y",temp.toString()).start();
+                active=proc;
+                try{
+                    var error=new Processes.Tail();
+                    var log=Processes.drain(proc.getErrorStream(),error);
+                    if(id!=generation)return;
+                    if(!proc.waitFor(30,TimeUnit.MINUTES))throw new IOException("Proxy timed out");
+                    log.join(300);
+                    if(proc.exitValue()!=0)throw new IOException(error.toString());
+                }finally{
+                    proc.toHandle().destroyForcibly();
+                    proc.waitFor(2,TimeUnit.SECONDS);
+                    active=null;
+                }
+                if(id!=generation)return;
+                var info=MediaInfo.probe(tools,temp);
+                if(!Double.isFinite(info.duration())||Math.abs(info.duration()-source.duration()/(double)SECOND)>.1||
+                   Files.size(temp)>=256L*1024*1024)throw new IOException("Incomplete proxy or 256 MiB limit reached");
+                synchronized(this){
+                    if(id!=generation)return;
+                    proxy=temp;temp=null;cached=source;useProxy=true;
+                    message.accept("Proxy ready · "+info.width()+" × "+info.height());
+                }
+            }catch(Exception ex){
+                if(id==generation)message.accept("Proxy failed · "+ex.getMessage());
+            }finally{
+                if(temp!=null)try{Files.deleteIfExists(temp);}catch(IOException ex){warn(ex);}
+                synchronized(this){if(id==generation)building=false;}
+            }
+        });
+    }
+    private static void warn(IOException ex){
+        System.getLogger("VClip").log(System.Logger.Level.WARNING,"Cannot remove temporary proxy",ex);
+    }
     public synchronized void stop(){
+        building=false;
         generation++;
         worker.getQueue().clear();
         Process child=active;
@@ -42,7 +106,9 @@ public final class Monitor implements AutoCloseable {
                 if(!tools.equals(checked)){Composition.check(tools);checked=tools;}
                 int fps=Math.min(30,cut.fps()),height=width*9/16;
                 var paths=Projects.resolve(cut,media);
-                var args=Composition.build(tools,cut,paths,width,height,fps,start,true,!play);
+                var video=new HashMap<>(paths);
+                if(useProxy&&cached!=null&&video.containsKey(cached))video.put(cached,proxy);
+                var args=Composition.build(tools,cut,video,width,height,fps,start,true,!play);
                 var mix=sound&&play?Composition.sound(tools,cut,paths,start):List.<String>of();
                 if(!play)Collections.addAll(args,"-frames:v","1");
                 Collections.addAll(args,"-an","-pix_fmt","bgr24","-threads","1","-f","rawvideo","pipe:1");
@@ -88,5 +154,10 @@ public final class Monitor implements AutoCloseable {
             finally{synchronized(Monitor.this){if(id==generation){playing=false;loading=false;}}}
         });
     }
-    public void close(){stop();worker.shutdownNow();}
+    public synchronized void close(){
+        if(worker.isShutdown())return;
+        stop();
+        worker.execute(()->{try{discard();}catch(IOException ex){warn(ex);}});
+        worker.shutdown();
+    }
 }

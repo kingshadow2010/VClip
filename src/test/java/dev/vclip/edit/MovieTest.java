@@ -88,6 +88,25 @@ class MovieTest {
             }finally{render.toHandle().destroyForcibly();}
         }
     }
+    @Test void proxyIsSessionLocal()throws Exception{
+        var player=new Monitor();
+        var message=new AtomicReference<String>();
+        try{
+            var source=cut.parts().getFirst().source();
+            player.prepare(tools,media,source,320,message::set);
+            await(()->!player.building);
+            assertEquals(source,player.cached,message.get());
+            player.request(tools,media,cut,SECOND,320,false,message::set);
+            await(()->!player.loading);
+            assertNotNull(player.frame,message.get());
+            assertEquals(media.getFirst().path(),Projects.resolve(cut,media).get(source));
+            player.prepare(tools,media,source,640,message::set);
+            player.stop();
+            assertFalse(player.building);
+        }finally{player.close();}
+        await(()->player.cached==null);
+        assertEquals(media.getFirst(),Storage.inspect(media.getFirst().path()));
+    }
     @Test void audioSeekAndMute()throws Exception{
         var paths=Projects.resolve(cut,media);
         var args=Composition.sound(tools,cut,paths,SECOND);
