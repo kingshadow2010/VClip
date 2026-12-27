@@ -23,10 +23,17 @@ public final class Dashboard extends Screen {
     private DynamicTexture texture;
     private int logicalWidth,logicalHeight,lastX,lastY;
     private long next,nextHover;
+    private boolean takingShot;
     public Dashboard(ReplayEngine engine,Keys keys){
         super(Component.literal("VClip"));
         this.keys=keys;
         ui=new Studio(engine,super::onClose,()->minecraft.setScreen(new KeyBindsScreen(this,minecraft.options)));
+        ui.snapshot=()->{
+            if(minecraft.level==null){engine.notice("Enter a world to capture a screenshot");return;}
+            if(ui.edited){engine.notice("Apply or revert your changes first");return;}
+            // Read the world after the dashboard has left the render target.
+            takingShot=true;
+        };
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){ui.escape();}
@@ -40,14 +47,21 @@ public final class Dashboard extends Screen {
     private int x(double p){return (int)(p*logicalWidth/width);}
     private int y(double p){return (int)(p*logicalHeight/height);}
     @Override public void render(GuiGraphics graphics,int mouseX,int mouseY,float delta){
+        if(takingShot){
+            takingShot=false;
+            dev.vclip.capture.StillCapture.take(minecraft,ui.engine);
+            super.onClose();
+            return;
+        }
         var win=minecraft.getWindow();
         int pw=win.getWidth(),ph=win.getHeight();
         if(pw<=0 || ph<=0)return;
-        double ratio=Math.min(1,Math.min(1728./pw,1080./ph));
+        double ratio=Math.min(1,Math.min(3840./pw,2160./ph));
         int tw=Math.max(1,(int)Math.round(pw*ratio)),th=Math.max(1,(int)Math.round(ph*ratio));
         if(image==null || tw!=image.getWidth() || th!=image.getHeight()){
             releaseTexture();
-            double scale=Math.min(Math.min(tw/960.,th/600.),Math.max(1,Math.max(tw/1350.,th/850.)));
+            // Rasterize once at physical resolution. MC GUI units only enter at input/blit.
+            double scale=Surface.scale(tw,th);
             logicalWidth=(int)Math.round(tw/scale);logicalHeight=(int)Math.round(th/scale);
             image=new BufferedImage(tw,th,BufferedImage.TYPE_INT_ARGB);
             texture=new DynamicTexture("VClip",tw,th,false);
@@ -76,6 +90,7 @@ public final class Dashboard extends Screen {
         graphics.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height,tw,th,tw,th);
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
+        if(e.button()==1)ui.context(x(e.x()),y(e.y()));
         if(e.button()==0)ui.click(x(e.x()),y(e.y()));
         return true;
     }

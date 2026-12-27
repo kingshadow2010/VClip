@@ -73,7 +73,7 @@ abstract class Preferences extends Dialogs {
     }
     private void line(String title,String hint,int width){
         boolean hot=mx>=x&&mx<x+w&&my>=row&&my<row+60&&modal==null;
-        round(x,row,w,60,10,hot?0x1e2230:CARD);
+        round(x,row,w,60,10,hot?0x202429:CARD);
         if(length(hint,13,false)>w-width-55)
             hit(x,row,w-width-38,60,hint,()->details(title,hint));
         text(title,x+18,row+19,15,INK,true,w-width-55);
@@ -83,7 +83,7 @@ abstract class Preferences extends Dialogs {
         line(title,hint,field);
         int left=x+w-field-15;
         boolean hot=hit(left,row+11,field,38,length(value,14,true)>field-51?value:"",task);
-        round(left,row+11,field,38,8,hot?tint(FIELD,0x39384e):FIELD);
+        round(left,row+11,field,38,8,hot?tint(FIELD,0x393f46):FIELD);
         text(value,left+14,row+30,14,hot?LILAC:INK,true,field-49);
         icon("next",left+field-29,row+23,14,SUB);
         row+=65;
@@ -92,8 +92,8 @@ abstract class Preferences extends Dialogs {
         line(title,hint,60);
         boolean hot=hit(x,row,w,60,"",()->{update.accept(!state);edited=true;});
         int left=x+w-63;
-        round(left,row+18,45,24,12,state?(hot?0x947cff:PURPLE):(hot?0x555971:0x3b3f51));
-        dot(left+(state?33:12),row+30,16,INK);
+        round(left,row+18,45,24,12,state?(hot?blend(accent,INK,.28):accent):(hot?0x555961:0x3b4045));
+        dot(left+(state?33:12),row+30,16,state?BG:INK);
         row+=65;
     }
     private void setting(String title,String hint,String value,Consumer<String> set){
@@ -141,7 +141,7 @@ abstract class Preferences extends Dialogs {
         boolean hover=hit(left,row,208,28,"Choose capture source for this session",this::sourceMenu);
         text("INSTANT REPLAY",x,row+13,12,LILAC,true,w-230);
         round(left,row,208,28,7,hover?0x3a3a40:FIELD);
-        icon("monitor",left+10,row+6,16,draft.desktopCapture?StudioShell.LIME:INK);
+        icon("monitor",left+10,row+6,16,draft.desktopCapture?accent:INK);
         text(draft.desktopCapture?"Desktop · primary":"Minecraft only",left+35,row+14,13,INK,true,142);
         icon("down",left+180,row+6,16,SUB);
         row+=34;

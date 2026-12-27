@@ -1,253 +1,233 @@
 package dev.vclip.gui;
 
 import dev.vclip.storage.*;
-import dev.vclip.storage.Storage.Entry;
 import java.awt.*;
-import java.awt.geom.RoundRectangle2D;
+import java.awt.geom.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
 import static dev.vclip.gui.StudioShell.*;
 
-/** Home is a local feed. Only ask for thumbnail decodes inside the visible viewport. */
 final class Home {
     private final Studio ui;
-    private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("MMM d · HH:mm",Locale.ENGLISH);
-    private static final String[] FILTERS={"All media","Clips","Screenshots","Exports"};
-    private int filter;
+    private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("MMM d  HH:mm",Locale.ENGLISH);
+    private static final List<String> FILTERS=List.of("All media","Videos","Images","Exports","Favorites");
+    private String filter="All media";
     Home(Studio ui){this.ui=ui;}
 
     void draw(Library.Index index,String binding){
-        int x=ui.x, right=ui.W-22, side=Math.clamp(ui.W*23/100,234,320);
-        int width=right-side-16-x;
-        int bottom=ui.H-(ui.edited||ui.engine.applying()?67:0);
-        int columns=Math.clamp((width+14)/202,3,6);
-        int gap=14, cw=(width+gap)/columns-gap, ph=Math.clamp(cw*9/16,100,152);
         var lib=ui.engine.library;
-        var shelves=lib.shelves;
-        List<Entry> feed=switch(filter){
-            case 1->index.entries();
-            case 2->shelves.images();
-            case 3->shelves.exports();
+        var prefs=lib.workspace;
+        boolean compact=prefs.compact()||ui.H<660;
+        int x=ui.x,side=prefs.widgets().isEmpty()?0:Math.clamp(ui.w/4,256,340);
+        int w=ui.w-(side==0?0:side+18);
+        int cols=Math.clamp((w+14)/258,2,5);
+        int hero=compact?194:216,stat=compact?62:78;
+        int card=Math.min(compact?193:252,((w+14)/cols-14)*9/16+79);
+        int bottom=ui.H-(ui.edited||ui.engine.applying()?67:0);
+        int total=hero+stat+card+194;
+        int stack=0;
+        for(var widget:prefs.widgets())stack+=height(widget)+14;
+        ui.maxScroll=Math.max(0,74+Math.max(total,stack)-bottom);
+        ui.scroll=Math.min(ui.scroll,ui.maxScroll);
+        int top=74-ui.scroll;
+        ui.clip(x-2,55,ui.w+5,bottom);
+        hero(x,top,w,hero,binding);
+        int y=top+hero+14;
+        int cell=(w+12)/4;
+        stat(x,y,cell-12,stat,"film","Clips",""+index.entries().size(),()->ui.collection("Videos"));
+        stat(x+cell,y,cell-12,stat,"photo","Screenshots",""+lib.shelves.images().size(),()->ui.collection("Images"));
+        stat(x+cell*2,y,cell-12,stat,"save","Exports",""+lib.shelves.exports().size(),()->ui.collection("Exports"));
+        stat(x+cell*3,y,w-cell*3,stat,"Storage","Free space",bytes(index.free()),()->ui.navigate(5));
+        y+=stat+35;
+        ui.text("Recent media",x,y,21,INK,true,w-310);
+        ui.button(filter,x+w-261,y-16,114,32,false,()->ui.choose("Recent media",FILTERS,filter,s->filter=s));
+        ui.button("View library",x+w-137,y-16,100,32,false,()->ui.collection(filter));
+        ui.iconButton("Settings","Customize dashboard",x+w-32,y-16,this::customize);
+        var files=switch(filter){
+            case "Images"->lib.shelves.images();
+            case "Exports"->lib.shelves.exports();
+            case "Videos"->index.entries();
+            case "Favorites"->lib.favorites;
             default->lib.media;
         };
-        int first=114, row=ph+108;
-        int bar=first+row*2-47, gallery=bar+47;
-        int fullWidth=(width+gap)/(columns-1)-gap;
-        int stride=fullWidth*9/16+64;
-        int rows=Math.min(4,Math.max(1,(feed.size()+columns-2)/(columns-1)));
-        ui.maxScroll=Math.max(0,gallery+rows*stride+52-bottom);
-        ui.scroll=Math.min(ui.scroll,ui.maxScroll);
-        int y=first-ui.scroll;
-        ui.clip(x-4,55,width+8,bottom);
-        heading("Catch Up",x,y-29,width,"Videos");
-        if(y+ph+48>55){
-            projectCard(x,y,cw,ph+44);
-            var clips=index.entries();
-            int count=Math.min(clips.size(),columns-1);
-            int start=x+cw+gap;
-            if(count==0) empty(start,y,width-cw-gap,ph+44,false,binding);
-            for(int i=0;i<count;i++){
-                int size=(width-cw)/count-gap;
-                tile(clips.get(i),start+i*(size+gap),y,size,ph,true);
-            }
+        y+=30;
+        if(files.isEmpty()){
+            ui.panel(x,y,w,card);
+            ui.icon("Media library",x+w/2-17,y+card/2-56,34,ui.accent);
+            ui.center(filter.equals("All media")?"Your first capture starts here":"No matching media",x,y+card/2,w,19,INK,true);
+            ui.center(filter.equals("Favorites")?"Use the star on a media card to save it here":"Save a replay with "+binding+" or take a screenshot in a world",x,y+card/2+30,w,14,SUB,false);
+        }else ui.grid(files,0,cols,1,y,card,w);
+        y+=card+34;
+        ui.text("Quick actions",x,y,19,INK,true,w);
+        y+=22;
+        action(x,y,cell-12,"edit","Video editor",()->ui.editor(false));
+        action(x+cell,y,cell-12,"photo","Photo editor",()->ui.editor(true));
+        action(x+cell*2,y,cell-12,"folder","Projects",ui::projects);
+        action(x+cell*3,y,w-cell*3,"Recording","Recording",()->ui.navigate(2));
+        int right=x+w+18;
+        for(var name:prefs.widgets()){
+            widget(name,right,top,side);
+            top+=height(name)+14;
         }
-        y+=row;
-        heading("Screenshots",x,y-29,width,"Images");
-        if(y+ph+48>55){
-            var photos=shelves.images();
-            int count=Math.min(photos.size(),columns);
-            if(count==0)empty(x,y,width,ph+44,true,binding);
-            for(int i=0;i<count;i++){
-                int size=(width+gap)/count-gap;
-                tile(photos.get(i),x+i*(size+gap),y,size,ph,true);
-            }
-        }
-        int cy=bar-ui.scroll;
-        int left=x;
-        for(int i=0;i<FILTERS.length;i++){
-            int id=i;
-            int size=ui.length(FILTERS[i],13,true)+26;
-            boolean hot=ui.hit(left,cy,size,31,"",()->{filter=id;ui.scroll=bar-73;});
-            ui.round(left,cy,size,31,16,i==filter?0x85a833:EDGE);
-            ui.round(left+1,cy+1,size-2,29,15,hot?EDGE:CHROME);
-            ui.center(FILTERS[i],left,cy+15,size,13,i==filter?INK:0xc1c1c3,true);
-            left+=size+8;
-        }
-        int top=gallery-ui.scroll;
-        if(feed.isEmpty())ui.center("Nothing here yet",x,top+45,width,15,GRAY,false);
-        for(int r=0;r<rows;r++){
-            if(top+stride>55&&top<bottom)for(int i=0;i<columns-1;i++){
-                int at=r*(columns-1)+i;
-                if(at>=feed.size())break;
-                tile(feed.get(at),x+i*(fullWidth+gap),top,fullWidth,stride-64,false);
-            }
-            top+=stride;
-        }
-        if(ui.hit(x,top,width,32,"",()->ui.collection(switch(filter){
-            case 1->"Videos";case 2->"Images";default->FILTERS[filter];
-        })))ui.round(x,top,width,32,7,CHROME);
-        ui.center("Open media library  ›",x,top+16,width,14,INK,true);
         ui.clip(0,0,ui.W,ui.H);
-        sidebar(right-side,71,side,bottom-71,index);
+        if(ui.maxScroll>0){
+            int range=bottom-56,bar=range*range/(range+ui.maxScroll);
+            ui.round(ui.W-10,56+(range-bar)*ui.scroll/ui.maxScroll,4,bar,2,0x454b51);
+        }
     }
 
-    private void heading(String title,int x,int cy,int w,String kind){
-        if(cy<33)return;
-        ui.text(title,x,cy,22,INK,false,w-110);
-        boolean hot=ui.hit(x+w-78,cy-14,78,28,"",()->ui.collection(kind));
-        ui.text("View all",x+w-70,cy,13,hot?INK:GRAY,true,53);
-        ui.icon("next",x+w-16,cy-7,15,hot?INK:GRAY);
-    }
-
-    private void panel(int x,int y,int w,int h){
-        ui.round(x,y,w,h,7,EDGE);
-        ui.round(x+1,y+1,w-2,h-2,6,CHROME);
-    }
-
-    private void projectCard(int x,int y,int w,int h){
-        panel(x,y,w,h);
-        boolean hot=ui.hit(x,y,w,h,"Saved edits and recovery copies",ui::projects);
-        int mid=y+h/2;
-        ui.dot(x+w/2,mid-36,36,hot?0x808aff:0x5865f2);
-        ui.icon("folder",x+w/2-10,mid-46,20,INK);
-        ui.center("My projects",x,mid,w,14,INK,true);
+    private void customize(){
         var lib=ui.engine.library;
-        int count=lib.recent.size()+lib.recentPhotos.size();
-        ui.center(count==0?"Video and photo edits":count+" recent",x,mid+19,w,12,GRAY,false);
-        ui.round(x+w/2-36,mid+36,72,27,6,hot?0x66666a:0x414141);
-        ui.round(x+w/2-35,mid+37,70,25,5,hot?EDGE:0x202020);
-        ui.center("Open",x,mid+49,w,13,INK,true);
+        var p=lib.workspace;
+        var items=new ArrayList<>(List.of(p.compact()?"Expanded layout":"Compact layout","Accent  ·  "+p.accent()));
+        for(var s:Workspace.ALL)items.add((p.widgets().contains(s)?"Hide ":"Show ")+s);
+        if(p.widgets().size()>1)items.add("Move widget to top");
+        ui.choose("Customize dashboard",items,"",s->{
+            if(s.endsWith("layout"))lib.customize("Density");
+            else if(s.startsWith("Accent"))ui.choose("Accent color",List.of("Lime","Mint","Sky","Apricot"),p.accent(),lib::customize);
+            else if(s.startsWith("Move"))ui.choose("Move to top",p.widgets(),"",name->lib.customize("First "+name));
+            else lib.customize(s.substring(5));
+        });
     }
 
-    private void empty(int x,int y,int w,int h,boolean image,String binding){
-        panel(x,y,w,h);
-        int mid=y+h/2;
-        boolean hot=ui.hit(x,y,w,h,image?"Open keybindings":"Recording settings",image?ui.controls:()->ui.navigate(2));
-        ui.dot(x+w/2,mid-28,38,hot?0x464649:0x2b2b2e);
-        ui.icon(image?"photo":"film",x+w/2-10,mid-38,20,INK);
-        ui.center(image?"No screenshots yet":"No clips yet",x,mid+10,w,16,INK,true);
-        String hint=image?"Set your screenshot key in Controls":ui.engine.settings().recordingEnabled?
-                "Press "+binding+" during gameplay to save a clip":"Enable instant replay in Recording";
-        ui.center(hint,x+8,mid+34,w-16,13,GRAY,false);
-    }
-
-    private void tile(Entry entry,int x,int y,int w,int h,boolean stack){
-        boolean image=Catalog.still(entry.path());
-        var detail=ui.engine.library.detail(entry);
-        var info=detail==null?null:detail.info();
-        // Avoid turning a single 16:9 recording into a panoramic crop on a sparse shelf.
-        int full=w;
-        boolean wide=stack&&w>h*3;
-        if(wide){
-            h+=44;
-            w=Math.min(h*16/9,full-194);
+    // Vector contours are drawn directly at the output DPI, without a background bitmap.
+    static void banner(Studio u,int x,int y,int w,int h){
+        var g=u.g;
+        Shape old=g.getClip();
+        var stroke=g.getStroke();
+        var mask=new RoundRectangle2D.Double(x,y,w,h,34,34);
+        int mid=blend(0x181d20,blend(0x151a1b,u.accent,.17),.54);
+        g.setPaint(new GradientPaint(x,y,new Color(0x181d20),x+w,y,new Color(blend(0x151a1b,u.accent,.17))));
+        g.fill(mask);
+        g.clip(mask);
+        int left=x+w-h-32;
+        g.clipRect(x+w*54/100,y,w*46/100,h);
+        for(int i=20;i>=0;i--){
+            int dx=left+5*i,dy=y+h/6-4*i;
+            var path=new Path2D.Double();
+            path.moveTo(dx-h*.66,dy-h*.7);
+            path.curveTo(dx+h*.08,dy-h*.68,dx+h*.11,dy+h*.64,dx+h*.40,dy+h*.64);
+            path.curveTo(dx+h*.71,dy+h*.64,dx+h*.66,dy-h*.4,dx+h*1.32,dy-h*.4);
+            g.setColor(new Color(blend(0x222b26,u.accent,.88-i*.039)));
+            g.setStroke(new BasicStroke(i==0?4:1.45f));g.draw(path);
         }
-        boolean hot=ui.hit(x,y,w,wide?h:h+44,entry.name(),()->ui.openFile.accept(entry.path()));
-        if(stack){
-            ui.round(x+12,y,w-24,24,8,0x333335);
-            ui.round(x+6,y+4,w-12,24,8,0x535355);
-            y+=8;h-=8;
-        }
-        var g=ui.g;
-        var old=g.getClip();
-        g.clip(new RoundRectangle2D.Double(x,y,w,h,14,14));
-        ui.round(x,y,w,h,0,0x222225);
-        if(detail!=null&&detail.image()!=null){
-            var img=detail.image();
-            double factor=Math.max(w/(double)img.getWidth(),h/(double)img.getHeight());
-            int iw=(int)Math.ceil(img.getWidth()*factor),ih=(int)Math.ceil(img.getHeight()*factor);
-            g.drawImage(img,x+(w-iw)/2,y+(h-ih)/2,iw,ih,null);
-        }else ui.center(detail==null?"Loading…":"Preview unavailable",x,y+h/2,w,13,GRAY,false);
-        if(hot){
-            g.setColor(new Color(0,0,0,80));g.fillRect(x,y,w,h);
-            ui.dot(x+w/2,y+h/2,36,BLACK);
-            ui.icon(image?"photo":"play",x+w/2-9,y+h/2-9,18,INK);
-        }
-        if(info!=null&&info.duration()>0){
-            int secs=(int)Math.round(info.duration());
-            String duration=String.format(Locale.ROOT,"%d:%02d",secs/60,secs%60);
-            int size=ui.length(duration,12,true)+14;
-            g.setColor(new Color(0,0,0,175));g.fillRoundRect(x+w-size-7,y+h-28,size,21,15,15);
-            ui.center(duration,x+w-size-7,y+h-18,size,12,INK,true);
-        }
+        g.setPaint(new GradientPaint(x+w*.54f,y,new Color(mid),x+w*.78f,y,new Color(mid & 0xffffff,true)));
+        g.fillRect(x,y,w,h);
         g.setClip(old);
-        String name=entry.name();
-        int end=name.lastIndexOf('.');
-        String title=end>0?name.substring(0,end):name;
-        String date=DATE.format(Instant.ofEpochMilli(entry.created()).atZone(ZoneId.systemDefault()));
-        if(wide){
-            int left=x+w+18, width=full-w-22, mid=y+h/2;
-            ui.text(title,left,mid-47,15,INK,true,width);
-            ui.text(date,left,mid-21,13,GRAY,false,width);
-            String dimensions=info==null?"":info.width()+" × "+info.height()+"   ·   ";
-            ui.text(dimensions+bytes(entry.bytes()),left,mid+1,13,GRAY,false,width);
-            if(image||ui.engine.library.tools()!=null){
-                boolean edit=ui.hit(left,mid+25,85,32,image?"Edit image":"Edit video",()->{
-                    if(image)ui.editPhoto(entry);else ui.editMovie(entry);
-                });
-                ui.round(left,mid+25,85,32,7,edit?0x393939:0x222222);
-                ui.icon("edit",left+14,mid+33,16,INK);
-                ui.text("Edit",left+39,mid+41,14,INK,true,42);
-                left+=90;
-            }
-            ui.iconButton("folder","Open location",left,mid+25,()->ui.openFile.accept(entry.path().getParent()));
-            ui.iconButton("more","Media actions",left+37,mid+25,()->ui.optionsFor(entry));
-            return;
-        }
-        int mid=y+h+23;
-        ui.dot(x+14,mid,28,image?0x322748:0x253728);
-        ui.icon(image?"photo":"film",x+6,mid-8,16,image?0xc8aaff:0xb1ed77);
-        ui.text(title,x+36,mid-9,13,INK,true,w-64);
-        ui.text(date,x+36,mid+9,12,GRAY,false,w-60);
-        ui.iconButton("more","Media actions",x+w-30,mid-16,()->ui.optionsFor(entry));
+        g.setStroke(new BasicStroke(1));g.setColor(new Color(255,255,255,28));g.draw(mask);g.setStroke(stroke);
     }
 
-    private void sidebar(int x,int y,int w,int space,Library.Index index){
+    private void hero(int x,int y,int w,int h,String binding){
         var engine=ui.engine;
         var live=engine.live();
-        var cfg=engine.settings();
-        var profile=live==null?cfg:live.video().cfg;
-        int line=Math.clamp((space-207)/8,30,41);
-        int h=130+4*line;
-        panel(x,y,w,h);
-        ui.text(cfg.desktopCapture?"Desktop replay":"Instant Replay",x+15,y+25,16,INK,true,w-62);
-        ui.iconButton("gear","Recording settings",x+w-42,y+9,()->ui.navigate(2));
+        var p=live==null?engine.settings():live.video().cfg;
+        banner(ui,x,y,w,h);
+        int left=x+24,tail=y+h-59;
         String status=engine.status();
-        int color=status.equals("Active")?MINT:cfg.recordingEnabled?0xffc86a:GRAY;
-        String hint=engine.diagnostics();
-        ui.hit(x+10,y+43,w-20,33,hint.isBlank()?status:hint,()->ui.navigate(2));
-        ui.dot(x+20,y+59,8,color);
-        ui.text(status,x+33,y+59,14,color,true,w-126);
+        boolean on=status.equals("Active");
+        int tone=on?ui.accent:p.recordingEnabled?0xffcb72:GRAY;
+        if(p.recordingEnabled)ui.pulse(left+7,y+27,tone);else ui.dot(left+7,y+27,8,tone);
+        String source=p.desktopCapture?"Desktop":engine.windowMode()?"Game window":"Minecraft";
+        ui.text("REPLAY   /   "+status.toUpperCase(Locale.ROOT)+"     ·     "+source,left+23,y+27,12,tone,true,w-90);
+        ui.text("VClip Studio",left,y+h/3,h<200?30:38,INK,true,w-100);
+        String encoder=live==null?"Encoder idle":codec(live.video().codec);
+        ui.text(p.width()+" × "+p.height()+"    /    "+p.fps+" FPS target    /    "+encoder,left,y+h/2,14,SUB,false,w-100);
         double seconds=live==null?0:live.video().ring.displaySeconds();
-        String time=(int)seconds+" / "+profile.clipDurationSeconds+"s";
-        ui.text(time,x+w-16-ui.length(time,13,true),y+59,13,INK,true,84);
-        ui.round(x+16,y+83,w-32,5,3,0x343434);
-        int fill=(int)((w-32)*Math.clamp(seconds/profile.clipDurationSeconds,0,1));
-        if(fill>0)ui.round(x+16,y+83,fill,5,3,LIME);
-        int at=y+98;
-        row(x,at,w,line,"Recording","Quality",label(profile.quality),2);
-        row(x,at+line,w,line,"film","Encoder",live==null?"Offline":codec(live.video().codec),2);
-        row(x,at+line*2,w,line,"Audio","Audio",engine.audioError().isBlank()?label(profile.audioMode):"Check device",3);
-        row(x,at+line*3,w,line,"Performance","Memory",bytes(ui.memory())+" / "+profile.memoryMiB+" MiB",4);
-        y+=h+14;
-        int storage=60+line*3;
-        panel(x,y,w,storage);
-        ui.text("Storage",x+15,y+25,16,INK,true,w-64);
-        ui.iconButton("folder","Open clips folder",x+w-42,y+9,()->ui.openFile.accept(index.folder()));
-        row(x,y+45,w,line,"film","Saved clips",""+index.entries().size(),1);
-        row(x,y+45+line,w,line,"folder","Clips on disk",bytes(index.used()),5);
-        row(x,y+45+line*2,w,line,"Storage","Available",bytes(index.free()),5);
+        int bar=Math.min(w-184,312);
+        ui.round(left,tail-21,bar,5,3,0x424a47);
+        ui.round(left,tail-21,(int)(bar*Math.clamp(seconds/p.clipDurationSeconds,0,1)),5,3,ui.accent);
+        ui.text((int)seconds+"s  /  "+p.clipDurationSeconds+"s",left+bar+15,tail-19,13,INK,true,120);
+        boolean busy=engine.saving();
+        ui.button(busy?"Cancel save":"Save clip   "+binding,left,tail,137,38,true,busy?engine::cancel:engine::save);
+        action(left+147,tail,140,"camera","Screenshot",ui.snapshot);
+        ui.button(p.recordingEnabled?"Stop replay":"Start replay",left+297,tail,114,38,false,()->{
+            if(ui.edited||engine.applying()){engine.notice("Finish applying settings first");return;}
+            ui.draft=engine.settings().copy();
+            ui.draft.recordingEnabled=!ui.draft.recordingEnabled;
+            ui.apply();
+        });
+        ui.iconButton("Settings","Customize dashboard",x+w-46,y+11,this::customize);
     }
-
-    private void row(int x,int y,int w,int h,String icon,String label,String value,int page){
-        int width=ui.length(label,13,false);
-        boolean hot=ui.hit(x+7,y,w-14,h,label+" · "+value,()->ui.navigate(page));
-        if(hot)ui.round(x+7,y,w-14,h,6,0x282828);
-        ui.icon(icon,x+15,y+h/2-9,18,GRAY);
-        ui.text(label,x+43,y+h/2,13,0xbfbfc2,false,width);
-        int max=w-width-65;
-        ui.text(value,x+w-15-Math.min(max,ui.length(value,13,true)),y+h/2,13,INK,true,max);
+    private void action(int x,int y,int w,String icon,String name,Runnable run){
+        boolean hot=ui.hit(x,y,w,38,name,run);
+        ui.round(x,y,w,38,9,hot?ui.tint(FIELD,0x42494d):FIELD);
+        ui.icon(icon,x+12,y+10,18,hot?ui.accent:SUB);
+        ui.text(name,x+38,y+19,14,INK,true,w-42);
+    }
+    private void stat(int x,int y,int w,int h,String icon,String label,String value,Runnable action){
+        boolean hot=ui.hit(x,y,w,h,"",action);
+        ui.panel(x,y,w,h);
+        if(hot)ui.round(x+1,y-1,w-2,h,14,ui.tint(CARD,FIELD));
+        int left=x+15;
+        if(w>=175){
+            ui.round(left,y+h/2-19,38,38,11,blend(CARD,ui.accent,hot?.2:.09));
+            ui.icon(icon,left+9,y+h/2-10,20,ui.accent);
+            left+=50;
+        }
+        ui.text(label,left,y+h/2-13,13,SUB,false,x+w-left-7);
+        ui.text(value,left,y+h/2+10,20,INK,true,x+w-left-7);
+    }
+    private int height(String widget){
+        return switch(widget){case "Storage"->206;case "Activity"->238;default->250;};
+    }
+    private void widget(String name,int x,int y,int w){
+        if(y>ui.H||y+height(name)<55)return;
+        var engine=ui.engine;
+        var lib=engine.library;
+        var live=engine.live();
+        var cfg=live==null?engine.settings():live.video().cfg;
+        ui.panel(x,y,w,height(name));
+        int page=switch(name){case "Storage"->5;case "Activity"->1;default->4;};
+        ui.text(name,x+18,y+26,17,INK,true,w-63);
+        ui.iconButton("next","Open "+name,x+w-44,y+10,()->ui.navigate(page));
+        ui.round(x+18,y+50,w-36,1,0,LINE);
+        int a=x+18,b=w-36;
+        switch(name){
+            case "Storage"->{
+                var u=lib.usage;
+                ui.text(bytes(u.total())+"  used",a,y+75,17,INK,true,b);
+                int n=(int)(b*(double)u.video()/Math.max(1,u.total()));
+                int i=(int)(b*(double)u.images()/Math.max(1,u.total()));
+                ui.round(a,y+96,b,7,3,u.total()==0?FIELD:0xf5bf75);
+                ui.round(a,y+96,n,7,3,ui.accent);
+                ui.round(a+n,y+96,i,7,2,0x7abfff);
+                line(a,b,y+126,"Videos",bytes(u.video()),ui.accent,1);
+                line(a,b,y+155,"Images",bytes(u.images()),0x7abfff,1);
+                line(a,b,y+184,"Projects",bytes(u.projects()),0xf5bf75,1);
+            }
+            case "Activity"->{
+                int cy=y+75;
+                if(lib.usage.activity().isEmpty())ui.text("No recent files",a,cy,14,SUB,false,b);
+                for(var event:lib.usage.activity()){
+                    if(cy>y+207)break;
+                    ui.text(event.label(),a,cy,13,INK,true,b-93);
+                    ui.text(DATE.format(Instant.ofEpochMilli(event.at()).atZone(ZoneId.systemDefault())),a+b-86,cy,12,MUTED,false,86);
+                    ui.text(event.file(),a,cy+20,13,SUB,false,b);
+                    cy+=43;
+                }
+            }
+            default->{
+                var video=live==null?null:live.video();
+                String audio=engine.audioError().isBlank()?label(cfg.audioMode):"Check device";
+                if(live!=null&&live.audio().active()>0)audio+=" · "+live.audio().active()+" active";
+                line(a,b,y+73,"Capture",cfg.desktopCapture?"Desktop":engine.windowMode()?"Window":"Minecraft",0,2);
+                line(a,b,y+103,"FPS",(video==null?"—":video.ring.recentFps())+" / "+cfg.fps,0,4);
+                line(a,b,y+133,"Encoder",video==null?"Idle":codec(video.codec),0,2);
+                line(a,b,y+163,"Audio",audio,0,3);
+                line(a,b,y+193,"Dropped / held",video==null?"—":video.frames.dropped.sum()+" / "+video.held(),0,4);
+                line(a,b,y+223,"Memory",bytes(ui.memory())+" / "+cfg.memoryMiB+" MiB",0,4);
+            }
+        }
+    }
+    private void line(int x,int w,int y,String name,String value,int color,int page){
+        boolean hot=ui.hit(x,y-14,w,28,name+" · "+value,()->ui.navigate(page));
+        if(color!=0)ui.dot(x+4,y,8,color);
+        ui.text(name,x+(color==0?0:16),y,13,SUB,false,w);
+        int space=w-ui.length(name,13,false)-12-(color==0?0:16);
+        int area=Math.min(space,ui.length(value,13,true));
+        ui.text(value,x+w-area,y,13,hot?ui.accent:INK,true,area);
     }
 }
