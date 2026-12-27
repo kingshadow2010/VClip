@@ -30,6 +30,25 @@ class CutTest {
         assertEquals(SECOND,slow.range(2*SECOND,3*SECOND).offset());
         assertThrows(IllegalArgumentException.class,()->slow.adjust(Param.SPEED,0));
     }
+    @Test void precisionEditsPreserveNeighborsAndRespectLocks()throws Exception{
+        var c=initial().split(0,SECOND).split(1,3*SECOND).moreTracks();
+        var mid=c.parts().get(1);
+        var slide=c.precision(1,Tool.Slide,3);
+        assertEquals(SECOND+3*c.frame(),slide.parts().get(0).end());
+        assertEquals(mid.offset(),slide.parts().get(1).offset());
+        assertEquals(c.duration(),slide.duration());
+        assertEquals(c,slide.precision(1,Tool.Slide,-3));
+        assertEquals(mid.offset()+c.frame(),c.precision(1,Tool.Slip,1).parts().get(1).offset());
+        assertEquals(mid.length()-c.frame(),c.precision(1,Tool.Roll,-1).parts().get(1).length());
+        assertEquals(3*SECOND,c.ripple(1).duration());
+        assertThrows(IllegalArgumentException.class,()->c.precision(1,Tool.Slide,120));
+        assertThrows(IllegalArgumentException.class,()->c.track(0,new Track(true,false,false,false)).ripple(1));
+        var project=c.replace(-1,mid.place(4,SECOND),mid.place(7,SECOND));
+        var store=new Projects(dir);
+        store.write("Tracks",project,false);
+        assertEquals(project,store.read("Tracks"));
+        assertEquals("V3",laneName(4));assertEquals("A4",laneName(7));
+    }
     @Test void historyAndAutosave()throws Exception{
         var h=new History(initial());
         h.apply(h.current().split(0,SECOND));

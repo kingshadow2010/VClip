@@ -65,11 +65,11 @@ final class VideoWorkspace {
             var entry=clips.get(names.indexOf(choice));
             var d=ui.engine.library.detail(entry);
             if(d==null||d.info()==null){ui.message("Media unavailable",d==null?"Loading metadata · try again shortly":d.error());return;}
-            ui.choose("Choose destination track",d.info().audio()?LANES:LANES.subList(0,2),"",lane->{
+            ui.choose("Choose destination track",s.cut().lanes(d.info().audio()),"",lane->{
                 int before=s.cut().parts().size();
                 modify(()->{
                     var source=Source.from(entry,d.info());
-                    return s.cut().replace(-1,new Part(source,LANES.indexOf(lane),s.time,0,source.duration(),Map.of()));
+                    return s.cut().replace(-1,new Part(source,s.cut().lanes(true).indexOf(lane),s.time,0,source.duration(),Map.of()));
                 });
                 if(s.cut().parts().size()>before)s.selected=before;
             });
@@ -178,13 +178,13 @@ final class VideoWorkspace {
         picture(16,100,start-26,bottom-100);
         ui.panel(start,100,pane,bottom-100);
         left=start+12;wide=pane-24;row=136;
-        boolean video=p!=null&&p.lane()<2, sound=p!=null&&p.source().audio();
+        boolean video=p!=null&&video(p.lane()), sound=p!=null&&p.source().audio();
         String title=switch(mode){
             case Media->"SOURCE BIN";case Cut->"PRECISION CUT";case Edit->"INSPECTOR";
             case Effects->"EFFECT STACK";case Color->"COLOR GRADE";case Audio->"CHANNEL STRIP";case Export->"DELIVERY";
         };
         ui.text(title,left+2,118,12,LILAC,true,wide-64);
-        if(p!=null)ui.text(LANES.get(p.lane()),left+wide-40,118,13,INK,true,40);
+        if(p!=null)ui.text(laneName(p.lane()),left+wide-40,118,13,INK,true,40);
         switch(mode){
             case Media->{
                 tool("Add from library",this::add);
@@ -199,7 +199,15 @@ final class VideoWorkspace {
                 tool("Trim start",p==null?null:()->parts("Trim start"));
                 tool("Trim end",p==null?null:()->parts("Trim end"));
                 tool("Join next",p==null?null:()->parts("Join next"));
-                tool("Delete",p==null?null:()->parts("Delete"));
+                tool("Precision edits",p==null?null:()->{
+                    var names=List.of("Slip","Roll outgoing cut","Slide","Adjust start","Adjust end","Ripple delete on track");
+                    ui.choose("Precision edits",names,"",value->{
+                        int n=names.indexOf(value);
+                        if(n==5){modify(()->s.cut().ripple(s.selected));return;}
+                        ui.edit(value,"Signed frame count · negative moves earlier","1",v->
+                            s.apply(s.cut().precision(s.selected,Tool.values()[n],Integer.parseInt(v))));
+                    });
+                });
             }
             case Edit->{
                 tool("Edit segment",p==null?null:()->{

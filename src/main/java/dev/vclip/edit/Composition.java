@@ -41,7 +41,7 @@ final class Composition {
         var sorted=cut.parts().stream().sorted(Comparator.comparingInt(Part::lane)).toList();
         for(var p:sorted){
             var track=cut.tracks().get(p.lane());
-            boolean visible=!sound&&p.lane()<2&&!track.hidden();
+            boolean visible=!sound&&video(p.lane())&&!track.hidden();
             boolean audible=!preview&&p.source().audio()&&!track.mute()&&(!solo||track.solo())&&p.value(VOLUME)>0;
             if((!visible&&!audible)||p.end()<=seek||(single&&p.start()>seek))continue;
             long from=Math.max(seek,p.start()),start=from-seek,elapsed=from-p.start();

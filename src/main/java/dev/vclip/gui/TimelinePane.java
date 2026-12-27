@@ -11,6 +11,7 @@ final class TimelinePane {
     private final VideoSession session;
     private static final int LEFT=132,ROW=36;
     private long origin,span,ghost;
+    private int bank;
     private int top,press,dragLane,dragX;
     private boolean snap=true,armed,moved;
     TimelinePane(Studio ui,VideoSession session){
@@ -37,9 +38,9 @@ final class TimelinePane {
     }
     void drag(int px,int py){
         if(!armed||session.part()==null)return;
-        if(!moved&&Math.abs(px-press)<4&&Math.abs(py-(top+session.part().lane()*ROW+18))<20)return;
+        if(!moved&&Math.abs(px-press)<4&&Math.abs(py-(top+(session.part().lane()-bank)*ROW+18))<20)return;
         moved=true;
-        dragLane=Math.clamp((py-top)/ROW,0,3);
+        dragLane=bank+Math.clamp((py-top)/ROW,0,3);
         ghost=position(px-dragX,session.selected);
         ui.dirty=true;
     }
@@ -57,15 +58,27 @@ final class TimelinePane {
     private void track(int index){
         Track t=session.cut().tracks().get(index);
         var options=new ArrayList<>(List.of(t.locked()?"Unlock":"Lock",t.mute()?"Unmute":"Mute",t.solo()?"End solo":"Solo"));
-        if(index<2)options.add(t.hidden()?"Show":"Hide");
-        ui.choose("Track "+LANES.get(index),options,"",choice->{
+        if(video(index))options.add(t.hidden()?"Show":"Hide");
+        ui.choose("Track "+laneName(index),options,"",choice->{
             int n=options.indexOf(choice);
             session.apply(session.cut().track(index,new Track(t.locked()^(n==0),t.hidden()^(n==3),t.mute()^(n==1),t.solo()^(n==2))));
         });
     }
     void draw(int y){
         var c=session.cut();
+        bank=Math.min(bank,c.tracks().size()-4);
         top=y+36;
+        ui.button("Tracks "+(bank/4+1)+"/"+c.tracks().size()/4,18,ui.H-34,102,28,false,()->{
+            var pages=new ArrayList<String>();
+            for(int i=0;i<c.tracks().size();i+=4)pages.add(String.join("   ",c.lanes(true).subList(i,i+4)));
+            int size=pages.size();
+            if(size<8)pages.add("Add 2 video + 2 audio");
+            ui.choose("Visible tracks",pages,pages.get(bank/4),choice->{
+                int index=pages.indexOf(choice);
+                if(index==size)session.apply(c.moreTracks());
+                bank=index*4;
+            });
+        });
         ui.round(0,y,ui.W,ui.H-y,0,NAV);
         ui.button(snap?"Snap on":"Snap off",18,y+3,102,29,snap,()->snap=!snap);
         ui.hit(LEFT,y,width(),ROW*5,"Seek",()->session.seek(position(ui.clickX,-1)));
@@ -77,26 +90,27 @@ final class TimelinePane {
             ui.round(left,y+29,1,6,0,MUTED);
         }
         for(int i=0;i<4;i++){
-            int lane=i,line=top+ROW*i;
-            var t=c.tracks().get(i);
-            String label=LANES.get(i)+(t.locked()?"  L":"")+(t.mute()?"  M":"")+(t.hidden()?"  H":"")+(t.solo()?"  S":"");
+            int lane=bank+i,line=top+ROW*i;
+            var t=c.tracks().get(lane);
+            String label=laneName(lane)+(t.locked()?"  L":"")+(t.mute()?"  M":"")+(t.hidden()?"  H":"")+(t.solo()?"  S":"");
             ui.button(label,18,line+2,102,30,false,()->track(lane));
             ui.round(LEFT,line+2,width(),30,5,CARD);
         }
         for(int i=0;i<c.parts().size();i++){
             int index=i;
             var p=c.parts().get(i);
-            int left=Math.max(LEFT,x(p.start())),right=Math.min(LEFT+width(),x(p.end())),line=top+p.lane()*ROW+2;
+            if(p.lane()<bank||p.lane()>=bank+4)continue;
+            int left=Math.max(LEFT,x(p.start())),right=Math.min(LEFT+width(),x(p.end())),line=top+(p.lane()-bank)*ROW+2;
             if(right<=left)continue;
             boolean active=session.selected==i;
-            int shade=p.lane()<2?(active?PURPLE:0x43367e):(active?0x157867:0x19554e);
+            int shade=video(p.lane())?(active?0x405a32:0x293944):(active?0x157867:0x19554e);
             boolean hover=ui.hit(left,line,right-left,30,"Select or drag to place",()->{
                 session.selected=index;
                 session.player.stop();
                 press=ui.clickX;dragX=press-x(p.start());
                 armed=true;moved=false;
             });
-            ui.round(left,line,Math.max(1,right-left-1),30,5,hover?0x625898:shade);
+            ui.round(left,line,Math.max(1,right-left-1),30,5,hover?0x46604d:shade);
             if(active)ui.round(left,line,3,30,1,MINT);
             String path=p.source().path();
             if(right-left>30)ui.text(path.substring(Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))+1),
@@ -104,7 +118,7 @@ final class TimelinePane {
         }
         if(moved&&session.part()!=null){
             int left=Math.max(LEFT,x(ghost)),right=Math.min(LEFT+width(),x(ghost+session.part().length()));
-            if(right>left)ui.round(left,top+dragLane*ROW+14,right-left,5,2,MINT);
+            if(right>left)ui.round(left,top+(dragLane-bank)*ROW+14,right-left,5,2,MINT);
         }
         for(long marker:c.markers())if(marker>=origin&&marker<=origin+span)ui.dot(x(marker),y+28,7,MINT);
         if(session.time>=origin&&session.time<=origin+span){

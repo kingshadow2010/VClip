@@ -6,7 +6,16 @@ import java.util.*;
 /** Timeline time is integral. Every supported frame rate divides the timebase exactly. */
 public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, List<Long> markers) {
     public static final long SECOND=120_000, LIMIT=SECOND*3600;
-    public static final List<String> LANES=List.of("V1","V2","A1","A2");
+    public static boolean video(int lane){return lane%4<2;}
+    public static String laneName(int lane){return (video(lane)?"V":"A")+(lane/4*2+lane%2+1);}
+    public List<String> lanes(boolean audio){
+        return java.util.stream.IntStream.range(0,tracks.size()).filter(i->audio||video(i)).mapToObj(Cut::laneName).toList();
+    }
+    public Cut moreTracks(){
+        var all=new ArrayList<>(tracks);
+        all.addAll(Collections.nCopies(4,new Track(false,false,false,false)));
+        return new Cut(version,fps,all,parts,markers);
+    }
     public enum Param {
         SPEED(50,200,100), VOLUME(0,300,100), FADE_IN(0,5000,0), FADE_OUT(0,5000,0),
         SCALE(10,200,100), X(-100,100,0), Y(-100,100,0), ROTATE(0,3,0), FLIP_X(0,1,0), FLIP_Y(0,1,0),
@@ -31,10 +40,10 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             settings=Map.copyOf(settings);
             settings.forEach((p,v)->require(v>=p.min&&v<=p.max,"Invalid "+p));
             int speed=settings.getOrDefault(Param.SPEED,100);
-            require(lane>=0&&lane<4&&start>=0&&start<LIMIT&&length>0&&length<=LIMIT-start
+            require(lane>=0&&lane<32&&start>=0&&start<LIMIT&&length>0&&length<=LIMIT-start
                 &&offset>=0&&offset<source.duration&&offset+Math.round(length*speed/100.)<=source.duration+1,
                 "Outside media or timeline");
-            require(lane<2||source.audio,"Source has no audio");
+            require(video(lane)||source.audio,"Source has no audio");
         }
         public long end(){return start+length;}
         public int value(Param p){return settings.getOrDefault(p,p.initial);}
@@ -58,10 +67,11 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         require(version==1,"Unsupported project version");
         require(List.of(24,30,48,60,120).contains(fps),"Unsupported project FPS");
         tracks=List.copyOf(tracks);parts=List.copyOf(parts);markers=List.copyOf(markers);
-        require(tracks.size()==4&&parts.size()<=24&&markers.size()<=128,"Limit of 24 segments and 128 markers");
+        require(tracks.size()>=4&&tracks.size()<=32&&tracks.size()%4==0&&parts.size()<=24&&markers.size()<=128,"Limit of 32 tracks, 24 segments and 128 markers");
         for(long t:markers)require(t>=0&&t<=LIMIT,"Invalid marker");
         for(int i=0;i<parts.size();i++){
             var p=parts.get(i);
+            require(p.lane<tracks.size(),"Missing track");
             for(int j=0;j<i;j++){
                 var q=parts.get(j);
                 require(p.lane!=q.lane||q.start>=p.end()||p.start>=q.end(),"Track occupied · use a second track");
@@ -94,7 +104,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         all.set(lane,t);
         return new Cut(1,fps,all,parts,markers);
     }
-    private void writable(int lane){require(!tracks.get(lane).locked,"Unlock "+LANES.get(lane)+" first");}
+    private void writable(int lane){require(!tracks.get(lane).locked,"Unlock "+laneName(lane)+" first");}
     public Cut replace(int index,Part... changes){
         var all=new ArrayList<>(parts);
         if(index>=0)writable(all.remove(index).lane);
@@ -105,6 +115,50 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     public Cut split(int index,long time){
         var p=parts.get(index);
         return replace(index,p.range(p.start,time),p.range(time,p.end()));
+    }
+    public Cut ripple(int index){
+        var p=parts.get(index);
+        writable(p.lane);
+        var all=new ArrayList<Part>();
+        for(var q:parts)if(q!=p)all.add(q.lane==p.lane&&q.start>=p.end()?q.place(q.lane,q.start-p.length):q);
+        return new Cut(version,fps,tracks,all,markers);
+    }
+    private int neighbor(Part p,boolean next){
+        for(int j=0;j<parts.size();j++){
+            var q=parts.get(j);
+            if(q.lane==p.lane&&(next?q.start==p.end():q.end()==p.start))return j;
+        }
+        throw new IllegalArgumentException("This edit needs adjacent clips on the same track");
+    }
+    // Shift the source in-point at the segment's playback rate, including extensions.
+    private static Part span(Part p,long start,long end){
+        return new Part(p.source,p.lane,start,p.sourceAt(start),end-start,p.settings);
+    }
+    public enum Tool { Slip, Roll, Slide, ExtendStart, ExtendEnd }
+    public Cut precision(int index,Tool tool,long frames){
+        var p=parts.get(index);
+        writable(p.lane);
+        require(Math.abs(frames)<=LIMIT/frame()&&frames!=Long.MIN_VALUE,"Invalid frame displacement");
+        long delta=frames*frame();
+        var all=new ArrayList<>(parts);
+        switch(tool){
+            case Slip->all.set(index,new Part(p.source,p.lane,p.start,p.sourceAt(p.start+delta),p.length,p.settings));
+            case ExtendStart->all.set(index,span(p,p.start+delta,p.end()));
+            case ExtendEnd->all.set(index,span(p,p.start,p.end()+delta));
+            case Roll,Slide->{
+                int right=neighbor(p,true);
+                var q=parts.get(right);
+                all.set(right,span(q,q.start+delta,q.end()));
+                if(tool==Tool.Roll)all.set(index,span(p,p.start,p.end()+delta));
+                else{
+                    int left=neighbor(p,false);
+                    var r=parts.get(left);
+                    all.set(left,span(r,r.start,r.end()+delta));
+                    all.set(index,p.place(p.lane,p.start+delta));
+                }
+            }
+        }
+        return new Cut(version,fps,tracks,all,markers);
     }
     public Cut join(int index){
         var p=parts.get(index);
