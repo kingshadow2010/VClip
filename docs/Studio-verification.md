@@ -1,5 +1,31 @@
 # Studio verification · 2.0.0-dev.1
 
+## Dashboard and capture pass · Minecraft 1.21.11
+
+The clean offline build passed 78 tests with zero failures or errors. One full-monitor capture test was intentionally left off. The enabled Windows test captured its own animated window and verified saved frame counts. The replay pipeline tests exercised 720p30, 720p60 and 720p120 settings. The UI tests included back and forward navigation, staged audio, a storyboard from a local video, favorites, batch selection, sidebar resizing and customization persistence. The remapped development JAR passed its ZIP integrity check and declares Minecraft 1.21.11, Java 21+, Fabric Loader 0.20.1+ and Fabric API 0.141.7+. Supply FFmpeg and ffprobe separately.
+
+This pass used the isolated Windows Fabric test world, the standard OpenGL renderer, real F8 replays and F9 screenshots. The game ran twice. I reviewed the captured pages at 1280×720, including Home, the grid, search bar and type controls, the list, Screenshots, the file menu, Photo studio, Recording, Audio, Performance, Storage, Settings and About. The second pass switched to compact mode and restored the original layout. I also checked the lettering, icons and thumbnail details at native size. The final Audio change suppresses a redundant hover hint when its text already fits. It was made after the game screenshots.
+
+| In-game Home | GUI scale | Layout |
+| --- | --- | --- |
+| [1280×720](images/studio/home-720.png) | Auto, then 1 | Icon rail and [compact option](images/studio/home-compact.png) |
+| [1366×768](images/studio/home-768.png) | 1 | Expanded sidebar |
+| [1920×1080](images/studio/home-1080.png) | 2 | Icon rail |
+| [2560×1440](images/studio/home.png) | 3 | Expanded sidebar |
+
+The dashboard now compensates for rounding between Minecraft's logical screen and its physical projection. Text baselines and divider coordinates use device pixels. The landscape is generated locally and cached. A per-screen, access-ordered cache retains at most 12 resized previews with a combined limit of 3,145,728 pixels, roughly 12 MiB of pixel data. The library requests one silent video storyboard at a time. These limits exclude the dashboard texture, source images and the replay buffer.
+
+Both saves used 1280×720 H.264 at a 30 FPS target with audio off. FFprobe counted the video samples below. Both files decoded through FFmpeg with `-xerror` and exit status 0.
+
+| Encoder | Duration | Samples | Mean video FPS | Save time | Game FPS during save |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Intel QSV | 11.967 s | 228 | 19.05 | 1.314 s | 43.3 |
+| libx264 after QSV stalled | 4.233 s | 91 | 21.50 | 1.051 s | 37.8 |
+
+These are short startup samples. The game was loading chunks and the second session restarted the buffer after a hardware encoder stall. It kept recording on software and resumed after Studio closed. The shorter file contains only the new session. Held time slots extend playback without adding distinct samples. The dashboard reports recent encoded FPS separately from the target. Neither run sustained the target over the saved interval. The two runs do not isolate UI overhead or establish steady-state performance.
+
+The checks cover specific paths through the UI. No new validation of every control at every size, physical high-DPI monitors, audio devices, VulkanMod or shader packs is implied. About uses a Modrinth search because the canonical project address is unconfirmed. Only the development branch is updated.
+
 ## Editor trial on studio/2.0
 
 Run `gradlew.bat runClient -Pbench -PeditorBench` with the full FFmpeg pair and a previously captured VClip MP4 of at least 15 seconds in the isolated library. This run used Minecraft 1.21.11 at 1280 × 720 in singleplayer, replay disabled. The driver opened one gameplay clip, waited for a decoded frame, played it, captured the monitor, exported the timeline and returned to gameplay. The resulting EditorTrial.mp4 passed a full FFmpeg decode with `-v error -xerror`.
@@ -26,7 +52,7 @@ The clean build ran 48 tests with 46 passing and two opt-in Windows capture chec
 * Keep the 24-segment limit while FFmpeg opens an input per segment. For longer projects, schedule bounded ranges with transition overlap and a shared audio clock before lifting the limit.
 * Additional work includes group and nested edits, ramps and reverse, masks and chroma key, tracked titles, scopes and LUTs, transition presets, standalone sound imports, waveforms, metering and voice-over. Adaptive preview budgets, configurable cache and worker limits, shortcut customization and queued delivery also remain open.
 
-## Dashboard refresh on studio/2.0
+## Earlier dashboard refresh on studio/2.0
 
 The clean offline build for 1.21.11 passed 41 tests with zero failures. Two opt-in Windows capture tests were skipped. The dashboard test used local recordings and screenshots to check favorites, customization, scrolling and opening filtered images.
 

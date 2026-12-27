@@ -12,15 +12,17 @@ Install the [development JAR and dependencies](../README.md#install-the-developm
 
 ## Find your way around Home
 
-Open **Home** with **F7**. The top bar shows replay status, your current save key, clip length and capture profile. Use the dropdowns to enable or disable replay, pick a duration or change resolution and frame rate. Choose **Apply changes** to save them. The panel on the right shows the current replay and storage values.
+Open **Home** with **F7**. The top bar shows replay status, your current save key, clip length and capture profile. Use the dropdowns to enable or disable replay, pick a duration or change resolution and frame rate. Choose **Apply changes** to save them. The replay meter shows how much recent footage is available to save. The replay timeline in the health panel counts time slots since this encoder session began, including held frames. Recent FPS counts encoded samples in the last second of the replay timeline. It can be lower than the requested rate. While Studio pauses capture these values describe the last recorded footage.
+
+Use the sidebar button to pin labels open or collapse them when space allows. On narrow screens the icons stay accessible and hovering reveals their names.
 
 **Recent media** combines screenshots and clips. Click a thumbnail to open it, or right-click for editing and file actions. Hover over a video to preview its opening seconds without sound. Click the star to add or remove a favorite. Select **Favorites** in the media type menu on Home or in the library. The magnifier searches by filename.
 
-Scroll down to **Quick actions** to edit the latest video or image, reopen projects or adjust recording settings. The camera action closes Studio to capture the game. **Start replay** and **Stop replay** change your saved replay preference.
+Use the shortcuts under **Recent media** to edit the latest video or image, reopen projects or adjust recording settings. The camera action closes Studio to capture the game. **Start replay** and **Stop replay** change your saved replay preference.
 
 Click the sliders on Home to choose compact or expanded spacing, change the accent, hide or show widgets and move a visible widget to the top. Preferences and favorite paths are stored in the instance's `config/vclip-workspace.properties`. Moving a file outside VClip can break its favorite link. Activity uses local file timestamps and recent in-session renames.
 
-Hover over the icons on the left for labels. The arrows at the top switch between recently visited pages.
+Hover over the icons on the left for labels. Back and Forward restore the library type, search, sort and list or grid layout. Batch selection clears when switching collections.
 
 ## Record gameplay
 
@@ -48,7 +50,7 @@ Select the V logo or the information icon above the keybindings button. **About*
 
 ## Choose what people hear
 
-Audio starts **Off**. On Windows, **Game + desktop** captures the default playback device. This includes browser audio, voice chat and any microphone monitoring sent to that device. It does not open a microphone input. To keep your voice out, disable mic monitoring in Windows and any headset software. Test a short recording before sharing it.
+Audio starts **Off**. Choose a card under **Quick setup** or use the **Audio capture** menu. Review the input choices, then use **Apply changes**. On Windows, **Game + desktop** captures the default playback device. This includes browser audio, voice chat and any microphone monitoring sent to that device. It does not open a microphone input. To keep your voice out, disable mic monitoring in Windows and any headset software. Test a short recording before sharing it.
 
 **Microphone** uses the selected input. **Desktop + mic** combines both. Set gains independently and check **Active inputs**. Restart replay after changing the Windows default playback device. The recorder mixes to mono AAC. Source separation cannot be recovered later. Timeline **Sound on** enables listening during playback and does not enable the recording microphone.
 
@@ -63,7 +65,7 @@ Audio starts **Off**. On Windows, **Game + desktop** captures the default playba
 | Photo projects | `vclip/projects/photos/` |
 | Settings | `config/vclip.json` |
 
-Configure the first three directories in **Storage**. Keep them separate. To bring in your own material, copy supported MP4 or PNG/JPEG files into the corresponding folder, then **Refresh**. Use **Find**, filters, date or size sorting and grid or list view. The **…** menu offers details, rename, open, location, edit and delete. **Select** enables batch deletion with confirmation. Deleting media removes the original file permanently.
+Configure the first three directories in **Storage**. Keep them separate. To bring in your own material, copy supported MP4 or PNG/JPEG files into the corresponding folder, then **Refresh**. Search by filename, filter by type, sort by date or size and switch between the grid and list. In the list, each new date has a label. Use **Exports** and **Favorites** to narrow the results quickly. The **…** menu offers details, rename, open, location, edit and delete. **Select** enables batch favorites and deletion with confirmation. **Select page** acts on the visible page. Deleting media removes the original file permanently.
 
 Projects reference their original footage and artwork. Keep those files in place. Renaming a referenced file, replacing it, or allowing replay cleanup to remove it can break a project. Keep cleanup off or work from copies without recorder receipts. The age and space rules apply to qualifying replay files. See [storage details](Stable-1.0.4.md#using-the-dashboard).
 

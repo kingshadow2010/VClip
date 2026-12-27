@@ -10,7 +10,9 @@ This branch is for development and testing. For the published recorder see the [
 
 ![VClip Home with captures from the Minecraft test world](docs/images/studio/home.png)
 
-Use the top bar to change instant replay settings or save a clip. Use **Recent media** to open a capture or star a favorite. Scroll to **Quick actions** to reopen a project, or search the [media library](docs/images/studio/library.png). The sliders on Home change the layout, accent and widgets.
+Home shows how much replay is ready to save. Opening Studio pauses gameplay capture, so you can use **Save clip** without recording the dashboard. Check the health panel for the last measured frame rate, encoder, memory and audio inputs. The sliders on the banner change the layout, accent and widgets.
+
+Hover over a clip for a silent preview, star it, or right-click to edit. The [media library](docs/images/studio/library.png) has quick filters for favorites and exports. Use the arrows to return to your previous collection. See the [dashboard guide](docs/Studio-guide.md#find-your-way-around-home) for shortcuts and capture settings.
 
 ## Capture the desktop on Windows
 
