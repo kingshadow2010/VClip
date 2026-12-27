@@ -29,6 +29,35 @@ class StudioTest {
         for(int i=0;i<300 && !done.getAsBoolean();i++) Thread.sleep(10);
         assertTrue(done.getAsBoolean());
     }
+    @Test void sidebarReflowsWithoutHidingTools()throws Exception{
+        var cfg=new Settings();
+        cfg.recordingEnabled=false;
+        ConfigStore.write(root.resolve("config/vclip.json"),cfg);
+        try(var engine=new ReplayEngine(root)){
+            ui=new Studio(engine,()->{},()->{});
+            render();
+            assertEquals(82,ui.x);
+            click(964,26);render();
+            assertEquals(198,ui.x);
+            click(99,242);render();
+            assertEquals(2,ui.page);
+            click(146,26);render();
+            assertEquals(82,ui.x);
+            image=new BufferedImage(1366,768,BufferedImage.TYPE_INT_ARGB);
+            render();
+            assertEquals(82,ui.x);
+            click(1048,27);render();
+            assertEquals(198,ui.x);
+            image=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
+            render();
+            assertEquals(82,ui.x);
+            click(29,356);render();
+            assertTrue(ui.screenshots());
+            click(29,134);render();
+            assertFalse(ui.screenshots());
+        }
+    }
+
     @Test void settingsAndLibraryActions() throws Exception {
         var cfg=new Settings();
         cfg.recordingEnabled=false;

@@ -188,6 +188,7 @@ abstract class Canvas {
         var stroke=g.getStroke();
         g.setColor(new Color(c==LILAC?accent:c));g.setStroke(new BasicStroke(1.85f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
         switch(id){
+            case "sort" -> {path(3,5,21,5);path(3,12,15,12);path(3,19,9,19);}
             case "expand" -> {g.drawRoundRect(2,4,20,16,4,4);path(9,5,9,19);}
             case "check" -> path(4,12,10,18,21,6);
             case "list" -> {for(int i=5;i<=19;i+=7){path(3,i,4,i);path(9,i,21,i);}}

@@ -83,9 +83,15 @@ public final class Benchmark implements ClientModInitializer {
         if(mc.screen!=null && stage<6) return;
         var engine=VClip.engine();
         long now=System.nanoTime();
-        if(joined==0){joined=now+15_000_000_000L; configure(engine,false,30);}
+        if(joined==0){joined=now+15_000_000_000L; configure(engine,Boolean.getBoolean("vclip.uiBench"),30);}
         double t=(now-joined)/1e9;
-        if (Boolean.getBoolean("vclip.uiBench") && stage==0 && t>-10) {
+        if (Boolean.getBoolean("vclip.uiBench") && stage==0 && t>2) {
+            if(engine.live()==null||engine.live().video().ring.count()==0)
+                throw new IllegalStateException("No replay frames before dashboard test: "+engine.status());
+            click(Keys.register().save);
+            stage=4;
+        }
+        if (Boolean.getBoolean("vclip.uiBench") && stage==4 && t>5 && !engine.saving()) {
             click(Keys.register().shot);
             stage=5;
             joined=now-86_000_000_000L;
@@ -167,7 +173,7 @@ public final class Benchmark implements ClientModInitializer {
                             case 16 -> tap(d,186,146);
                             case 12 -> tap(d,640,311);
                             case 17 -> tap(d,640,336);
-                            case 18 -> tap(d,29,80);
+                            case 18 -> tap(d,256,146);
                             case 13 -> d.onClose();
                         }
                     } else if(page<=21&&Boolean.getBoolean("vclip.uiBench")){
@@ -181,7 +187,10 @@ public final class Benchmark implements ClientModInitializer {
                     // Give cold, external decoders time to present a frame before taking the review capture.
                     nextPage=now+switch(page){
                         case 9,12,19,20,21 -> 3_000_000_000L;
-                        case 17 -> 8_000_000_000L;
+                        case 17 -> {
+                            org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().handle(),245,240);
+                            yield 8_000_000_000L;
+                        }
                         default -> 1_300_000_000L;
                     };
                 }

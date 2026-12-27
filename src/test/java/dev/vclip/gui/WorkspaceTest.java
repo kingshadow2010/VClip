@@ -100,6 +100,20 @@ class WorkspaceTest {
                 return opened.get()!=null;
             });
             assertEquals(library.shelves.images().getFirst().path(),opened.get());
+            click(1200,146); // Favorites
+            await(()->{ render();return library.filtered.size()==1; });
+            assertTrue(library.workspace.starred(library.filtered.getFirst()));
+            click(255,146); // List view
+            opened.set(null);
+            click(290,196);
+            assertEquals(library.filtered.getFirst().path(),opened.get());
+            click(1200,146);
+            await(()->{ render();return library.filtered.size()==expected; });
+            click(370,146);
+            click(470,146);
+            click(705,146);
+            await(()->library.workspace.favorites().size()==Math.min(7,expected));
+            click(370,146);
             click(29,593);
             assertEquals(7,ui.page);
             capture("about");

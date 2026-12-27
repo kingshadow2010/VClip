@@ -13,11 +13,12 @@ public final class Studio extends StudioShell {
     Runnable snapshot=()->engine.notice("Use the screenshot key in game");
     private final List<Card> cards=new ArrayList<>();
     private record Card(Rectangle box,Storage.Entry entry){}
+    private final PreviewTiles tiles=new PreviewTiles();
     private Storage.Entry hoverFile;
     private long hoverStart;
     private Workspace lastWorkspace;
     public void context(int px,int py){
-        if(modal!=null||photo!=null)return;
+        if(modal!=null||photo!=null||movie==null&&page==1&&selecting)return;
         if(movie!=null){movie.context(px,py);dirty=true;return;}
         for(var card:cards)if(card.box.contains(px,py)){optionsFor(card.entry);dirty=true;return;}
     }
@@ -187,13 +188,34 @@ public final class Studio extends StudioShell {
         });
     }
 
+    private void tool(String glyph,String title,int left,int y,int width,int h,boolean active,Runnable action){
+        boolean hot=hit(left,y,width,h,title,action);
+        round(left,y,width,h,9,active?blend(CARD,accent,.13):hot?tint(CARD,FIELD):CARD);
+        int color=active?accent:hot?INK:SUB;
+        icon(glyph,left+10,y+(h-16)/2,16,color);
+        text(title,left+33,y+h/2,13,color,true,width-37);
+    }
+    private void filterMedia(String name){
+        kind=name;
+        offset=0;
+        selection.clear();
+    }
     private void library(Library.Index lib){
         int sw=w-384;
-        button(search.isBlank()?"Search by filename…":"Find   "+search,x,83,sw,37,false,
-            ()->edit("Search clips","Enter part of a filename or clear to show all",search,s->{search=s;offset=0;}));
-        button(order,x+sw+12,83,143,37,false,()->choose("Sort clips",List.of("Newest first","Oldest first","Largest first","Smallest first"),order,s->{order=s;offset=0;}));
-        button("Refresh",x+sw+167,83,88,37,false,()->engine.library.refresh(engine.settings()));
-        button("Open folder",x+sw+267,83,117,37,false,()->openFile.accept(lib.folder()));
+        boolean hot=hit(x,83,sw,37,"Search this collection",()->edit("Search media",
+                "Enter part of a filename or clear to show all",search,s->{search=s;offset=0;selection.clear();}));
+        round(x,83,sw,37,9,hot?accent:LINE);
+        round(x+1,84,sw-2,35,8,CARD);
+        icon("search",x+12,93,17,hot?accent:SUB);
+        text(search.isBlank()?"Search by filename…":search,x+39,101,14,search.isBlank()?MUTED:INK,false,sw-84);
+        if(!search.isEmpty())iconButton("close","Clear search",x+sw-36,85,()->{search="";offset=0;selection.clear();});
+        tool("sort",order,x+sw+12,83,143,37,false,()->choose("Sort media",List.of("Newest first","Oldest first","Largest first","Smallest first"),order,s->{order=s;offset=0;}));
+        tool("refresh","Refresh",x+sw+167,83,88,37,false,()->engine.library.refresh(engine.settings()));
+        tool("folder","Open folder",x+sw+267,83,117,37,false,()->openFile.accept(switch(kind){
+            case "Images"->engine.library.shots(engine.settings());
+            case "Exports"->engine.library.exports(engine.settings());
+            default->lib.folder();
+        }));
         var media=engine.library.media;
         String key=search+"\n"+order+"\n"+kind;
         if(cached!=media||!key.equals(filter)||lastWorkspace!=engine.library.workspace){
@@ -203,14 +225,18 @@ public final class Studio extends StudioShell {
             engine.library.search(engine.settings(),search,order,kind);
         }
         results=engine.library.filtered;
-        button(kind,x,130,120,33,false,()->choose("Show",List.of("All media","Videos","Images","Exports","Favorites"),kind,s->{kind=s;offset=0;selection.clear();}));
-        button(listView?"Grid view":"List view",x+128,130,108,33,false,()->listView=!listView);
-        button(selecting?"Done":"Select",x+244,130,87,33,selecting,()->{selection.clear();selecting=!selecting;});
-        int cols=listView?1:w>1220?4:3,bottom=H-(edited?102:36);
+        tool("down",kind,x,130,120,33,true,()->choose("Show",List.of("All media","Videos","Images","Exports","Favorites"),kind,this::filterMedia));
+        tool(listView?"Overview":"list",listView?"Grid view":"List view",x+128,130,108,33,false,()->listView=!listView);
+        tool("check",selecting?"Done":"Select",x+244,130,87,33,selecting,()->{selection.clear();selecting=!selecting;});
+        int cols=listView?1:w>1220?4:3,bottom=H-(edited||engine.applying()?102:36);
         int rows=Math.max(1,(bottom-185)/(listView?68:204)),per=cols*rows;
         pageSize=per;
         offset=Math.min(offset/per,Math.max(0,results.size()-1)/per)*per;
-        if(!selecting)button("Projects",x+340,130,110,33,false,this::projects);
+        if(!selecting){
+            tool("folder","Projects",x+340,130,110,33,false,this::projects);
+            tool("save","Exports",x+w-219,130,98,33,kind.equals("Exports"),()->filterMedia(kind.equals("Exports")?"All media":"Exports"));
+            tool("favorite","Favorites",x+w-113,130,113,33,kind.equals("Favorites"),()->filterMedia(kind.equals("Favorites")?"All media":"Favorites"));
+        }
         if(selecting){
             button("Select page",x+340,130,112,33,false,results.isEmpty()?null:()->selection.addAll(results.subList(offset,Math.min(offset+per,results.size()))));
             button("Delete ("+selection.size()+")",x+460,130,112,33,false,selection.isEmpty()?null:()->remove(List.copyOf(selection)));
@@ -218,7 +244,7 @@ public final class Studio extends StudioShell {
         if(selecting)button("Favorite",x+580,130,100,33,false,selection.isEmpty()?null:()->engine.library.favorite(List.copyOf(selection),true));
         if(listView&&!results.isEmpty())list(results,offset,rows);
         else grid(results,offset,cols,rows,176,Math.min(310,(bottom-185)/rows-12));
-        text(results.size()+" results    ·    "+bytes(lib.used())+" of clips",x,bottom,14,SUB,false,w-220);
+        text(results.size()+" results    ·    "+bytes(engine.library.usage.total())+" in Studio",x,bottom,14,SUB,false,w-220);
         if(offset>0)iconButton("back","Previous page",W-192,bottom-16,()->offset-=per);
         center((offset/per+1)+"   /   "+Math.max(1,(results.size()+per-1)/per),W-154,bottom,82,14,INK,true);
         if(offset+per<results.size())iconButton("next","Next page",W-60,bottom-16,()->offset+=per);
@@ -226,6 +252,9 @@ public final class Studio extends StudioShell {
     private void remove(List<Storage.Entry> items){
         String hint=items.size()==1?items.getFirst().name():"This permanently removes "+items.size()+" original files.";
         confirm("Permanently delete media?",hint,"Delete",()->{engine.library.delete(engine.settings(),items);selection.clear();});
+    }
+    private void openEditor(Storage.Entry entry){
+        if(Catalog.still(entry.path()))editPhoto(entry);else editMovie(entry);
     }
     private void pick(Storage.Entry entry){
         if(page==1&&selecting){if(!selection.add(entry))selection.remove(entry);}
@@ -275,14 +304,17 @@ public final class Studio extends StudioShell {
                 int iw=(int)(im.getWidth()*factor),ih=(int)(im.getHeight()*factor);
                 g.drawImage(im,x+52-iw/2,y+31-ih/2,iw,ih,null);
             }
-            text(e.name(),x+105,y+19,15,INK,true,w-372);
-            text(describe(d==null?null:d.info())+"  ·  "+bytes(e.bytes()),x+105,y+42,13,SUB,false,w-372);
-            if(!date.toLocalDate().equals(previous))text(date.toLocalDate().toString(),x+w-245,y+20,13,LILAC,true,124);
+            text(e.name(),x+105,y+19,15,INK,true,w-406);
+            text(describe(d==null?null:d.info())+"  ·  "+bytes(e.bytes()),x+105,y+42,13,SUB,false,w-406);
+            if(!date.toLocalDate().equals(previous))text(date.toLocalDate().toString(),x+w-245,y+20,13,accent,true,124);
             previous=date.toLocalDate();
             text(date.toLocalTime().toString().substring(0,5),x+w-245,y+41,13,MUTED,false,124);
             cards.add(new Card(new Rectangle(x,y,w,62),e));
             star(e,x+w-285,y+15);
-            actions(e,x+w,y+15);
+            if(!selecting){
+                iconButton("edit","Edit media",x+w-136,y+15,()->openEditor(e));
+                actions(e,x+w,y+15);
+            }else if(selection.contains(e))icon("check",x+w-48,y+20,22,accent);
         }
     }
     void grid(List<Storage.Entry> files,int first,int cols,int rows,int y,int h){
@@ -299,8 +331,8 @@ public final class Studio extends StudioShell {
         if(files.isEmpty()){
             panel(x,y,w,h);
             icon("My Clips",x+w/2-15,y+h/2-43,30,LILAC);
-            center(page==1?"No matching media":"No clips yet",x,y+h/2+7,w,17,INK,true);
-            center(page==1?"Change the filter or capture a clip or screenshot":"Saved replays will appear here",x,y+h/2+31,w,14,SUB,false);
+            center(kind.equals("Favorites")?"No favorites here":"No matching media",x,y+h/2+7,w,17,INK,true);
+            center(kind.equals("Favorites")?"Star a clip or screenshot to find it here":"Change your search or capture a clip or screenshot",x,y+h/2+31,w,14,SUB,false);
         }
         int cw=(w+14)/cols-14;
         for(int i=0;i<cols*rows && first+i<files.size();i++) {
@@ -324,20 +356,18 @@ public final class Studio extends StudioShell {
             g.clip(new RoundRectangle2D.Double(left+1,top+1,cw-2,h-2,28,28));
             round(left,top,cw,ph,0,0x202428);
             if(detail!=null && detail.image()!=null){
-                var img=detail.image();
-                double scale=Math.max(cw/(double)img.getWidth(),ph/(double)img.getHeight());
-                int iw=(int)Math.ceil(img.getWidth()*scale),ih=(int)Math.ceil(img.getHeight()*scale);
                 g.clipRect(left,top,cw,ph);
-                g.drawImage(img,left+(cw-iw)/2,top+(ph-ih)/2,iw,ih,null);
+                tiles.draw(g,detail.image(),left,top,cw,ph);
                 if(hot&&!still&&info!=null&&System.nanoTime()-hoverStart>500000000L){
                     var strip=engine.library.storyboard(entry);
                     if(strip!=null){
-                        int frame=(int)((System.nanoTime()-hoverStart)/250000000L)%Math.clamp((int)(info.duration()*4),1,12);
+                        int count=Math.clamp((int)Math.round(info.duration()*4),1,12);
+                        int frame=(int)((System.nanoTime()-hoverStart-500000000L)/250000000L)%count;
                         int sx=frame%4*384,sy=frame/4*216;
                         double factor=Math.max(cw/384.,ph/216.);
                         int dx=(int)(192*factor),dy=(int)(108*factor);
                         g.drawImage(strip,left+cw/2-dx,top+ph/2-dy,left+cw/2+dx,top+ph/2+dy,sx,sy,sx+384,sy+216,null);
-                        round(left,top+ph-3,cw*(frame+1)/12,3,1,accent);
+                        round(left,top+ph-3,cw*(frame+1)/count,3,1,accent);
                     }
                 }
             }else if(detail==null){
@@ -347,17 +377,24 @@ public final class Studio extends StudioShell {
             g.setClip(old);
             boolean exported=engine.library.exports(engine.settings()).equals(entry.path().getParent());
             String type=exported?(still?"Image export":"Video export"):still?"Screenshot":"Replay";
-            int badge=length(type,12,true)+20;
-            round(left+10,top+10,badge,23,6,BG);
-            center(type,left+10,top+21,badge,12,exported?accent:INK,true);
+            boolean marked=page==1&&selection.contains(entry);
+            if(marked)type="Selected";
+            int badge=length(type,12,true)+37;
+            round(left+10,top+10,badge,24,7,marked?accent:BG);
+            icon(marked?"check":exported?"save":still?"photo":"film",left+17,top+15,14,
+                    marked?BG:exported?0xffc982:still?0x91ccff:accent);
+            text(type,left+36,top+22,12,marked?BG:INK,true,badge-30);
             star(entry,left+cw-41,top+5);
-            if(hot&&!selecting){
+            if(hot&&(page!=1||!selecting)){
                 round(left+8,top+ph-38,34,33,8,BG);
-                iconButton("edit",still?"Edit screenshot":"Edit video",left+9,top+ph-38,()->{if(still)editPhoto(entry);else editMovie(entry);});
+                iconButton("edit",still?"Edit screenshot":"Edit video",left+9,top+ph-38,()->openEditor(entry));
             }
-            if(page==1&&selection.contains(entry)) {
-                round(left+8,top+8,74,23,6,PURPLE);
-                center("Selected",left+8,top+19,74,12,INK,true);
+            if(marked){
+                round(left,top+ph,cw,2,0,accent);
+            }else if(hot&&!still&&(page!=1||!selecting)){
+                int cx=left+cw/2,cy=top+ph/2;
+                dot(cx,cy,34,BG);
+                icon("play",cx-8,cy-9,18,INK);
             }
             if(info!=null&&info.duration()>0) {
                 round(left+cw-65,top+ph-29,55,21,6,0x101116);
@@ -366,7 +403,8 @@ public final class Studio extends StudioShell {
             text(entry.name(),left+12,top+ph+17,14,INK,true,cw-24);
             text((info==null?"—":info.width()+"×"+info.height())+"   ·   "+bytes(entry.bytes()),left+12,top+ph+39,12,SUB,false,cw-108);
             text(DATE.format(Instant.ofEpochMilli(entry.created()).atZone(ZoneId.systemDefault())),left+12,top+ph+60,12,MUTED,false,cw-108);
-            actions(entry,left+cw,top+ph+32);
+            if(page!=1||!selecting)actions(entry,left+cw,top+ph+32);
+            else if(marked)icon("check",left+cw-42,top+ph+37,22,accent);
         }
         if(!hovering)hoverFile=null;
     }
