@@ -98,6 +98,14 @@ Projects reference their original footage and artwork. Keep those files in place
 | Ctrl+S | Save the current project |
 | Tab / Shift+Tab / Enter | Traverse and activate dashboard actions |
 
+### Work with several segments
+
+Use **V** to select and drag, **A** to toggle clips in a selection, **B** to split at the clicked frame, **G** to group the selection and **Shift+G** to ungroup. The tool menu beside Sound has the same actions. Dragging and Delete affect the entire selection. Trim, blade, precision edits and the inspector operate on the primary segment. A blocked destination or locked lane rejects the entire drag. A clip group survives saving, reopening and splitting. Current selection is temporary.
+
+Click a lane name to link its controls to another track. The next lock, mute or solo change affects all linked lanes. Video visibility is shared between linked video lanes. Unlink to edit independently.
+
+Timeline pictures identify source footage. When the file has audio, the strip also shows pre-mix sample peaks aligned with source trims and speed. Up to twelve distinct sources on screen get details at a time. Silence draws no peaks. These are source previews, so volume edits and effects do not change the strip.
+
 ## Reopen and recover work
 
 **Save as** creates a named copy. Use **Media library → Projects** to reopen a project. Photo entries have a Photo prefix. Both editors write a separate recovery copy after a quiet interval. After a crash, look for **Recovery** followed by a session identifier and save the recovered work under a new name. Recovery does not include source files.

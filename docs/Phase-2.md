@@ -72,3 +72,9 @@ A project may contain 256 segments within one hour and 4 MiB of JSON. Playback a
 Short exports retain the single-process path. For longer compositions the worker mixes stereo 48 kHz PCM into a private temporary file in the output folder, then streams successive raw YUV batches into one MP4 encoder. This avoids a full raw-video spool, repeated lossy encoding and AAC priming at every cut. A one-hour mix needs about 659 MiB of free space in addition to the video. Temporary files are removed after normal completion, cancellation or handled errors. A killed JVM can leave temporary files.
 
 Opening a new graph may cause a playback pause. Stateful filters such as echo and noise reduction can reset at batch boundaries. Very dense keyframes or unusually long Windows paths can still exceed the OS command limit. Nested sequences and a global editor memory cap remain open.
+
+### Selection, groups and timeline detail
+
+Source thumbnails share the library cache. A single cancellable FFmpeg worker decodes up to twelve visible sources in sequence. A 20 ms stereo peak envelope uses at most 180,000 bytes per hour of audio. Sixteen cached envelopes consume at most 2.75 MiB of peak data per editor. Closing the editor cancels analysis. A waveform failure has its own warning. The thumbnail identifies the source asset rather than a frame at the in-point.
+
+Automated checks include planning 256 segments over one hour at seven output rates, round-trip JSON, 30-cut playback and MP4 decode, mute gaps, batch cancellation, group drag, lock and collision rejection, blade clicks, deleting the last clip and undoing it. The hour check covers scheduling, not an hour of real-time playback. Track groups link controls and clip groups link selection. Trims remain local. Nesting and multi-frame filmstrips remain open.

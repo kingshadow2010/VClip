@@ -14,6 +14,7 @@ public final class VideoSession implements AutoCloseable {
     public final Monitor player;
     public final MovieExport export;
     public final History history;
+    public final Waveforms waves=new Waveforms();
     public int selected;
     public long time;
     public int resolution=640;
@@ -58,7 +59,12 @@ public final class VideoSession implements AutoCloseable {
         history.apply(next);
         update();
     }
-    public void undo(boolean back){history.step(back);update();}
+    public void undo(boolean back){
+        boolean empty=cut().parts().isEmpty();
+        history.step(back);
+        if(empty&&!cut().parts().isEmpty())selected=0;
+        update();
+    }
     private void update(){
         status="";
         selected=Math.clamp(selected,-1,cut().parts().size()-1);
@@ -95,6 +101,7 @@ public final class VideoSession implements AutoCloseable {
         });
     }
     public void close(){
+        waves.close();
         player.close();
         export.close();
         files.shutdown();

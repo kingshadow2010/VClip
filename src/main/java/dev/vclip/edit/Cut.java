@@ -33,7 +33,11 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         public final int min,max,initial;
         Param(int a,int b,int c){min=a;max=b;initial=c;}
     }
-    public record Track(boolean locked,boolean hidden,boolean mute,boolean solo) {}
+    public record Track(boolean locked,boolean hidden,boolean mute,boolean solo,int group) {
+        public Track(boolean locked,boolean hidden,boolean mute,boolean solo){this(locked,hidden,mute,solo,0);}
+        public Track {require(group>=0&&group<=32,"Invalid track group");}
+        Track link(int id){return new Track(locked,hidden,mute,solo,id);}
+    }
     public record Source(String path,long modified,long bytes,long duration,boolean audio) {
         public Source {
             require(path!=null&&path.length()<=4096&&duration>0&&duration<=LIMIT&&bytes>0,"Invalid source");
@@ -52,11 +56,16 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
                     &&value>=param.min&&value<=param.max,"Invalid animation point");
         }
     }
-    public record Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings,List<Key> keys) {
+    public record Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings,List<Key> keys,int group) {
+        public Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings,List<Key> keys){
+            this(source,lane,start,offset,length,settings,keys,0);
+        }
+        public Part link(int id){return new Part(source,lane,start,offset,length,settings,keys,id);}
         public Part(Source source,int lane,long start,long offset,long length,Map<Param,Integer> settings){
             this(source,lane,start,offset,length,settings,List.of());
         }
         public Part {
+            require(group>=0&&group<=256,"Invalid clip group");
             if(keys==null)keys=List.of(); // Projects written before animation support.
             require(keys.size()<=16,"Maximum 16 animation points per segment");
             keys=keys.stream().sorted(Comparator.comparing(Key::param).thenComparingLong(Key::tick)).toList();
@@ -81,19 +90,19 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             boolean removed=points.removeIf(k->k.param==param&&k.tick==tick);
             if(value!=null)points.add(new Key(param,tick,value,curve));
             else require(removed,"No point at this frame");
-            return new Part(source,lane,start,offset,length,settings,points);
+            return new Part(source,lane,start,offset,length,settings,points,group);
         }
         public Part clear(Param param){
-            return new Part(source,lane,start,offset,length,settings,keys.stream().filter(k->k.param!=param).toList());
+            return new Part(source,lane,start,offset,length,settings,keys.stream().filter(k->k.param!=param).toList(),group);
         }
         public long timeline(Key k){return start+Math.round((k.tick-offset)*100./value(Param.SPEED));}
         public long end(){return start+length;}
         public int value(Param p){return settings.getOrDefault(p,p.initial);}
         public long sourceAt(long time){return offset+Math.round((time-start)*value(Param.SPEED)/100.);}
-        public Part place(int target,long time){return new Part(source,target,time,offset,length,settings,keys);}
+        public Part place(int target,long time){return new Part(source,target,time,offset,length,settings,keys,group);}
         public Part range(long in,long out){
             require(in>=start&&out<=end()&&in<out,"Move the playhead inside the selection");
-            return new Part(source,lane,in,sourceAt(in),out-in,settings,keys);
+            return new Part(source,lane,in,sourceAt(in),out-in,settings,keys,group);
         }
         public Part adjust(Param p,int v){
             require(v>=p.min&&v<=p.max,"Choose "+p.min+" to "+p.max);
@@ -101,7 +110,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             values.putAll(settings);
             if(v==p.initial)values.remove(p);else values.put(p,v);
             long len=p==Param.SPEED?Math.round(length*value(p)/(double)v):length;
-            return new Part(source,lane,start,offset,len,values,keys);
+            return new Part(source,lane,start,offset,len,values,keys,group);
         }
     }
     private static void require(boolean test,String msg){if(!test)throw new IllegalArgumentException(msg);}
@@ -129,9 +138,12 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     public long frame(){return SECOND/fps;}
     public long nearest(long time){return Math.clamp(Math.round((double)time/frame())*frame(),0,LIMIT);}
     public long snap(long time,long tolerance,int ignore){
+        return snap(time,tolerance,Set.of(ignore));
+    }
+    public long snap(long time,long tolerance,Set<Integer> ignore){
         long best=nearest(time),distance=tolerance+1;
         var candidates=new ArrayList<>(markers);
-        for(int i=0;i<parts.size();i++)if(i!=ignore){
+        for(int i=0;i<parts.size();i++)if(!ignore.contains(i)){
             candidates.add(parts.get(i).start);candidates.add(parts.get(i).end());
         }
         for(long t:candidates)if(Math.abs(t-time)<distance){distance=Math.abs(t-time);best=t;}
@@ -144,8 +156,65 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     }
     public Cut track(int lane,Track t){
         var all=new ArrayList<>(tracks);
-        all.set(lane,t);
-        return new Cut(1,fps,all,parts,markers,output);
+        var base=tracks.get(lane);
+        for(int i=0;i<tracks.size();i++){
+            var r=tracks.get(i);
+            if(i!=lane&&(base.group==0||r.group!=base.group))continue;
+            all.set(i,new Track(base.locked!=t.locked?t.locked:r.locked,
+                video(i)&&base.hidden!=t.hidden?t.hidden:r.hidden,
+                base.mute!=t.mute?t.mute:r.mute,base.solo!=t.solo?t.solo:r.solo,r.group));
+        }
+        return new Cut(version,fps,all,parts,markers,output);
+    }
+    /** Join another track's group, or pass -1 to unlink only this track. */
+    public Cut trackGroup(int lane,int target){
+        require(lane>=0&&lane<tracks.size()&&target>=-1&&target<tracks.size()&&target!=lane,"Choose a different track");
+        var all=new ArrayList<>(tracks);
+        int id=target<0?0:tracks.get(target).group;
+        if(target>=0&&id==0){
+            var used=new BitSet();
+            tracks.forEach(t->used.set(t.group));
+            id=used.nextClearBit(1);
+            all.set(target,tracks.get(target).link(id));
+        }
+        all.set(lane,tracks.get(lane).link(id));
+        return new Cut(version,fps,all,parts,markers,output);
+    }
+    public Set<Integer> members(int index){
+        int group=parts.get(index).group;
+        if(group==0)return Set.of(index);
+        var members=new LinkedHashSet<Integer>();
+        for(int i=0;i<parts.size();i++)if(parts.get(i).group==group)members.add(i);
+        return members;
+    }
+    private Cut edit(Set<Integer> indices,java.util.function.UnaryOperator<Part> change){
+        require(!indices.isEmpty(),"Select clips first");
+        var all=new ArrayList<>(parts);
+        for(int i:indices){
+            var p=parts.get(i);
+            writable(p.lane);
+            var next=change.apply(p);
+            if(next!=null){
+                require(next.lane<tracks.size(),"Outside available tracks");
+                writable(next.lane);
+            }
+            all.set(i,next);
+        }
+        all.removeIf(Objects::isNull);
+        return new Cut(version,fps,tracks,all,markers,output);
+    }
+    public Cut link(Set<Integer> indices,boolean together){
+        require(!together||indices.size()>1,"Select at least two clips");
+        var used=new BitSet();
+        parts.forEach(p->used.set(p.group));
+        int id=together?used.nextClearBit(1):0;
+        return edit(indices,p->p.link(id));
+    }
+    public Cut move(Set<Integer> indices,long delta,int lanes){
+        return edit(indices,p->p.place(p.lane+lanes,p.start+delta));
+    }
+    public Cut remove(Set<Integer> indices){
+        return edit(indices,p->null);
     }
     private void writable(int lane){require(!tracks.get(lane).locked,"Unlock "+laneName(lane)+" first");}
     public Cut replace(int index,Part... changes){
@@ -175,7 +244,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     }
     // Shift the source in-point at the segment's playback rate, including extensions.
     private static Part span(Part p,long start,long end){
-        return new Part(p.source,p.lane,start,p.sourceAt(start),end-start,p.settings,p.keys);
+        return new Part(p.source,p.lane,start,p.sourceAt(start),end-start,p.settings,p.keys,p.group);
     }
     public enum Tool { Slip, Roll, Slide, ExtendStart, ExtendEnd }
     public Cut precision(int index,Tool tool,long frames){
@@ -185,7 +254,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         long delta=frames*frame();
         var all=new ArrayList<>(parts);
         switch(tool){
-            case Slip->all.set(index,new Part(p.source,p.lane,p.start,p.sourceAt(p.start+delta),p.length,p.settings,p.keys));
+            case Slip->all.set(index,new Part(p.source,p.lane,p.start,p.sourceAt(p.start+delta),p.length,p.settings,p.keys,p.group));
             case ExtendStart->all.set(index,span(p,p.start+delta,p.end()));
             case ExtendEnd->all.set(index,span(p,p.start,p.end()+delta));
             case Roll,Slide->{
@@ -207,9 +276,9 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         var p=parts.get(index);
         for(int i=0;i<parts.size();i++){
             var q=parts.get(i);
-            if(p.lane==q.lane&&p.end()==q.start&&p.source.equals(q.source)&&p.settings.equals(q.settings)&&p.keys.equals(q.keys)
+            if(p.lane==q.lane&&p.end()==q.start&&p.source.equals(q.source)&&p.settings.equals(q.settings)&&p.group==q.group&&p.keys.equals(q.keys)
                     &&p.sourceAt(p.end())==q.offset){
-                var merged=new Part(p.source,p.lane,p.start,p.offset,p.length+q.length,p.settings,p.keys);
+                var merged=new Part(p.source,p.lane,p.start,p.offset,p.length+q.length,p.settings,p.keys,p.group);
                 return replace(i).replace(index-(i<index?1:0),merged);
             }
         }

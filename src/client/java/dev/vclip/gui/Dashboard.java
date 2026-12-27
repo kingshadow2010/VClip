@@ -153,6 +153,10 @@ public final class Dashboard extends Screen {
             case GLFW_KEY_RIGHT->"Next";
             case GLFW_KEY_S->ctrl?"Save":"Split";
             case GLFW_KEY_M->"Mark";
+            case GLFW_KEY_V->ctrl?null:"Select";
+            case GLFW_KEY_A->ctrl?null:"Multi";
+            case GLFW_KEY_B->ctrl?null:"Blade";
+            case GLFW_KEY_G->ctrl?null:(e.modifiers()&GLFW_MOD_SHIFT)!=0?"Ungroup":"Group";
             case GLFW_KEY_DELETE->"Delete";
             default->null;
         };

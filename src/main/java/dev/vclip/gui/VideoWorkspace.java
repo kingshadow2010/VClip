@@ -57,9 +57,9 @@ final class VideoWorkspace {
     }
     private boolean wasPlaying,wasWriting;
     boolean idle(){
-        return !bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
+        return !ruler.waiting&&!bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
     }
-    boolean redraw(){return wasWriting!=s.writing||wasPlaying!=s.player.playing||(!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
+    boolean redraw(){return ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
                 wasRunning!=s.export.running||!lastStatus.equals(s.status);}
     boolean exit(){
         if(full){full=false;return false;}
@@ -87,8 +87,8 @@ final class VideoWorkspace {
             case "Trim start"->modify(()->c.replace(i,p.range(s.time,p.end())));
             case "Trim end"->modify(()->c.replace(i,p.range(p.start(),s.time)));
             case "Join next"->modify(()->c.join(i));
-            case "Duplicate"->modify(()->c.replace(-1,p.place(p.lane(),p.end())));
-            case "Delete"->modify(()->c.replace(i));
+            case "Duplicate"->modify(()->c.replace(-1,p.place(p.lane(),p.end()).link(0)));
+            case "Delete"->ruler.action("Delete");
             case "Extract audio"->modify(()->c.replace(i,p.clear(VOLUME).adjust(VOLUME,0),p.place(2,p.start())));
             case "Move to playhead"->modify(()->c.replace(i,p.place(p.lane(),s.time)));
         }
@@ -215,6 +215,7 @@ final class VideoWorkspace {
         switch(action){
             case "Play"->{if(s.player.playing)s.player.stop();else s.preview(true);}
             case "Previous","Next"->{s.seek(s.time+(action.equals("Previous")?-1:1)*s.cut().frame());ruler.follow();}
+            case "Select","Multi","Blade","Group","Ungroup"->ruler.action(action);
             case "Mark"->modify(()->s.cut().mark(s.time));
             case "Save"->save(false);
             default->parts(action);
@@ -412,9 +413,10 @@ final class VideoWorkspace {
             s.player.sound=!s.player.sound;
             if(s.player.playing)s.preview(true);
         }:null);
-        ui.text(status.isEmpty()?"Space to play   ·   Drag to move   ·   Click track names for controls":status,137,top-26,13,SUB,false,w-302);
+        ruler.buttons(top-43);
+        ui.text(status.isEmpty()?"V  Select     A  Multi     B  Blade     G  Group     Shift+G  Ungroup":status,251,top-26,13,SUB,false,w-416);
         String detail=status;
-        if(!status.isEmpty())ui.hit(137,top-42,w-302,32,"View status",()->ui.details("Studio status",detail));
+        if(!status.isEmpty())ui.hit(251,top-42,w-416,32,"View status",()->ui.details("Studio status",detail));
         ui.text(s.cut().fps()+" FPS timeline",w-145,top-24,13,MINT,true,128);
         if(job.running)ui.round(0,top-4,(int)(w*job.progress),4,1,MINT);
         ruler.draw(top);

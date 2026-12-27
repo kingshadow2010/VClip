@@ -27,6 +27,23 @@ class MovieTest {
         media=List.of(entry);
         cut=Cut.start(Source.from(entry,MediaInfo.probe(tools,source)),30);
     }
+    @Test void peaksComeFromSourceAudio()throws Exception{
+        var source=cut.parts().getFirst().source();
+        try(var waves=new Waveforms()){
+            assertNull(waves.request(tools,media,source,true));
+            await(()->waves.revision>0);
+            var result=waves.request(tools,media,source,true);
+            assertNull(result.failure(),result.failure());
+            assertEquals(150,result.peaks().length);
+            assertTrue(result.peak(SECOND,2*SECOND)>10);
+            assertEquals(0,result.peak(3*SECOND,4*SECOND));
+        }
+        var stereo=new byte[3840*2];
+        stereo[3843]=(byte)128;
+        var peaks=Waveforms.decode(new java.io.ByteArrayInputStream(stereo),SECOND/25);
+        assertEquals(0,peaks.peak(0,SECOND/50));
+        assertEquals(255,peaks.peak(SECOND/50,SECOND/25));
+    }
     private static void await(java.util.function.BooleanSupplier done)throws Exception{
         for(int i=0;i<1500&&!done.getAsBoolean();i++)Thread.sleep(20);
         assertTrue(done.getAsBoolean());

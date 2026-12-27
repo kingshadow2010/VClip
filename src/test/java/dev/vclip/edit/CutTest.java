@@ -13,6 +13,29 @@ class CutTest {
     private Cut initial(){
         return Cut.start(new Source("a.mp4",1,1,5*SECOND,true),60);
     }
+    @Test void linkedEditsAreAtomic()throws Exception{
+        var c=initial().split(0,SECOND).split(1,2*SECOND);
+        var ids=java.util.Set.of(0,1);
+        var group=c.link(ids,true);
+        assertEquals(ids,group.members(0));
+        assertThrows(IllegalArgumentException.class,()->group.move(ids,SECOND,0)); // collides with third
+        var moved=group.move(ids,SECOND,1);
+        assertEquals(2*SECOND,moved.parts().get(1).start());
+        assertEquals(1,moved.parts().get(0).lane());
+        assertEquals(1,moved.remove(ids).parts().size());
+        assertEquals(c,group.link(ids,false));
+        var tracks=moved.trackGroup(1,2).track(2,new Track(true,false,true,false));
+        assertTrue(tracks.tracks().get(1).mute());
+        assertThrows(IllegalArgumentException.class,()->tracks.move(ids,0,-1));
+        assertThrows(IllegalArgumentException.class,()->tracks.remove(ids));
+        var unlinked=tracks.trackGroup(1,-1).track(2,new Track(false,false,false,false));
+        assertTrue(unlinked.tracks().get(1).locked());
+        var store=new Projects(dir);
+        store.write("groups",tracks,false);
+        assertEquals(tracks,store.read("groups"));
+        assertEquals(ids,store.read("groups").members(1));
+        assertEquals(3,group.split(0,group.frame()).members(0).size());
+    }
     @Test void windowsStayBoundedAndKeepOneClock()throws Exception{
         var source=new Source("test.mp4",1,1,LIMIT,true);
         var full=Cut.start(source,120);

@@ -163,6 +163,16 @@ class WorkspaceTest {
                 for(int i=0;i<8;i++){click(70+156*i,75);render();assertNull(ui.modal);}
                 click(700,75);click(1020,148);assertNotNull(ui.modal);ui.escape();
                 click(380,75);render();ui.context(400,554);assertNotNull(ui.modal);ui.escape();
+                ui.movieKey("Blade");click(512,557);
+                assertEquals(2,s.cut().parts().size());
+                ui.movieKey("Multi");click(288,557);ui.release(288,557);ui.movieKey("Group");
+                assertEquals(2,s.cut().members(0).size(),s.status);
+                click(777,557);ui.drag(777,593);ui.release(777,593);
+                assertTrue(s.cut().parts().stream().allMatch(p->p.lane()==1),s.status);
+                ui.movieKey("Delete");assertTrue(s.cut().parts().isEmpty());
+                for(int i=0;i<4;i++)ui.history(true);
+                assertEquals(1,s.cut().parts().size());
+                assertNotNull(s.part());
                 click(512,522);click(141,436);
                 assertEquals(2,s.cut().parts().size());
                 click(777,557);ui.drag(777,593);ui.release(777,593);
