@@ -30,6 +30,13 @@ public final class Dashboard extends Screen {
     private long next,nextHover;
     private static final boolean TRACE=Boolean.getBoolean("vclip.matched");
     private boolean first=true;
+    // Only the untouched Home page is handed to this worker. Until the future publishes
+    // its hit targets and pixels, input can close the screen but cannot access Studio.
+    private static final java.util.concurrent.atomic.AtomicBoolean painting=new java.util.concurrent.atomic.AtomicBoolean();
+    private java.util.concurrent.CompletableFuture<BufferedImage> opening;
+    private long openingAt;
+    private boolean ready;
+    public boolean ready(){return ready;}
     private boolean takingShot;
     // First use of Java2D, font fallback and the icon paths can take a second.
     // Prime an isolated view without library scans, decoder or GL access.
@@ -69,9 +76,10 @@ public final class Dashboard extends Screen {
     }
     public boolean recordingAllowed(){return ui.engine.settings().recordEditor;}
     @Override public boolean isPauseScreen(){return false;}
-    @Override public void onClose(){ui.escape();}
+    @Override public void onClose(){if(ready)ui.escape();else super.onClose();}
     @Override public void removed(){
-        ui.dispose();
+        // An abandoned first paint owns only heap objects and an unedited Home page.
+        if(ready)ui.dispose();
         releaseTexture();
     }
     private void releaseVideo(){
@@ -110,6 +118,51 @@ public final class Dashboard extends Screen {
     }
     private int x(double p){return (int)(p*logicalWidth/width);}
     private int y(double p){return (int)(p*logicalHeight/height);}
+    private static int[] paint(Studio ui,BufferedImage image,int w,int h,int px,int py,String key){
+        var draw=image.createGraphics();
+        try{
+            draw.scale(image.getWidth()/(double)w,image.getHeight()/(double)h);
+            ui.draw(draw,w,h,px,py,key);
+        }finally{draw.dispose();}
+        int[] data=((DataBufferInt)image.getRaster().getDataBuffer()).getData();
+        for(int i=0;i<data.length;i++){
+            int c=data[i];
+            data[i]=(c&0xff00ff00)|((c&255)<<16)|((c>>16)&255);
+        }
+        return data;
+    }
+    private boolean prepare(int tw,int th,int mx,int my){
+        if(opening==null){
+            if(!painting.compareAndSet(false,true))return false;
+            openingAt=System.nanoTime();
+            double scale=Surface.scale(tw,th);
+            logicalWidth=(int)Math.round(tw/scale);
+            logicalHeight=(int)Math.round(th/scale);
+            lastX=x(mx);lastY=y(my);
+            String key=keys.save.getTranslatedKeyMessage().getString();
+            opening=java.util.concurrent.CompletableFuture.supplyAsync(()->{
+                try{
+                    var firstFrame=new BufferedImage(tw,th,BufferedImage.TYPE_INT_ARGB);
+                    paint(ui,firstFrame,logicalWidth,logicalHeight,lastX,lastY,key);
+                    return firstFrame;
+                }finally{painting.set(false);}
+            },task->Thread.ofPlatform().daemon().name("VClip Home").start(task));
+            return false;
+        }
+        if(!opening.isDone())return false;
+        try{
+            image=opening.join();
+        }catch(java.util.concurrent.CompletionException failure){
+            System.getLogger("VClip").log(System.Logger.Level.ERROR,"Home paint failed",failure);
+            ui.engine.notice("Studio could not open. Check the game log.");
+            super.onClose();
+            return false;
+        }
+        opening=null;
+        if(image.getWidth()!=tw||image.getHeight()!=th){image=null;return false;}
+        ready=true;
+        return true;
+    }
     @Override public void render(GuiGraphics graphics,int mouseX,int mouseY,float delta){
         if(takingShot){
             takingShot=false;
@@ -122,33 +175,41 @@ public final class Dashboard extends Screen {
         if(pw<=0 || ph<=0)return;
         double ratio=Math.min(1,Math.min(3840./pw,2160./ph));
         int tw=Math.max(1,(int)Math.round(pw*ratio)),th=Math.max(1,(int)Math.round(ph*ratio));
-        if(image==null || tw!=image.getWidth() || th!=image.getHeight()){
+        boolean initial=!ready;
+        if(initial&&!prepare(tw,th,mouseX,mouseY)){
+            graphics.fill(0,0,width,height,0xff101215);
+            graphics.drawCenteredString(font,"Opening VClip Studio...",width/2,height/2-4,0xffbef557);
+            return;
+        }
+        if(texture==null || tw!=image.getWidth() || th!=image.getHeight()){
+            long allocation=System.nanoTime();
+            var prepared=initial?image:null;
             releaseTexture();
             // Rasterize once at physical resolution. MC GUI units only enter at input/blit.
             double scale=Surface.scale(tw,th);
             logicalWidth=(int)Math.round(tw/scale);logicalHeight=(int)Math.round(th/scale);
-            image=new BufferedImage(tw,th,BufferedImage.TYPE_INT_ARGB);
+            image=prepared!=null?prepared:new BufferedImage(tw,th,BufferedImage.TYPE_INT_ARGB);
             texture=new DynamicTexture("VClip",tw,th,false);
             minecraft.getTextureManager().register(TEXTURE,texture);
             pixels=MemoryUtil.memIntBuffer(texture.getPixels().getPointer(),tw*th);
             next=0;
+            if(prepared!=null){
+                pixels.clear().put(((DataBufferInt)image.getRaster().getDataBuffer()).getData());
+                texture.upload();
+                long done=System.nanoTime();
+                if(TRACE)System.out.printf("DASH_READY %d %d%n",allocation-openingAt,done-allocation);
+                next=done+250000000L;
+                nextHover=done+33333333L;
+                first=false;
+            }
         }
         int px=x(mouseX),py=y(mouseY);
         if(ui.movie!=null){ui.movie.externalMonitor=true;ui.movie.syncClock();}
         long now=System.nanoTime();
-        if((now>=next && (next==0 || ui.movie==null || !ui.movie.idle())) || ui.changed() || (now>=nextHover && (ui.redraw() || px!=lastX || py!=lastY))){
+        if(!initial && ((now>=next && (next==0 || ui.movie==null || !ui.movie.idle())) || ui.changed() || (now>=nextHover && (ui.redraw() || px!=lastX || py!=lastY)))){
             long paint=System.nanoTime();
-            var draw=image.createGraphics();
-            try {
-                draw.scale(tw/(double)logicalWidth,th/(double)logicalHeight);
-                ui.draw(draw,logicalWidth,logicalHeight,px,py,keys.save.getTranslatedKeyMessage().getString());
-            }finally{draw.dispose();}
+            int[] data=paint(ui,image,logicalWidth,logicalHeight,px,py,keys.save.getTranslatedKeyMessage().getString());
             long copy=System.nanoTime();
-            int[] data=((DataBufferInt)image.getRaster().getDataBuffer()).getData();
-            for(int i=0;i<data.length;i++){
-                int c=data[i];
-                data[i]=(c&0xff00ff00)|((c&255)<<16)|((c>>16)&255);
-            }
             pixels.clear().put(data);
             long upload=System.nanoTime();
             texture.upload();
@@ -171,23 +232,29 @@ public final class Dashboard extends Screen {
         pose.popMatrix();
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
+        if(!ready){return true;}
         if(e.button()==1)ui.context(x(e.x()),y(e.y()));
         if(e.button()==0)ui.click(x(e.x()),y(e.y()));
         return true;
     }
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
+        if(!ready){return true;}
         ui.drag(x(e.x()),y(e.y()));return true;
     }
     @Override public boolean mouseReleased(MouseButtonEvent e){
+        if(!ready){return true;}
         ui.release(x(e.x()),y(e.y()));return true;
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
+        if(!ready){return true;}
         if(vertical!=0)ui.wheel(vertical);return true;
     }
     @Override public boolean charTyped(CharacterEvent event){
+        if(!ready){return true;}
         ui.input(event.codepointAsString());return true;
     }
     @Override public boolean keyPressed(KeyEvent e){
+        if(!ready){if(e.key()==GLFW_KEY_ESCAPE)super.onClose();return true;}
         boolean ctrl=(e.modifiers()&(GLFW_MOD_CONTROL|GLFW_MOD_SUPER))!=0;
         String action=switch(e.key()){
             case GLFW_KEY_SPACE->"Play";

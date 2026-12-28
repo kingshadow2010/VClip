@@ -62,6 +62,9 @@ public final class MatchedTrial implements FrameTrial.Scenario {
         if(recording!=null)maxDepth=Math.max(maxDepth,recording.video().frames.depth());
         double elapsed=t-since;
         if(t>600)throw new IllegalStateException("Timeout stage "+stage);
+        if(mc.screen instanceof Dashboard screen&&!screen.ready()){
+            return stage==3?"dashboard":stage==44?"live-dashboard":"switch";
+        }
         switch(stage){
             case 0->{Benchmark.configure(engine,false,30);stage++;}
             case 1->{if(t<0)return "warm";stage++;
