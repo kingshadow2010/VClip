@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "vclip_trial",
+  "version": "1.0.0",
+  "name": "Local VClip benchmark driver",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.vclip.Benchmark"] },
+  "depends": { "vclip": "*", "minecraft": "1.21.11" }
+}

@@ -149,3 +149,43 @@ if (mc == '1.21.11' && !project.hasProperty('bench')) {
 
 
 if (mc != '1.21.11') apply from: 'gradle/ports.gradle'
+
+// Run the actual remapped mod in an isolated Fabric production client. The test driver
+// has its own mod ID and staging directory. It never enters the distributable JAR.
+if (project.hasProperty('packagedTrial')) {
+    if (mc != '1.21.11' || project.hasProperty('bench')) {
+        throw new GradleException('Use -PpackagedTrial alone with the default Minecraft target')
+    }
+    def world = file('run/bench/saves/VClip-benchmark/level.dat')
+    def trial = sourceSets.create('trial') {
+        java.srcDir 'src/bench/java'
+        compileClasspath = sourceSets.client.compileClasspath + sourceSets.main.output + sourceSets.client.output
+    }
+    def folder = layout.buildDirectory.dir('trial')
+    def driver = tasks.register('trialDriver', Jar) {
+        from trial.output
+        destinationDirectory = folder
+        archiveFileName = 'driver-named.jar'
+    }
+    def mapped = tasks.register('mapTrialDriver', net.fabricmc.loom.task.RemapJarTask) {
+        inputFile = driver.flatMap { it.archiveFile }
+        destinationDirectory = folder
+        archiveFileName = 'driver.jar'
+        classpath.from(trial.compileClasspath)
+        addNestedDependencies = false
+    }
+    dependencies {
+        productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${api}+${mc}"
+    }
+    tasks.register('verifyPackagedClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+        runDir = layout.projectDirectory.dir('run/bench')
+        useXVFB = false
+        mods.from(mapped)
+        programArgs.addAll('--width','1280','--height','720')
+        jvmArgs.addAll('-Xmx960m','-Xms192m','-XX:+UseSerialGC','-XX:ActiveProcessorCount=4','-Dvclip.matched=true')
+        if (project.hasProperty('capturePass')) jvmArgs.add('-Dvclip.capturePass=true')
+        doFirst {
+            if (!world.isFile()) throw new GradleException('Missing isolated benchmark world')
+        }
+    }
+}
