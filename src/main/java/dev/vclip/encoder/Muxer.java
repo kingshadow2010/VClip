@@ -37,28 +37,8 @@ public final class Muxer {
                     out.write(unit.bytes());
                 }
             }
-            List<String> cmd = new ArrayList<>(List.of(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-n",
-                    "-framerate",""+clip.fps(),"-f","h264","-i",video.toString()));
-            if (pcm.length > 0) {
-                Files.write(audio,pcm);
-                Collections.addAll(cmd,"-f","s16le","-ar","48000","-ac","1","-i",audio.toString(),"-c:a","aac","-b:a","128k");
-            }
-            // A negative DTS/PTS for the preceding IDR gives decoders pre-roll via an MP4 edit list.
-            String step = "1/("+clip.fps()+"*TB)";
-            List<Integer> changes=new ArrayList<>(List.of(0));
-            for(int i=1;i<clip.units().size();i++)
-                if(clip.units().get(i).index()!=clip.units().get(i-1).index()+1) changes.add(i);
-            String pts="(N+("+offset(clip,changes,0,changes.size())+"))*"+step;
-            String filter="setts=ts='"+pts+"':duration="+step;
-            Collections.addAll(cmd,"-c:v","copy");
-            if(filter.length()>4000) {
-                Files.writeString(timing,filter);
-                Collections.addAll(cmd,"-/bsf:v",timing.toString());
-            } else Collections.addAll(cmd,"-bsf:v",filter);
-            Collections.addAll(cmd,
-                    "-video_track_timescale",""+(clip.fps()*1000),"-avoid_negative_ts","disabled",
-                    "-use_editlist","1","-movflags","+faststart","-f","mp4",mp4.toString());
-            Processes.run(cmd,90,cancel);
+            if(pcm.length>0) Files.write(audio,pcm);
+            remux(tools,clip,video,audio,pcm.length>0,timing,mp4,cancel);
             MediaInfo info = MediaInfo.probe(tools,mp4);
             if (!info.codec().equals("h264") || info.width()!=cfg.width() || info.height()!=cfg.height()
                     || Math.abs(info.duration()-clip.seconds()) > .025 || info.audio() != (pcm.length>0))
@@ -71,5 +51,30 @@ public final class Muxer {
             for (Path p : List.of(video,audio,mp4,timing,temp)) try { Files.deleteIfExists(p); }
             catch (IOException e) { System.getLogger("VClip").log(System.Logger.Level.WARNING,"Temporary file: "+p,e); }
         }
+    }
+
+    static void remux(Tools tools, Snapshot clip, Path video, Path audio,boolean hasAudio,
+                      Path timing, Path mp4,AtomicBoolean cancel)throws IOException,InterruptedException {
+        List<String> cmd = new ArrayList<>(List.of(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-n",
+                "-framerate",""+clip.fps(),"-f","h264","-i",video.toString()));
+        if (hasAudio) {
+            Collections.addAll(cmd,"-f","s16le","-ar","48000","-ac","1","-i",audio.toString(),"-c:a","aac","-b:a","128k");
+        }
+        // A negative DTS/PTS for the preceding IDR gives decoders pre-roll via an MP4 edit list.
+        String step = "1/("+clip.fps()+"*TB)";
+        List<Integer> changes=new ArrayList<>(List.of(0));
+        for(int i=1;i<clip.units().size();i++)
+            if(clip.units().get(i).index()!=clip.units().get(i-1).index()+1) changes.add(i);
+        String pts="(N+("+offset(clip,changes,0,changes.size())+"))*"+step;
+        String filter="setts=ts='"+pts+"':duration="+step;
+        Collections.addAll(cmd,"-c:v","copy");
+        if(filter.length()>4000) {
+            Files.writeString(timing,filter);
+            Collections.addAll(cmd,"-/bsf:v",timing.toString());
+        } else Collections.addAll(cmd,"-bsf:v",filter);
+        Collections.addAll(cmd,
+                "-video_track_timescale",""+(clip.fps()*1000),"-avoid_negative_ts","disabled",
+                "-use_editlist","1","-movflags","+faststart","-f","mp4",mp4.toString());
+        Processes.run(cmd,90,cancel);
     }
 }

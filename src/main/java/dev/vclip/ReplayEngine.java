@@ -23,6 +23,9 @@ public final class ReplayEngine implements AutoCloseable {
     private final ExecutorService saves=Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("VClip save").factory());
     private final AtomicReference<AtomicBoolean> saving=new AtomicReference<>();
+    private final AtomicReference<Take> manual=new AtomicReference<>();
+    private final ExecutorService recorder=Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("VClip manual recording").factory());
     private final AtomicBoolean applying=new AtomicBoolean();
     private final Path game;
     private final ConfigStore files;
@@ -245,9 +248,45 @@ public final class ReplayEngine implements AutoCloseable {
     private void stop(){
         Live old=live;
         live=null;
+        var current=manual.get();
+        if(current!=null)current.stop();
         if(windowCapture!=null){windowCapture.close();windowCapture=null;}
         if(old!=null) {old.close(); notice("Replay buffer stopped");}
         status="Idle";
+    }
+    public Take take(){return manual.get();}
+    public void toggleTake(){
+        var running=manual.get();
+        if(running!=null){
+            running.stop();
+            notice("Finalizing recording…");
+            return;
+        }
+        Live session=live;
+        if(closed||paused||session==null||session.video.origin()==0){
+            notice("Start replay and wait for active capture first");return;
+        }
+        var cfg=session.video.cfg;
+        var take=new Take(session.video,session.audio,cfg,session.timeline.time(System.nanoTime()));
+        if(!manual.compareAndSet(null,take))return;
+        session.video.record(take);
+        if(live!=session||closed){
+            session.video.record(null);manual.compareAndSet(take,null);return;
+        }
+        notice("Recording · waiting for next keyframe");
+        try{
+            recorder.execute(()->{
+                try{
+                    var entry=take.finish(cfg.folder(game));
+                    notice("Recording saved · "+entry.name());
+                    library.refresh(config);
+                }catch(Exception failure){error("Recording stopped",failure);}
+                finally{session.video.record(null);manual.compareAndSet(take,null);}
+            });
+        }catch(RejectedExecutionException rejected){
+            session.video.record(null);manual.compareAndSet(take,null);
+            error("Cannot start recording",rejected);
+        }
     }
     public void cancel(){
         AtomicBoolean token=saving.get();
@@ -287,8 +326,15 @@ public final class ReplayEngine implements AutoCloseable {
         control.execute(this::stop);
         control.shutdown();
         saves.shutdown();
+        recorder.shutdown();
         try {
             if(!control.awaitTermination(4,TimeUnit.SECONDS)) {control.shutdownNow(); stop();}
+            if(!recorder.awaitTermination(15,TimeUnit.SECONDS)){
+                var take=manual.get();
+                if(take!=null)take.cancel();
+                recorder.shutdownNow();
+                recorder.awaitTermination(2,TimeUnit.SECONDS);
+            }
             if(!saves.awaitTermination(12,TimeUnit.SECONDS)) {cancel(); saves.shutdownNow(); saves.awaitTermination(2,TimeUnit.SECONDS);}
         } catch(InterruptedException e){ Thread.currentThread().interrupt(); cancel(); }
         finally {library.close();}

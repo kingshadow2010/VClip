@@ -113,7 +113,22 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             }
             case 8->{
                 if(elapsed<14)return "capture";
-                check();open(mc);edit();ui.movieKey("Play");since=t;stage++;
+                check();engine.toggleTake();since=t;stage=32;
+            }
+            case 32->{
+                if(engine.take()==null)throw new IllegalStateException("Manual recording failed");
+                if(elapsed<17)return "manual";
+                check();engine.toggleTake();since=t;stage=33;
+            }
+            case 33->{
+                if(engine.take()!=null)return "finalizing";
+                System.out.println("TAKE_RESULT "+engine.notice().text());
+                if(!engine.notice().text().startsWith("Recording saved"))throw new IllegalStateException(engine.notice().text());
+                open(mc);since=t;stage=34;
+            }
+            case 34->{
+                if(elapsed<7)return "live-dashboard";
+                check();edit();ui.movieKey("Play");since=t;stage=9;
             }
             case 9->{if(elapsed<14)return "capture-preview";check();export();stage++;}
             case 11->{

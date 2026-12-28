@@ -24,6 +24,8 @@ public final class VideoSession implements AutoCloseable {
     private final Processes.Tail tail = new Processes.Tail();
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
     private volatile boolean closing;
+    private volatile Take take;
+    public void record(Take next) { take=next; }
     private volatile long origin, submitted, held;
     private final WriteWatchdog watchdog = new WriteWatchdog();
 
@@ -47,6 +49,8 @@ public final class VideoSession implements AutoCloseable {
                     var stamp = slots.remove();
                     latencyNs += System.nanoTime()-stamp.start();
                     ring.append(data, key, stamp.slot());
+                    Take target=take;
+                    if(target!=null)target.offer(new ReplayRing.Unit(stamp.slot(),key,data));
                 }).read(in);
                 if (!closing) failure.compareAndSet(null, new IOException("Encoder stopped"));
             } catch (Exception | OutOfMemoryError e) { if (!closing) failure.compareAndSet(null,e); }

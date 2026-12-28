@@ -129,6 +129,11 @@ final class Home {
             ui.draft.recordingEnabled=!ui.draft.recordingEnabled;
             ui.apply();
         });
+        var take=engine.take();
+        String label=take==null?"Record":take.stopping()?"Saving…":"Stop · "+take.seconds()+"s";
+        int buttonWidth=Math.min(125,w-454);
+        if(buttonWidth>=87)ui.button(label,left+407,tail,buttonWidth,38,take!=null,engine::toggleTake);
+        else ui.button(label,x+w-162,y+11,106,34,take!=null,engine::toggleTake);
         ui.round(x+w-47,y+11,34,34,10,NAV);
         ui.iconButton("Settings","Customize dashboard",x+w-46,y+12,this::customize);
     }
