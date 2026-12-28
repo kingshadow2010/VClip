@@ -43,9 +43,29 @@ public final class VideoSession implements AutoCloseable {
         files.setRemoveOnCancelPolicy(true);
         preview(false);
     }
-    public Cut cut(){return history.current();}
+    private Compound scope;
+    private Cut local;
+    public boolean inside(){return scope!=null;}
+    public Cut cut(){return inside()?local:history.current();}
+    public void openCompound(){
+        if(inside()||part()==null)return;
+        var group=Compound.open(cut(),selected);
+        local=group.isolate(cut());
+        scope=group;
+        selected=0;
+        beforeGrade=false;
+        seek(time-group.origin());
+    }
+    public void exitCompound(){
+        if(!inside())return;
+        var old=scope;
+        scope=null;local=null;
+        selected=-1;
+        for(int i=0;i<cut().parts().size();i++)if(cut().parts().get(i).group()==old.id()){selected=i;break;}
+        beforeGrade=false;seek(time+old.origin());
+    }
     public Part part(){return selected>=0&&selected<cut().parts().size()?cut().parts().get(selected):null;}
-    public boolean changed(){return saved!=cut();}
+    public boolean changed(){return saved!=history.current();}
     public void preview(boolean play){
         long end=cut().duration();
         if(play&&time>=end-cut().frame())time=0;
@@ -57,10 +77,19 @@ public final class VideoSession implements AutoCloseable {
         preview(false);
     }
     public void apply(Cut next){
-        history.apply(next);
+        if(inside()){
+            try{history.apply(scope.embed(history.current(),next));}
+            catch(IllegalArgumentException conflict){
+                selected=Math.clamp(selected,-1,local.parts().size()-1);
+                status="Parent timeline · "+conflict.getMessage();return;
+            }
+            local=next;
+            if(next.parts().isEmpty())exitCompound();
+        }else history.apply(next);
         update();
     }
     public void undo(boolean back){
+        if(inside())exitCompound();
         boolean empty=cut().parts().isEmpty();
         history.step(back);
         if(empty&&!cut().parts().isEmpty())selected=0;
@@ -72,7 +101,7 @@ public final class VideoSession implements AutoCloseable {
         selected=Math.clamp(selected,-1,cut().parts().size()-1);
         seek(time);
         if(pending!=null)pending.cancel(false);
-        Cut snapshot=cut();
+        Cut snapshot=history.current();
         pending=files.schedule(()->{
             try{
                 if(snapshot==saved)library.projects().clearRecovery(recovery);
@@ -89,7 +118,7 @@ public final class VideoSession implements AutoCloseable {
         if(writing)return;
         Projects.validate(target);
         if(target.startsWith("Recovery ")&&!replace)throw new IllegalArgumentException("Reserved recovery name");
-        var snapshot=cut();
+        var snapshot=history.current();
         writing=true;
         files.execute(()->{
             try{

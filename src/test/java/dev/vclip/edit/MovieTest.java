@@ -44,6 +44,33 @@ class MovieTest {
         take.stop();
         assertThrows(java.io.InterruptedIOException.class,()->take.record(audio,"",SECOND));
     }
+    @Test void compoundRoundTripAndMix()throws Exception{
+        var timeline=cut.split(0,SECOND).split(1,SECOND*2);
+        var grouped=Compound.create(timeline,Set.of(1,2));
+        var scope=Compound.open(grouped,1);
+        var view=scope.isolate(grouped);
+        assertEquals(2*SECOND,view.duration());
+        assertEquals(0,view.parts().getFirst().start());
+        assertThrows(IllegalArgumentException.class,()->scope.embed(grouped,Compound.create(view,Set.of(0,1))));
+        var history=new History(grouped);
+        var changed=scope.embed(grouped,view.split(0,SECOND/2));
+        history.apply(changed);history.step(true);assertEquals(grouped,history.current());
+        history.step(false);assertEquals(changed,history.current());
+        var store=new Projects(root);
+        store.write("Compound",changed,false);
+        var restored=store.read("Compound");
+        assertEquals(3,restored.members(1).size());
+        assertEquals(SECOND,Compound.open(restored,1).origin());
+        assertEquals(cut.duration(),restored.duration());
+        assertEquals(SECOND,restored.parts().get(1).offset());
+        for(var source:List.of(restored,timeline)){
+            var args=new ArrayList<>(Composition.sound(tools,source,Projects.resolve(source,media),0));
+            Path out=root.resolve(source==restored?"compound.pcm":"original.pcm");
+            args.set(args.size()-1,out.toString());
+            Processes.run(args,30);
+            assertEquals(3*48000*4,Files.size(out));
+        }
+    }
     @Test void trackTranslation()throws Exception{
         Path mov=root.resolve("tracking.mp4");
         Processes.run(List.of(tools.ffmpeg(),"-v","error","-f","lavfi","-i",

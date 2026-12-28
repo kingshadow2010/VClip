@@ -262,7 +262,10 @@ class WorkspaceTest {
                 await(()->!s.writing);
                 assertTrue(s.status.startsWith("Saved"),s.status);
                 assertEquals(s.cut(),library.projects().read("Forest"));
-                click(1190,27);click(640,226);
+                click(1190,27);
+                // Nine settings entries use the paged layout. Click the centre of the first row.
+                click(640,207);
+                assertTrue(s.export.running||!s.export.status.isEmpty(),"Export action did not fire");
                 await(()->!s.export.running);
                 assertTrue(s.export.status.startsWith("Saved"),s.export.status);
                 await(()->library.media.size()==3);

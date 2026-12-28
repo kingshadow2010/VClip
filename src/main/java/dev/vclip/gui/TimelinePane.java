@@ -43,6 +43,12 @@ final class TimelinePane {
         sync();
         try{
             switch(action){
+                case "Make compound"->{
+                    session.apply(Compound.create(selection,picked));
+                    tool="Select";
+                }
+                case "Edit compound"->{session.openCompound();tool="Select";origin=0;}
+                case "Parent timeline"->{session.exitCompound();tool="Select";origin=0;}
                 case "Group","Ungroup"->{
                     session.apply(selection.link(picked,action.equals("Group")));
                     tool="Select";
@@ -59,7 +65,12 @@ final class TimelinePane {
         sync();
         ui.button(tool+(picked.size()>1?"  ·  "+picked.size():""),132,y,108,32,!tool.equals("Select"),()->{
             var choices=new ArrayList<>(List.of("Select","Multi","Blade"));
-            if(picked.size()>1)choices.add("Group");
+            if(session.inside())choices.add("Parent timeline");
+            else if(Compound.member(session.part()))choices.add("Edit compound");
+            else if(picked.size()>1){
+                choices.add("Group");
+                if(picked.stream().allMatch(i->selection.parts().get(i).group()==0))choices.add("Make compound");
+            }
             if(picked.stream().anyMatch(i->selection.parts().get(i).group()!=0))choices.add("Ungroup");
             if(!picked.isEmpty())choices.add("Delete");
             ui.choose("Timeline tools   /   "+picked.size()+" selected",choices,tool,this::action);

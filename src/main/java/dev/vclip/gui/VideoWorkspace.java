@@ -472,14 +472,15 @@ final class VideoWorkspace {
         ui.iconButton("back","Back to library",18,14,ui::escape);
         ui.icon("film",60,19,22,LILAC);
         ui.text("VClip Studio",91,30,18,INK,true,116);
-        ui.text((s.name==null?"Untitled":s.name)+(s.changed()?"  •":""),216,30,14,SUB,false,w-740);
+        if(s.inside())ui.button("‹ Parent timeline",216,13,Math.min(154,w-724),34,false,s::exitCompound);
+        else ui.text((s.name==null?"Untitled":s.name)+(s.changed()?"  •":""),216,30,14,SUB,false,w-740);
         ui.button("Undo",w-497,13,76,34,false,s.history.canUndo()?()->s.undo(true):null);
         ui.button("Redo",w-414,13,76,34,false,s.history.canRedo()?()->s.undo(false):null);
         ui.button("Save",w-331,13,76,34,false,s.writing?null:()->save(false));
         ui.button("Save as",w-248,13,89,34,false,s.writing?null:()->save(true));
         var job=s.export;
         ui.button(job.running?"Queue  "+(int)(100*job.progress)+"%":"Export",w-151,13,131,34,true,
-                job.running?this::queue:s.cut().duration()>0?this::settings:null);
+                job.running?this::queue:s.inside()?()->ui.message("Compound view","Return to the parent timeline to export the whole project."):s.cut().duration()>0?this::settings:null);
         var p=s.part();
         inspector(w,top-95,p);
         int y=top-83;
