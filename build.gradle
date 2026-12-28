@@ -80,6 +80,7 @@ if (project.hasProperty('bench')) {
         runDir 'run/bench'
         programArgs '--width', '1280', '--height', '720'
         if (project.hasProperty('studioShots')) vmArg '-Dvclip.studioShots=true'
+        if (project.hasProperty('capturePass')) vmArg '-Dvclip.capturePass=true'
         if (project.hasProperty('matched')) vmArg '-Dvclip.matched=true'
         if (project.hasProperty('windowBench')) vmArg '-Dvclip.windowCapture=true'
         if (project.hasProperty('softwareBench')) vmArg '-Dvclip.softwareBench=true'

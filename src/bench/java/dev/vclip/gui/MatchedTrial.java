@@ -61,7 +61,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
         var lib=engine.library;
         if(recording!=null)maxDepth=Math.max(maxDepth,recording.video().frames.depth());
         double elapsed=t-since;
-        if(t>300)throw new IllegalStateException("Timeout stage "+stage);
+        if(t>600)throw new IllegalStateException("Timeout stage "+stage);
         switch(stage){
             case 0->{Benchmark.configure(engine,false,30);stage++;}
             case 1->{if(t<0)return "warm";stage++;
@@ -77,7 +77,9 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                     lib.detail(e)!=null&&lib.detail(e).info()!=null&&lib.detail(e).info().duration()>=(photos?3:29))
                     .min(java.util.Comparator.comparingDouble(e->photos?Math.abs(lib.detail(e).info().duration()-5):0)).orElse(null);
                 if((!Boolean.getBoolean("vclip.studioShots")&&t<28)||clip==null)return "dashboard";
-                edit();stage++;since=t;
+                if(Boolean.getBoolean("vclip.capturePass")){
+                    mc.setScreen(null);Benchmark.configure(engine,true,30);stage=7;since=t;
+                }else{edit();stage++;since=t;}
             }
             case 4->{
                 if(Boolean.getBoolean("vclip.studioShots")){
@@ -113,20 +115,20 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             }
             case 8->{
                 if(elapsed<14)return "capture";
-                check();engine.toggleTake();since=t;stage=32;
+                check();engine.toggleTake();since=t;stage=42;
             }
-            case 32->{
+            case 42->{
                 if(engine.take()==null)throw new IllegalStateException("Manual recording failed");
                 if(elapsed<17)return "manual";
-                check();engine.toggleTake();since=t;stage=33;
+                check();engine.toggleTake();since=t;stage=43;
             }
-            case 33->{
+            case 43->{
                 if(engine.take()!=null)return "finalizing";
                 System.out.println("TAKE_RESULT "+engine.notice().text());
                 if(!engine.notice().text().startsWith("Recording saved"))throw new IllegalStateException(engine.notice().text());
-                open(mc);since=t;stage=34;
+                open(mc);since=t;stage=44;
             }
-            case 34->{
+            case 44->{
                 if(elapsed<7)return "live-dashboard";
                 check();edit();ui.movieKey("Play");since=t;stage=9;
             }

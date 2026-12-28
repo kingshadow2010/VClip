@@ -190,13 +190,17 @@ public final class Benchmark implements ClientModInitializer {
                             mc.resizeDisplay();
                         }else if(page==23||page==25)tap(d,913,101);
                         else tap(d,640,267);
+                    } else if(page==26&&Boolean.getBoolean("vclip.uiBench")){
+                        tap(d,640,267); // restore the bench layout
+                        mc.options.guiScale().set(2);
+                        org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().handle(),960,600);
+                        mc.resizeDisplay();
                     } else {
-                        if(page==26)tap(d,640,267); // restore the bench layout
                         d.onClose();stage++;
                     }
                     // Give cold, external decoders time to present a frame before taking the review capture.
                     nextPage=now+switch(page){
-                        case 9,12,19,20,21 -> 3_000_000_000L;
+                        case 9,12,19,20,21,26 -> 3_000_000_000L;
                         case 17 -> {
                             org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().handle(),245,240);
                             yield 8_000_000_000L;
