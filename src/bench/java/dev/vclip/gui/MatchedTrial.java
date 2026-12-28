@@ -130,9 +130,16 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             }
             case 44->{
                 if(elapsed<7)return "live-dashboard";
-                check();edit();ui.movieKey("Play");since=t;stage=9;
+                check();shot(mc);edit();ui.movieKey("Play");since=t;stage=9;
             }
-            case 9->{if(elapsed<14)return "capture-preview";check();export();stage++;}
+            case 9->{
+                if(elapsed<14)return "capture-preview";
+                check();
+                if(Boolean.getBoolean("vclip.capturePass")){
+                    ui.movie.s.player.stop();
+                    engine.save();stage=11;since=t;
+                }else{export();stage++;}
+            }
             case 11->{
                 if(engine.saving()||elapsed<2)return "saving";
                 shot(mc);since=t;stage++;

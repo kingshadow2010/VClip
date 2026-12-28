@@ -14,6 +14,25 @@ import static dev.vclip.edit.Cut.*;
 @EnabledIfEnvironmentVariable(named="VCLIP_EDIT_FFMPEG",matches=".+")
 class MovieTest {
     @TempDir Path root;
+    @Test void trackTranslation()throws Exception{
+        Path mov=root.resolve("tracking.mp4");
+        Processes.run(List.of(tools.ffmpeg(),"-v","error","-f","lavfi","-i",
+                "nullsrc=s=224x128:r=12:d=1,geq=lum='if(between(X-2*N,102,122)*between(Y,54,74),40+mod((X-2*N)*37+Y*13+(X-2*N)*Y,180),60)':cb=128:cr=128",
+                "-c:v","libx264","-crf","10",mov.toString()),30);
+        var entry=Storage.inspect(mov);
+        var data=List.of(entry);
+        var c=Cut.start(Source.from(entry,MediaInfo.probe(tools,mov)),30);
+        for(boolean back:List.of(false,true)){
+            var p=c.parts().getFirst().adjust(Param.MASK,1).adjust(Param.MASK_X,back?10:0);
+            var task=new MaskTracker();
+            var tracked=task.track(tools,data,c.replace(0,p),p,back);
+            assertEquals(10,tracked.sample(Param.MASK_X,p.end()),2);
+            assertEquals(0,tracked.sample(Param.MASK_X,0),2);
+            assertEquals(100,task.percent);
+            task.cancel();
+            assertThrows(java.io.InterruptedIOException.class,()->task.track(tools,data,c.replace(0,p),p,back));
+        }
+    }
     Tools tools;
     List<Storage.Entry> media;
     Cut cut;

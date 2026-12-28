@@ -32,6 +32,8 @@ final class VideoWorkspace {
         if(full||!ruler.selectAt(x,y))return;
         var choices=new ArrayList<>(List.of("Split","Trim start","Trim end","Duplicate","Join next","Delete"));
         if(video(s.part().lane())&&!s.part().held()&&s.part().source().audio())choices.add("Extract audio");
+        if(s.tracking())choices.add("Cancel tracking");
+        else if(s.part().value(MASK)>0&&video(s.part().lane()))choices.add("Track mask");
         if(s.part().source().title()!=null)choices.add("Titles & captions");
         ui.choose("Segment   /   "+clock(s.time),choices,"",this::parts);
     }
@@ -66,7 +68,7 @@ final class VideoWorkspace {
         loadProfile();
     }
     private boolean wasPlaying,wasWriting;
-    boolean idle(){
+    boolean idle(){if(s.tracking())return false;
         return !ruler.waiting&&!bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
     }
     boolean redraw(){return s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(mode==Mode.Audio&&s.player.playing?mixer.due():!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
@@ -93,6 +95,11 @@ final class VideoWorkspace {
         var p=s.part();int i=s.selected;Cut c=s.cut();
         if(p==null)return;
         switch(action){
+            case "Cancel tracking"->s.cancelTracking();
+            case "Track mask"->ui.choose("Track centre patch · entire segment",
+                    List.of("Forward from start","Backward from end"),"",dir->
+                    ui.confirm("Replace mask X and Y curves?","Track a textured centre. Undo restores the previous animation.",
+                            "Track",()->s.trackMask(dir.startsWith("Backward"))));
             case "Titles & captions"->new Captions(ui,s).open();
             case "Split"->modify(()->c.split(i,s.time));
             case "Trim start"->modify(()->c.replace(i,p.range(s.time,p.end())));
@@ -453,9 +460,11 @@ final class VideoWorkspace {
             if(s.player.playing)s.preview(true);
         }:null);
         ruler.buttons(top-43);
+        if(s.tracking())status="Tracking mask   "+s.tracked()+"%   ·   click to cancel";
         ui.text(status.isEmpty()?"V  Select     A  Multi     B  Blade     G  Group     Shift+G  Ungroup":status,251,top-26,13,SUB,false,w-416);
         String detail=status;
-        if(!status.isEmpty())ui.hit(251,top-42,w-416,32,"View status",()->ui.details("Studio status",detail));
+        if(s.tracking())ui.hit(251,top-42,w-416,32,"Cancel tracking",s::cancelTracking);
+        else if(!status.isEmpty())ui.hit(251,top-42,w-416,32,"View status",()->ui.details("Studio status",detail));
         ui.text(s.cut().fps()+" FPS timeline",w-145,top-24,13,MINT,true,128);
         if(job.running)ui.round(0,top-4,(int)(w*job.progress),4,1,MINT);
         ruler.draw(top);

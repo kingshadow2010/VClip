@@ -116,8 +116,13 @@ public final class VideoSession implements AutoCloseable {
             }catch(Exception e){result=()->report("Cannot load file",e);}
         });
     }
-    public boolean ready(){return result!=null;}
+    public boolean ready(){return result!=null||trackingResult!=null;}
     public void receive(){
+        Runnable applyTracking=trackingResult;
+        if(applyTracking!=null){
+            trackingResult=null;tracker=null;
+            applyTracking.run();
+        }
         Runnable action=result;
         if(action!=null){
             result=null;
@@ -125,7 +130,41 @@ public final class VideoSession implements AutoCloseable {
             action.run();
         }
     }
+    private MaskTracker tracker;
+    public boolean tracking(){return tracker!=null;}
+    public int tracked(){return tracker==null?0:tracker.percent;}
+    public void cancelTracking(){if(tracker!=null)tracker.cancel();}
+    public void trackMask(boolean backward){
+        if(tracker!=null||part()==null)return;
+        var task=new MaskTracker();
+        var original=cut();
+        var clip=part();
+        int index=selected;
+        var media=List.copyOf(library.media);
+        player.stop();
+        tracker=task;
+        Thread.ofPlatform().daemon().name("VClip mask tracking").start(()->{
+            try{
+                var tracked=task.track(tools,media,original,clip,backward);
+                trackingResult=()->{
+                    if(task.cancelled())status="Tracking cancelled";
+                    else if(cut()!=original)status="Timeline changed · tracking discarded";
+                    else try{
+                        apply(original.replace(index,tracked));
+                        status="Tracking applied · adjust mask X/Y keyframes to correct";
+                    }catch(IllegalArgumentException failure){report("Tracking failed",failure);}
+                };
+            }catch(Exception failure){
+                trackingResult=()->{
+                    if(task.cancelled())status="Tracking cancelled";
+                    else report("Tracking failed",failure);
+                };
+            }
+        });
+    }
+    private volatile Runnable trackingResult;
     public void close(){
+        cancelTracking();
         waves.close();
         player.close();
         export.close();
