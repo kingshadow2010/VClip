@@ -39,7 +39,7 @@ public final class Grade {
         if(index<0||index>=cut.parts().size())return cut;
         var parts=new ArrayList<>(cut.parts());
         parts.set(index,reset(parts.get(index)));
-        return new Cut(cut.version(),cut.fps(),cut.tracks(),parts,cut.markers(),cut.output());
+        return new Cut(cut.version(),cut.fps(),cut.tracks(),parts,cut.markers(),cut.output(),cut.masterDb());
     }
     private static double unit(Part p,Param k){return p.value(k)/100.;}
     private static boolean changed(Part p,Bank b){

@@ -4,11 +4,22 @@ import dev.vclip.storage.*;
 import java.util.*;
 
 /** Timeline time is integral. Every supported frame rate divides the timebase exactly. */
-public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, List<Long> markers,MovieExport.Profile output) {
+public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, List<Long> markers,MovieExport.Profile output,int masterDb) {
+    public Cut(int version,int fps,List<Track> tracks,List<Part> parts,List<Long> markers,MovieExport.Profile output){
+        this(version,fps,tracks,parts,markers,output,0);
+    }
+    public Cut master(int db){return new Cut(version,fps,tracks,parts,markers,output,db);}
+    public Cut strip(int lane,int db,int pan,boolean bypass){
+        var list=new ArrayList<>(tracks);
+        var t=list.get(lane);
+        require(!t.locked,"Unlock the track before mixing");
+        list.set(lane,new Track(t.locked,t.hidden,t.mute,t.solo,t.group,db,pan,bypass));
+        return new Cut(version,fps,list,parts,markers,output,masterDb);
+    }
     public Cut(int version,int fps,List<Track> tracks,List<Part> parts,List<Long> markers){
         this(version,fps,tracks,parts,markers,null);
     }
-    public Cut delivery(MovieExport.Profile profile){return new Cut(version,fps,tracks,parts,markers,profile);}
+    public Cut delivery(MovieExport.Profile profile){return new Cut(version,fps,tracks,parts,markers,profile,masterDb);}
     public static final long SECOND=120_000, LIMIT=SECOND*3600;
     public static boolean video(int lane){return lane%4<2;}
     public static String laneName(int lane){return (video(lane)?"V":"A")+(lane/4*2+lane%2+1);}
@@ -18,7 +29,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     public Cut moreTracks(){
         var all=new ArrayList<>(tracks);
         all.addAll(Collections.nCopies(4,new Track(false,false,false,false)));
-        return new Cut(version,fps,all,parts,markers,output);
+        return new Cut(version,fps,all,parts,markers,output,masterDb);
     }
     public enum Param {
         SPEED(50,200,100), VOLUME(0,300,100), FADE_IN(0,5000,0), FADE_OUT(0,5000,0),
@@ -50,10 +61,13 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         public final int min,max,initial;
         Param(int a,int b,int c){min=a;max=b;initial=c;}
     }
-    public record Track(boolean locked,boolean hidden,boolean mute,boolean solo,int group) {
+    public record Track(boolean locked,boolean hidden,boolean mute,boolean solo,int group,int db,int pan,boolean bypass) {
+        public Track(boolean locked,boolean hidden,boolean mute,boolean solo,int group){
+            this(locked,hidden,mute,solo,group,0,0,false);
+        }
         public Track(boolean locked,boolean hidden,boolean mute,boolean solo){this(locked,hidden,mute,solo,0);}
-        public Track {require(group>=0&&group<=32,"Invalid track group");}
-        Track link(int id){return new Track(locked,hidden,mute,solo,id);}
+        public Track {require(db>=-60&&db<=12&&pan>=-100&&pan<=100,"Invalid channel level");require(group>=0&&group<=32,"Invalid track group");}
+        Track link(int id){return new Track(locked,hidden,mute,solo,id,db,pan,bypass);}
     }
     public record Source(String path,long modified,long bytes,long duration,boolean audio) {
         public Source {
@@ -227,6 +241,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     }
     private static void require(boolean test,String msg){if(!test)throw new IllegalArgumentException(msg);}
     public Cut {
+        require(masterDb>=-60&&masterDb<=12,"Invalid master volume");
         if(output==null)output=new MovieExport.Profile(1280,720,fps,10,192,true);
         require(version==1,"Unsupported project version");
         require(List.of(24,30,48,60,120).contains(fps),"Unsupported project FPS");
@@ -265,7 +280,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     public Cut mark(long time){
         var all=new TreeSet<>(markers);
         if(!all.add(time))all.remove(time);
-        return new Cut(1,fps,tracks,parts,List.copyOf(all),output);
+        return new Cut(1,fps,tracks,parts,List.copyOf(all),output,masterDb);
     }
     public Cut track(int lane,Track t){
         var all=new ArrayList<>(tracks);
@@ -275,9 +290,9 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             if(i!=lane&&(base.group==0||r.group!=base.group))continue;
             all.set(i,new Track(base.locked!=t.locked?t.locked:r.locked,
                 video(i)&&base.hidden!=t.hidden?t.hidden:r.hidden,
-                base.mute!=t.mute?t.mute:r.mute,base.solo!=t.solo?t.solo:r.solo,r.group));
+                base.mute!=t.mute?t.mute:r.mute,base.solo!=t.solo?t.solo:r.solo,r.group,r.db,r.pan,r.bypass));
         }
-        return new Cut(version,fps,all,parts,markers,output);
+        return new Cut(version,fps,all,parts,markers,output,masterDb);
     }
     /** Join another track's group, or pass -1 to unlink only this track. */
     public Cut trackGroup(int lane,int target){
@@ -291,7 +306,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             all.set(target,tracks.get(target).link(id));
         }
         all.set(lane,tracks.get(lane).link(id));
-        return new Cut(version,fps,all,parts,markers,output);
+        return new Cut(version,fps,all,parts,markers,output,masterDb);
     }
     public Set<Integer> members(int index){
         int group=parts.get(index).group;
@@ -314,7 +329,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             all.set(i,next);
         }
         all.removeIf(Objects::isNull);
-        return new Cut(version,fps,tracks,all,markers,output);
+        return new Cut(version,fps,tracks,all,markers,output,masterDb);
     }
     public Cut link(Set<Integer> indices,boolean together){
         require(!together||indices.size()>1,"Select at least two clips");
@@ -337,7 +352,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         if(index>=0)writable(all.remove(index).lane);
         for(var p:changes)writable(p.lane);
         all.addAll(index<0?all.size():index,List.of(changes));
-        return new Cut(1,fps,tracks,all,markers,output);
+        return new Cut(1,fps,tracks,all,markers,output,masterDb);
     }
     public Cut split(int index,long time){
         var p=parts.get(index);
@@ -368,7 +383,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         writable(p.lane);
         var all=new ArrayList<Part>();
         for(var q:parts)if(q!=p)all.add(q.lane==p.lane&&q.start>=p.end()?q.place(q.lane,q.start-p.length):q);
-        return new Cut(version,fps,tracks,all,markers,output);
+        return new Cut(version,fps,tracks,all,markers,output,masterDb);
     }
     private int neighbor(Part p,boolean next){
         for(int j=0;j<parts.size();j++){
@@ -405,7 +420,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
                 }
             }
         }
-        return new Cut(version,fps,tracks,all,markers,output);
+        return new Cut(version,fps,tracks,all,markers,output,masterDb);
     }
     public Cut join(int index){
         var p=parts.get(index);

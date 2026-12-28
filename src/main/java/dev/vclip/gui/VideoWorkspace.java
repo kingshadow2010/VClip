@@ -45,7 +45,7 @@ final class VideoWorkspace {
     // over the retained interface. The headless renderer still draws the complete scene.
     boolean externalMonitor;
     int monitorX,monitorY,monitorW,monitorH;
-    boolean overlay(){return externalMonitor&&!full&&ui.modal==null&&s.player.playing&&!s.player.loading&&s.player.frame!=null;}
+    boolean overlay(){return mode!=Mode.Audio&&externalMonitor&&!full&&ui.modal==null&&s.player.playing&&!s.player.loading&&s.player.frame!=null;}
     void syncClock(){
         var f=s.player.frame;
         if(f!=null&&s.player.playing&&!s.player.loading&&f.time()>=s.time)s.time=f.time();
@@ -68,7 +68,7 @@ final class VideoWorkspace {
     boolean idle(){
         return !ruler.waiting&&!bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
     }
-    boolean redraw(){return s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
+    boolean redraw(){return s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(mode==Mode.Audio&&s.player.playing?mixer.due():!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
                 wasRunning!=s.export.running||!lastStatus.equals(s.status);}
     boolean exit(){
         if(full){full=false;return false;}
@@ -273,6 +273,7 @@ final class VideoWorkspace {
                 x+15,y+height/2,width-30,14,INK,true);
     }
     private enum Mode { Media, Cut, Edit, Effects, Composite, Color, Audio, Export }
+    private final Mixer mixer=new Mixer();
     private Mode mode=Mode.Edit;
     private boolean wasBuilding,wasLoading,wasRunning;
     private String lastStatus="";
@@ -307,7 +308,7 @@ final class VideoWorkspace {
         }
         bin.waiting=false;
         int monitor=16;
-        if(w>=1130||mode==Mode.Media||mode==Mode.Color){
+        if(w>=1130&&mode!=Mode.Audio||mode==Mode.Media||mode==Mode.Color){
             int size=Math.clamp(binWidth==0?w/5:binWidth,205,Math.min(336,w/4));
             if(mode==Mode.Color)color.scope(shown==null?null:shown.image(),size,bottom);
             else if(mode==Mode.Composite||mode==Mode.Effects)layers.browser(mode==Mode.Composite,size,bottom);
@@ -316,7 +317,8 @@ final class VideoWorkspace {
             monitor+=size+10;
         }
         handle(start-10,bottom,1);
-        picture(monitor,100,start-monitor-10,bottom-100);
+        if(mode==Mode.Audio)mixer.draw(ui,s,monitor,100,start-monitor-10,bottom-100);
+        else picture(monitor,100,start-monitor-10,bottom-100);
         ui.panel(start,100,pane,bottom-100);
         left=start+12;wide=pane-24;row=136;
         if(mode==Mode.Color){color.draw(left,wide,bottom);return;}

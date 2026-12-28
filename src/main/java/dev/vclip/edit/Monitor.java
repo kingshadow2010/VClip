@@ -24,6 +24,8 @@ public final class Monitor implements AutoCloseable {
     private Tools checked;
     public volatile boolean sound;
     private volatile Listen listen;
+    public int peak(boolean right){Listen live=listen;return playing&&live!=null?live.peak(right):0;}
+    public boolean nearLimit(){Listen live=listen;return playing&&live!=null&&live.nearLimit();}
     private volatile BatchStream frames;
     public volatile boolean playing,loading;
     public volatile Frame frame;

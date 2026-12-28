@@ -79,6 +79,29 @@ class MovieTest {
         }
         assertEquals(3,unique.size());
     }
+    @Test void savedMixerRoutesLeftAndSilencesMaster()throws Exception{
+        var store=new Projects(root);
+        var setup=cut.strip(0,-6,-100,true).master(-3);
+        var linked=setup.track(0,new Track(false,false,false,true));
+        assertEquals(setup.tracks().getFirst().db(),linked.tracks().getFirst().db());
+        store.write("Mix",linked,false);
+        var read=store.read("Mix");
+        assertEquals(linked,read);
+        for(int db:new int[]{-3,-60}){
+            var request=read.master(db);
+            var args=new ArrayList<>(Composition.sound(tools,request,Projects.resolve(request,media),0));
+            Path out=root.resolve("levels"+db+".pcm");
+            args.set(args.size()-1,out.toString());
+            Processes.run(args,20);
+            byte[] data=Files.readAllBytes(out);
+            int left=0,right=0;
+            for(int i=0;i+3<data.length;i+=4){
+                left|=data[i]|data[i+1];right|=data[i+2]|data[i+3];
+            }
+            assertTrue(data.length>192000);assertEquals(0,right);
+            assertEquals(db!=-60,left!=0);
+        }
+    }
     @Test void peaksComeFromSourceAudio()throws Exception{
         var source=cut.parts().getFirst().source();
         try(var waves=new Waveforms()){

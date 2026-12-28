@@ -136,13 +136,17 @@ final class Composition {
                 // Avoid atempo's overlap window at unity on reverse batch boundaries.
                 if(!p.reversed()||p.ramped()||p.value(SPEED)!=100)chain.add(TimeMap.audio(p,in,out,input));
                 chain.add("volume='"+animated(p,VOLUME,from)+"':eval=frame");
-                if(p.value(NOISE_REDUCTION)>0)chain.add("afftdn");
-                if(p.value(GATE)>0)chain.add("agate=threshold="+p.value(GATE)/1000.);
-                if(p.value(BASS)!=0)chain.add("bass=g="+p.value(BASS));
-                if(p.value(MID)!=0)chain.add("equalizer=f=1000:t=q:w=1:g="+p.value(MID));
-                if(p.value(TREBLE)!=0)chain.add("treble=g="+p.value(TREBLE));
-                if(p.value(COMPRESSOR)>1)chain.add("acompressor=threshold=0.125:ratio="+p.value(COMPRESSOR));
-                if(p.value(ECHO)>0)chain.add("aecho=0.8:0.8:90:"+factor(p,ECHO));
+                if(!track.bypass()){
+                    if(p.value(NOISE_REDUCTION)>0)chain.add("afftdn");
+                    if(p.value(GATE)>0)chain.add("agate=threshold="+p.value(GATE)/1000.);
+                    if(p.value(BASS)!=0)chain.add("bass=g="+p.value(BASS));
+                    if(p.value(MID)!=0)chain.add("equalizer=f=1000:t=q:w=1:g="+p.value(MID));
+                    if(p.value(TREBLE)!=0)chain.add("treble=g="+p.value(TREBLE));
+                    if(p.value(COMPRESSOR)>1)chain.add("acompressor=threshold=0.125:ratio="+p.value(COMPRESSOR));
+                    if(p.value(ECHO)>0)chain.add("aecho=0.8:0.8:90:"+factor(p,ECHO));
+                }
+                if(track.db()!=0)chain.add(level(track.db()));
+                if(track.pan()!=0)chain.add(balance(track.pan()/100.));
                 if(p.value(PAN)!=0){
                     double pan=p.value(PAN)/100.;
                     chain.add("pan=stereo|c0="+Math.min(1,1-pan)+"*c0|c1="+Math.min(1,1+pan)+"*c1");
@@ -165,7 +169,7 @@ final class Composition {
         }
         if(layer==0&&audio.isEmpty()&&!preview)throw new IllegalArgumentException("Enable a video or audio track");
         if(!audio.isEmpty())filters.add(String.join("",audio)+"amix=inputs="+audio.size()+
-                ":normalize=0,alimiter=limit=0.98:level=false:latency=1,apad,atrim=duration="+seconds(total)+"[mix]");
+                ":normalize=0,"+(cut.masterDb()==0?"":level(cut.masterDb())+",")+"alimiter=limit=0.98:level=false:latency=1,apad,atrim=duration="+seconds(total)+"[mix]");
         Collections.addAll(args,"-filter_complex",String.join(";",filters));
         if(!sound)Collections.addAll(args,"-map","[base"+layer+"]");
         if(!audio.isEmpty())Collections.addAll(args,"-map","[mix]");
@@ -176,6 +180,10 @@ final class Composition {
         chain.add("loop=loop=-1:size=1:start=0");
         chain.add("setpts=N/("+fps+"*TB)");
         chain.add("trim=duration="+seconds(duration));
+    }
+    private static String level(int db){return db==-60?"volume=0":"volume="+db+"dB";}
+    private static String balance(double pan){
+        return "pan=stereo|c0="+Math.min(1,1-pan)+"*c0|c1="+Math.min(1,1+pan)+"*c1";
     }
     private static void audioFades(Part p,List<String> chain){
         for(var key:List.of(FADE_IN,FADE_OUT)){

@@ -12,6 +12,19 @@ final class Listen implements AutoCloseable {
     private volatile SourceDataLine line;
     private final BatchStream stream;
     private volatile boolean stopped;
+    private volatile int peaks;
+    private volatile long overload;
+    int peak(boolean right){return right?peaks>>>16:peaks&65535;}
+    boolean nearLimit(){return System.nanoTime()-overload<900_000_000L&&overload!=0;}
+    private void measure(byte[] pcm,int size){
+        int l=0,r=0;
+        for(int i=0;i+3<size;i+=4){
+            l=Math.max(l,Math.abs((pcm[i]&255)|(pcm[i+1]<<8)));
+            r=Math.max(r,Math.abs((pcm[i+2]&255)|(pcm[i+3]<<8)));
+        }
+        peaks=(r<<16)|l;
+        if(Math.max(l,r)>=32000)overload=System.nanoTime();
+    }
     private final Thread worker;
 
     Listen(BatchStream stream,Consumer<String> warn){
@@ -29,6 +42,7 @@ final class Listen implements AutoCloseable {
                     out.start();
                     do{
                         if(stopped)return;
+                        measure(block,size);
                         out.write(block,0,size-size%4);
                     }while((size=pipe.readNBytes(block,0,block.length))>0);
                     if(!stopped)out.drain();
