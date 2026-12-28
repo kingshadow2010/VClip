@@ -13,6 +13,13 @@ import static dev.vclip.edit.Cut.*;
 import static dev.vclip.edit.Cut.Param.*;
 
 class TimeMapTest {
+    @Test void shortLookaheadOnlyOnSoftwareMemoryPressure(){
+        var memory=new java.io.IOException("FFmpeg failed · x264 [error]: malloc of size 26999616 failed");
+        assertTrue(MovieExport.allocationFailure("libx264",memory));
+        assertFalse(MovieExport.allocationFailure("h264_qsv",memory));
+        assertFalse(MovieExport.allocationFailure("libx264",new java.io.IOException("x264 invalid input")));
+        assertFalse(MovieExport.allocationFailure("libx264",new java.io.IOException("Decoder cannot allocate memory")));
+    }
     @TempDir Path root;
     Part part=new Part(new Source("timing.mp4",0,45,4*SECOND,true),0,0,0,4*SECOND,Map.of());
 

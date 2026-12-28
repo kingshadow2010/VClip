@@ -147,13 +147,18 @@ public final class MovieExport implements AutoCloseable {
             check();
             status="Preparing audio…";
             plan.mix(folder);
-            try{encode(plan,temp,cut,p,encoder);}
+            try{encode(plan,temp,cut,p,encoder,false);}
             catch(IOException failure){
                 check();
-                if(encoder.equals(p.codec.encoder))throw failure;
+                boolean lowMemory=allocationFailure(encoder,failure);
+                if(encoder.equals(p.codec.encoder)&&!lowMemory)throw failure;
                 plan.finish();
-                System.getLogger("VClip").log(System.Logger.Level.WARNING,"Retrying export in software",failure);
-                progress=0;encode(plan,temp,cut,p,"libx264");
+                String reason=lowMemory?"x264 allocation failed. Retrying with shorter lookahead":
+                        "Hardware encoder failed. Retrying in software";
+                System.getLogger("VClip").log(System.Logger.Level.WARNING,reason,failure);
+                progress=0;
+                try{encode(plan,temp,cut,p,"libx264",lowMemory);}
+                catch(Exception retry){retry.addSuppressed(failure);throw retry;}
             }
             check();
             var info=MediaInfo.probe(tools,temp);
@@ -166,16 +171,27 @@ public final class MovieExport implements AutoCloseable {
             return Pictures.publish(temp,name,".mp4");
         }finally{delivery=null;Files.deleteIfExists(temp);}
     }
-    private void encode(Delivery plan,Path temp,Cut cut,Profile p,String encoder)throws Exception{
+    static boolean allocationFailure(String encoder,IOException error){
+        String detail=Objects.toString(error.getMessage(),"").toLowerCase(Locale.ROOT);
+        return encoder.equals("libx264")&&detail.contains("x264")&&
+                (detail.contains("malloc of size")||detail.contains("cannot allocate memory"));
+    }
+    private void encode(Delivery plan,Path temp,Cut cut,Profile p,String encoder,boolean lowMemory)throws Exception{
         check();
-        started=System.nanoTime();status="Encoding · "+encoder;
+        started=System.nanoTime();
+        status=lowMemory?"Retry · x264 short lookahead":"Encoding · "+encoder;
         var args=new ArrayList<>(plan.graph);
         boolean cpu=encoder.equals(p.codec.encoder);
         Collections.addAll(args,"-c:v",encoder,"-pix_fmt",cpu?"yuv420p":"nv12","-b:v",p.megabits+"M");
         if(cpu){
             Collections.addAll(args,"-threads",""+prefs.editorThreads);
             switch(p.codec){
-                case H264->Collections.addAll(args,"-preset","veryfast");
+                case H264->{
+                    Collections.addAll(args,"-preset","veryfast");
+                    // Keep resolution, rate, bitrate and the requested preset. Shrink only
+                    // the number of future frames resident after an allocation failure.
+                    if(lowMemory)Collections.addAll(args,"-x264-params","rc-lookahead=4:sync-lookahead=0");
+                }
                 case HEVC->Collections.addAll(args,"-preset","veryfast","-x265-params","pools=none:frame-threads="+prefs.editorThreads,"-tag:v","hvc1");
                 case AV1->Collections.addAll(args,"-cpu-used","8","-row-mt","1");
             }
