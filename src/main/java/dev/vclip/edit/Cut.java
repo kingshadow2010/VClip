@@ -69,8 +69,13 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
         public Track {require(db>=-60&&db<=12&&pan>=-100&&pan<=100,"Invalid channel level");require(group>=0&&group<=32,"Invalid track group");}
         Track link(int id){return new Track(locked,hidden,mute,solo,id,db,pan,bypass);}
     }
-    public record Source(String path,long modified,long bytes,long duration,boolean audio) {
+    public record Source(String path,long modified,long bytes,long duration,boolean audio,Title title) {
+        public Source(String path,long modified,long bytes,long duration,boolean audio){
+            this(path,modified,bytes,duration,audio,null);
+        }
         public Source {
+            require(title==null||("Title.png".equals(path)&&!audio&&modified==0&&bytes==1&&duration==LIMIT),
+                    "Invalid generated title");
             require(path!=null&&path.length()<=4096&&duration>0&&duration<=LIMIT&&bytes>0,"Invalid source");
         }
         public static Source from(Storage.Entry e,MediaInfo info){

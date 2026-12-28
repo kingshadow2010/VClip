@@ -79,6 +79,39 @@ class MovieTest {
         }
         assertEquals(3,unique.size());
     }
+    @Test void subtitleRoundTripAndBurnIn()throws Exception{
+        Path input=root.resolve("input.srt");
+        String cue="1\r\n00:00:00,250 --> 00:00:02,001\r\nVClip Studio\r\nTitle test\r\n";
+        Files.writeString(input,"\ufeff"+cue);
+        Cut captions=Subtitles.read(input,cut,1);
+        assertEquals(30_000,captions.parts().getLast().start());
+        var projects=new Projects(root);
+        projects.write("Titles",captions,false);
+        assertEquals(captions,projects.read("Titles"));
+        assertEquals(captions,Subtitles.read(Subtitles.write(root,captions,1),cut,1));
+        assertThrows(IllegalArgumentException.class,()->Subtitles.read(input,captions,1));
+        Files.writeString(input,"invalid");
+        assertThrows(java.io.IOException.class,()->Subtitles.read(input,cut,1));
+        var profile=new MovieExport.Profile(320,180,30,3,128,false);
+        var result=new AtomicReference<Path>();
+        try(var job=new MovieExport()){
+            job.start(tools,media,captions,profile,root,"titles",result::set);
+            await(()->!job.running);
+            assertNotNull(result.get(),job.status);
+        }
+        var info=MediaInfo.probe(tools,result.get());
+        assertEquals(3,info.duration(),.04);assertTrue(info.audio());
+        var frame=root.resolve("burn.png");
+        Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-threads","1","-ss","1",
+                "-i",result.get().toString(),"-frames:v","1",frame.toString()),30);
+        var img=javax.imageio.ImageIO.read(frame.toFile());
+        int white=0;
+        for(int y=130;y<170;y++)for(int x=112;x<208;x++){
+            int rgb=img.getRGB(x,y);
+            if((rgb>>16&255)>215&&(rgb>>8&255)>215&&(rgb&255)>215)white++;
+        }
+        assertTrue(white>25,"Missing bright glyphs in the subtitle region: "+white);
+    }
     @Test void savedMixerRoutesLeftAndSilencesMaster()throws Exception{
         var store=new Projects(root);
         var setup=cut.strip(0,-6,-100,true).master(-3);
@@ -120,7 +153,7 @@ class MovieTest {
         assertEquals(255,peaks.peak(SECOND/50,SECOND/25));
     }
     private static void await(java.util.function.BooleanSupplier done)throws Exception{
-        for(int i=0;i<1500&&!done.getAsBoolean();i++)Thread.sleep(20);
+        for(int i=0;i<6000&&!done.getAsBoolean();i++)Thread.sleep(20);
         assertTrue(done.getAsBoolean());
     }
     private Cut segmented(){

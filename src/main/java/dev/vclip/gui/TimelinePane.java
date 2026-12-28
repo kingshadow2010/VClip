@@ -180,6 +180,10 @@ final class TimelinePane {
     private void strip(Part part,int left,int right,int line){
         var source=part.source();
         int label=left+8,mid=line+15;
+        if(source.title()!=null){
+            ui.text("T   "+source.title().text().replace((char)10,' '),label,mid,12,INK,true,right-label-10);
+            return;
+        }
         var file=files.get(source.path());
         boolean available=file!=null&&file.modified()==source.modified()&&file.bytes()==source.bytes()
                 &&(visible.contains(source)||visible.size()<12);

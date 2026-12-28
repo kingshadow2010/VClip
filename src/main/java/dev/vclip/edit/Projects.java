@@ -92,7 +92,7 @@ public record Projects(Path folder) {
         for(var p:cut.parts()){
             if(p.look()!=null&&verified.add(p.look()))Luts.verify(p.look());
             var s=p.source();
-            if(sources.containsKey(s))continue;
+            if(s.title()!=null||sources.containsKey(s))continue;
             var e=byPath.get(s.path());
             if(e==null||e.bytes()!=s.bytes()||e.modified()!=s.modified())
                 throw new IOException("Missing or changed media · "+s.path());

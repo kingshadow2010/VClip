@@ -23,6 +23,35 @@ final class BatchStream extends InputStream {
     private Thread reader;
     private InputStream pipe;
     private long left;
+    private final Queue<Path> artwork=new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    // Resolve only the current batch. Cancellation may arrive from the render thread.
+    private Map<Cut.Source,Path> titles(Span span)throws IOException{
+        if(audio)return paths;
+        Map<Cut.Source,Path> resolved=null;
+        for(var p:cut.parts()){
+            var source=p.source();
+            if(source.title()==null||p.end()<=span.from()||p.start()>=span.end()
+                    ||cut.tracks().get(p.lane()).hidden()||!Cut.video(p.lane()))continue;
+            if(aborted||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            if(resolved==null)resolved=new HashMap<>(paths);
+            if(resolved.containsKey(source))continue;
+            var path=java.nio.file.Files.createTempFile("vclip-title-",".png");
+            artwork.add(path);
+            source.title().paint(path,width,height);
+            resolved.put(source,path);
+        }
+        return resolved==null?paths:resolved;
+    }
+    private void clean(){
+        for(Path path;(path=artwork.poll())!=null;){
+            try{java.nio.file.Files.deleteIfExists(path);}
+            catch(IOException failure){
+                path.toFile().deleteOnExit();
+                System.getLogger("VClip").log(System.Logger.Level.WARNING,"Deferred title cleanup",failure);
+            }
+        }
+    }
 
     BatchStream(Tools tools,Cut cut,Map<Cut.Source,Path> paths,List<Span> spans,int w,int h,int fps,
                 boolean audio,boolean single,boolean display,boolean background){
@@ -50,13 +79,17 @@ final class BatchStream extends InputStream {
                 child=null;
             }catch(InterruptedException ex){Thread.currentThread().interrupt();throw new InterruptedIOException();}
         }
+        clean();
         if(!spans.hasNext())return false;
         var span=spans.next();
         produced=0;
         left=audio?span.samples()*4:span.frames()*width*height*3/(display?1:2);
         if(aborted)throw new InterruptedIOException();
-        var args=Composition.raw(tools,cut,paths,span,width,height,fps,audio,single,display);
-        child=new ProcessBuilder(args).start();
+        try{
+            var args=Composition.raw(tools,cut,titles(span),span,width,height,fps,audio,single,display);
+            if(aborted)throw new InterruptedIOException();
+            child=new ProcessBuilder(args).start();
+        }catch(IOException|RuntimeException failure){clean();throw failure;}
         if(aborted){close();throw new InterruptedIOException();}
         JobPriority.background(child,background);
         tail=new Processes.Tail();
@@ -91,5 +124,6 @@ final class BatchStream extends InputStream {
         aborted=true;
         Process p=child;
         if(p!=null&&p.isAlive())p.toHandle().destroyForcibly();
+        if(!artwork.isEmpty()&&p!=null)p.onExit().thenRunAsync(this::clean);
     }
 }

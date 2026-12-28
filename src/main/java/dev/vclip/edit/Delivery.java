@@ -17,7 +17,7 @@ final class Delivery implements AutoCloseable {
     private final Profile output;
     private final Map<Cut.Source,Path> sources;
     private final List<Span> spans;
-    private final boolean background;
+    private final boolean background,direct;
     private final AtomicReference<IOException> error=new AtomicReference<>();
     private volatile BatchStream current;
     private volatile boolean stopped;
@@ -30,7 +30,8 @@ final class Delivery implements AutoCloseable {
         audible=Composition.audible(cut);
         if(!audible&&cut.parts().stream().noneMatch(part->Cut.video(part.lane())&&!cut.tracks().get(part.lane()).hidden()))
             throw new IllegalArgumentException("Enable a video or audio track");
-        if(spans.size()==1){
+        direct=spans.size()==1&&cut.parts().stream().noneMatch(part->part.source().title()!=null);
+        if(direct){
             graph=Composition.build(tools,cut,sources,p.width(),p.height(),p.fps(),0,false,false);
         }else{
             graph=new ArrayList<>(List.of(tools.ffmpeg(),"-nostdin","-v","error","-xerror",
@@ -46,7 +47,7 @@ final class Delivery implements AutoCloseable {
         return stream;
     }
     void mix(Path folder)throws IOException{
-        if(spans.size()==1||!audible)return;
+        if(direct||!audible)return;
         pcm=Files.createTempFile(folder,".studio-", ".pcm");
         try(var audio=stream(true);var file=Files.newOutputStream(pcm)){
             audio.transferTo(file);
@@ -54,7 +55,7 @@ final class Delivery implements AutoCloseable {
         Collections.addAll(graph,"-f","s16le","-ar","48000","-ac","2","-i",pcm.toAbsolutePath().toString());
     }
     void feed(Process encoder){
-        if(spans.size()==1)return;
+        if(direct)return;
         error.set(null);
         feeder=Thread.ofPlatform().daemon().name("VClip video batches").start(()->{
             try(var video=stream(false);var pipe=encoder.getOutputStream()){

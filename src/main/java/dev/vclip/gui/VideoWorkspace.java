@@ -32,6 +32,7 @@ final class VideoWorkspace {
         if(full||!ruler.selectAt(x,y))return;
         var choices=new ArrayList<>(List.of("Split","Trim start","Trim end","Duplicate","Join next","Delete"));
         if(video(s.part().lane())&&!s.part().held()&&s.part().source().audio())choices.add("Extract audio");
+        if(s.part().source().title()!=null)choices.add("Titles & captions");
         ui.choose("Segment   /   "+clock(s.time),choices,"",this::parts);
     }
     private void handle(int x,int bottom,int panel){
@@ -92,6 +93,7 @@ final class VideoWorkspace {
         var p=s.part();int i=s.selected;Cut c=s.cut();
         if(p==null)return;
         switch(action){
+            case "Titles & captions"->new Captions(ui,s).open();
             case "Split"->modify(()->c.split(i,s.time));
             case "Trim start"->modify(()->c.replace(i,p.range(s.time,p.end())));
             case "Trim end"->modify(()->c.replace(i,p.range(p.start(),s.time)));
@@ -112,9 +114,14 @@ final class VideoWorkspace {
     }
     private void add(){
         var clips=ui.engine.library.media;
-        if(clips.isEmpty()){ui.message("No clips","Place MP4 footage in the clips directory.");return;}
+        if(clips.isEmpty()){new Captions(ui,s).open();return;}
         var names=java.util.stream.IntStream.range(0,clips.size()).mapToObj(i->(i+1)+"   "+clips.get(i).name()).toList();
-        ui.choose("Add footage or image at playhead",names,"",choice->insert(clips.get(names.indexOf(choice))));
+        var options=new ArrayList<>(names);
+        options.addFirst("Titles & captions");
+        ui.choose("Add at playhead",options,"",choice->{
+            if(choice.equals(options.getFirst()))new Captions(ui,s).open();
+            else insert(clips.get(names.indexOf(choice)));
+        });
     }
     private void insert(Storage.Entry entry){
             var d=ui.engine.library.detail(entry);
