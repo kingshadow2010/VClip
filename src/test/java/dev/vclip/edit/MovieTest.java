@@ -14,6 +14,36 @@ import static dev.vclip.edit.Cut.*;
 @EnabledIfEnvironmentVariable(named="VCLIP_EDIT_FFMPEG",matches=".+")
 class MovieTest {
     @TempDir Path root;
+    @Test void voiceWavImportsAtThePlayhead()throws Exception{
+        Path audio=Files.createDirectory(root.resolve("audio")),wav=audio.resolve("test.wav");
+        try(var file=new java.io.RandomAccessFile(wav.toFile(),"rw")){
+            VoiceTake.checkpoint(file,0);
+            for(int i=0;i<48000;i++)file.writeShort(0x0020);
+            VoiceTake.checkpoint(file,48000);
+        }
+        var entries=SoundFiles.list(audio);
+        var source=SoundFiles.probe(tools,entries.getFirst());
+        assertEquals(SECOND,source.duration());
+        var timeline=Cut.start(source,30);
+        var p=timeline.parts().getFirst();
+        assertEquals(2,p.lane());
+        assertThrows(IllegalArgumentException.class,()->p.place(0,0));
+        timeline=timeline.replace(0,p.place(2,SECOND));
+        var store=new Projects(root);
+        store.write("Voice",timeline,false);
+        var restored=store.read("Voice");
+        var args=new ArrayList<>(Composition.sound(tools,restored,Projects.resolve(restored,entries),0));
+        Path out=root.resolve("voice.pcm");
+        args.set(args.size()-1,out.toString());
+        Processes.run(args,30);
+        var samples=Files.readAllBytes(out);
+        assertEquals(2*48000*4,samples.length);
+        assertArrayEquals(new byte[48000*4],Arrays.copyOf(samples,48000*4));
+        assertNotEquals(0,samples[72000*4+1]);
+        var take=new VoiceTake();
+        take.stop();
+        assertThrows(java.io.InterruptedIOException.class,()->take.record(audio,"",SECOND));
+    }
     @Test void trackTranslation()throws Exception{
         Path mov=root.resolve("tracking.mp4");
         Processes.run(List.of(tools.ffmpeg(),"-v","error","-f","lavfi","-i",

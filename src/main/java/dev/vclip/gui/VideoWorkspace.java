@@ -68,10 +68,11 @@ final class VideoWorkspace {
         loadProfile();
     }
     private boolean wasPlaying,wasWriting;
-    boolean idle(){if(s.tracking())return false;
+    boolean idle(){if(s.voicing()||s.tracking())return false;
         return !ruler.waiting&&!bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
     }
-    boolean redraw(){return s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(mode==Mode.Audio&&s.player.playing?mixer.due():!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
+    private long nextActivity;
+    boolean redraw(){return (s.voicing()||s.tracking())&&System.nanoTime()>=nextActivity||s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(mode==Mode.Audio&&s.player.playing?mixer.due():!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
                 wasRunning!=s.export.running||!lastStatus.equals(s.status);}
     boolean exit(){
         if(full){full=false;return false;}
@@ -121,13 +122,54 @@ final class VideoWorkspace {
     }
     private void add(){
         var clips=ui.engine.library.media;
-        if(clips.isEmpty()){new Captions(ui,s).open();return;}
+
         var names=java.util.stream.IntStream.range(0,clips.size()).mapToObj(i->(i+1)+"   "+clips.get(i).name()).toList();
         var options=new ArrayList<>(names);
+        options.addFirst(s.voicing()?"Stop voice-over":"Record voice-over");
+        options.addFirst("Add audio");
         options.addFirst("Titles & captions");
         ui.choose("Add at playhead",options,"",choice->{
             if(choice.equals(options.getFirst()))new Captions(ui,s).open();
+            else if(choice.equals("Add audio"))sounds();
+            else if(choice.equals("Record voice-over"))voice();
+            else if(choice.equals("Stop voice-over"))s.stopVoice();
             else insert(clips.get(names.indexOf(choice)));
+        });
+    }
+    private void audioLane(java.util.function.IntConsumer chosen){
+        var tracks=s.cut().lanes(true);
+        var available=java.util.stream.IntStream.range(0,tracks.size())
+                .filter(i->!video(i)&&!s.cut().tracks().get(i).locked()).mapToObj(tracks::get).toList();
+        if(available.isEmpty()){ui.message("No free lane","Unlock an audio track first");return;}
+        ui.choose("Audio lane at playhead",available,"",name->chosen.accept(tracks.indexOf(name)));
+    }
+    private void sounds(){
+        var lib=ui.engine.library;
+        s.inspect(()->{
+            java.nio.file.Files.createDirectories(lib.audioFolder());
+            return lib.scanAudio();
+        },files->{
+            var names=new ArrayList<String>();
+            names.add("Open audio folder");
+            for(var file:files)names.add(file.name());
+            ui.choose("Add audio  /  WAV, MP3, M4A, FLAC",names,"",name->{
+                if(name.equals(names.getFirst()))lib.open(lib.audioFolder());
+                else audioLane(lane->{
+                    long at=s.time;
+                    var entry=files.get(names.indexOf(name)-1);
+                    s.inspect(()->SoundFiles.probe(s.tools,entry),source->s.addSound(source,lane,at));
+                });
+            });
+        });
+    }
+    private void voice(){
+        s.inspect(dev.vclip.audio.AudioHistory::devices,devices->{
+            if(devices.isEmpty()){ui.message("No microphone","Check input permissions and connect a 48 kHz microphone.");return;}
+            ui.choose("Voice-over input",devices,"",device->audioLane(lane->{
+                long start=s.time;
+                ui.confirm("Start microphone recording?","Record to "+laneName(lane)+" at playhead. Click the mic meter to stop.",
+                        "Record",()->s.recordVoice(device,lane,start));
+            }));
         });
     }
     private void insert(Storage.Entry entry){
@@ -221,7 +263,7 @@ final class VideoWorkspace {
                 case 0 -> {
                     s.player.stop();s.status="";
 
-                    try{s.export.start(s.tools,ui.engine.library.media,s.cut(),profile,ui.engine.library.exports(ui.engine.settings()),
+                    try{s.export.start(s.tools,ui.engine.library.editorMedia(),s.cut(),profile,ui.engine.library.exports(ui.engine.settings()),
                             s.name==null?"VClip-edit":s.name,path->{ui.engine.notice("Exported · "+path.getFileName());refresh();});}
                     catch(IllegalStateException full){ui.message("Export queue",full.getMessage());}
                 }
@@ -460,10 +502,13 @@ final class VideoWorkspace {
             if(s.player.playing)s.preview(true);
         }:null);
         ruler.buttons(top-43);
-        if(s.tracking())status="Tracking mask   "+s.tracked()+"%   ·   click to cancel";
+        nextActivity=System.nanoTime()+100_000_000L;
+        if(s.voicing())status=s.voiceMeter();
+        else if(s.tracking())status="Tracking mask   "+s.tracked()+"%   ·   click to cancel";
         ui.text(status.isEmpty()?"V  Select     A  Multi     B  Blade     G  Group     Shift+G  Ungroup":status,251,top-26,13,SUB,false,w-416);
         String detail=status;
-        if(s.tracking())ui.hit(251,top-42,w-416,32,"Cancel tracking",s::cancelTracking);
+        if(s.voicing())ui.hit(251,top-42,w-416,32,"Stop microphone",s::stopVoice);
+        else if(s.tracking())ui.hit(251,top-42,w-416,32,"Cancel tracking",s::cancelTracking);
         else if(!status.isEmpty())ui.hit(251,top-42,w-416,32,"View status",()->ui.details("Studio status",detail));
         ui.text(s.cut().fps()+" FPS timeline",w-145,top-24,13,MINT,true,128);
         if(job.running)ui.round(0,top-4,(int)(w*job.progress),4,1,MINT);

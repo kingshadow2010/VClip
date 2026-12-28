@@ -15,9 +15,9 @@ public final class Catalog {
         return s.endsWith(".png")||s.endsWith(".jpg")||s.endsWith(".jpeg");
     }
     public static Entry inspect(Path p) throws IOException{
-        if(!still(p))return Storage.inspect(p);
+        if(!still(p)&&dev.vclip.edit.SoundFiles.format(p.toString()).isEmpty())return Storage.inspect(p);
         var a=Files.readAttributes(p,BasicFileAttributes.class,NOFOLLOW_LINKS);
-        if(!a.isRegularFile())throw new IOException("Choose a regular image file");
+        if(!a.isRegularFile())throw new IOException("Choose a regular local file");
         return new Entry(p,a.size(),a.creationTime().toMillis(),a.lastModifiedTime().toMillis());
     }
     public static List<Entry> collect(List<Entry> clips,Path shots,Path exports) throws IOException {

@@ -170,7 +170,7 @@ final class TimelinePane {
         revision=session.waves.revision;
         visible.clear();
         waiting=false;
-        var entries=ui.engine.library.media;
+        var entries=ui.engine.library.editorMedia();
         if(entries==known)return;
         known=entries;
         files.clear();

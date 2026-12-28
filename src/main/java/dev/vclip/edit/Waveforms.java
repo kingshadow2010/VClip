@@ -36,7 +36,7 @@ public final class Waveforms implements AutoCloseable {
                 var path=Projects.resolve(Cut.start(source,30),entries).get(source);
                 if(closed)return;
                 var p=new ProcessBuilder(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-protocol_whitelist","file",
-                        "-threads","1","-f","mov","-i",path.toString(),"-map","0:a:0","-vn","-ac","2","-ar","48000",
+                        "-threads","1","-f",SoundFiles.demux(path),"-i",path.toString(),"-map","0:a:0","-vn","-ac","2","-ar","48000",
                         "-t",Double.toString(source.duration()/(double)Cut.SECOND),"-f","s16le","pipe:1")
                         .redirectError(ProcessBuilder.Redirect.DISCARD).start();
                 active=p;

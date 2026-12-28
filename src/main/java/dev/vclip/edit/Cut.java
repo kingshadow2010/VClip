@@ -135,6 +135,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
             require(lane>=0&&lane<32&&start>=0&&start<LIMIT&&length>0&&length<=LIMIT-start
                 &&offset>=0&&offset<source.duration&&(hold||TimeMap.source(keys,speed,offset,length)<=source.duration+1),
                 "Outside media or timeline");
+            require(SoundFiles.format(source.path).isEmpty()||(!video(lane)&&source.audio),"Choose an audio lane for this file");
             require(video(lane)||source.audio,"Source has no audio");
         }
         public boolean ramped(){return TimeMap.ramp(keys);}
@@ -265,7 +266,7 @@ public record Cut(int version, int fps, List<Track> tracks, List<Part> parts, Li
     }
     public static Cut start(Source source,int fps){
         return new Cut(1,fps,Collections.nCopies(4,new Track(false,false,false,false)),
-                List.of(new Part(source,0,0,0,source.duration,Map.of())),List.of());
+                List.of(new Part(source,SoundFiles.format(source.path).isEmpty()?0:2,0,0,source.duration,Map.of())),List.of());
     }
     public long duration(){return parts.stream().mapToLong(Part::end).max().orElse(0);}
     public long frame(){return SECOND/fps;}

@@ -49,7 +49,7 @@ public final class VideoSession implements AutoCloseable {
     public void preview(boolean play){
         long end=cut().duration();
         if(play&&time>=end-cut().frame())time=0;
-        player.request(tools,library.media,beforeGrade?Grade.bypass(cut(),selected):cut(),Math.min(time,Math.max(0,end-cut().frame())),resolution,play,
+        player.request(tools,library.editorMedia(),beforeGrade?Grade.bypass(cut(),selected):cut(),Math.min(time,Math.max(0,end-cut().frame())),resolution,play,
                 message->status=message);
     }
     public void seek(long t){
@@ -116,8 +116,56 @@ public final class VideoSession implements AutoCloseable {
             }catch(Exception e){result=()->report("Cannot load file",e);}
         });
     }
-    public boolean ready(){return result!=null||trackingResult!=null;}
+    private VoiceTake mic;
+    private volatile Runnable voiceResult;
+    public boolean voicing(){return mic!=null;}
+    public String voiceMeter(){return mic==null?"":mic.meter();}
+    public void stopVoice(){if(mic!=null)mic.stop();}
+    public void addSound(Source source,int lane,long start){
+        try{
+            var part=new Part(source,lane,start,0,source.duration(),Map.of());
+            var next=cut().replace(-1,part);
+            selected=next.parts().indexOf(part);
+            apply(next);
+            status="Audio added · "+laneName(lane);
+        }catch(IllegalArgumentException ex){
+            status=ex.getMessage()+" · file available under Add audio";
+        }
+    }
+    public void recordVoice(String device,int lane,long start){
+        if(voicing())return;
+        var timeline=cut();
+        if(start>=LIMIT||video(lane)||timeline.tracks().get(lane).locked())
+            throw new IllegalArgumentException("Choose an unlocked audio lane and a valid start");
+        long end=LIMIT;
+        for(var p:timeline.parts()){
+            if(p.lane()!=lane||p.end()<=start)continue;
+            if(p.start()<=start)throw new IllegalArgumentException("Move to an empty part of this lane");
+            end=Math.min(end,p.start());
+        }
+        long length=end-start;
+        player.stop();
+        var task=new VoiceTake();
+        mic=task;
+        Thread.ofPlatform().daemon().name("VClip voice take").start(()->{
+            try{
+                var path=task.record(library.audioFolder(),device,length);
+                var entry=library.scanAudio().stream().filter(e->e.path().equals(path)).findFirst().orElseThrow();
+                var source=SoundFiles.probe(tools,entry);
+                voiceResult=()->{
+                    if(cut()!=timeline)status="Timeline changed · recording saved under Add audio";
+                    else addSound(source,lane,start);
+                };
+            }catch(Exception failure){voiceResult=()->report("Voice-over failed",failure);}
+        });
+    }
+    public boolean ready(){return voiceResult!=null||result!=null||trackingResult!=null;}
     public void receive(){
+        Runnable recorded=voiceResult;
+        if(recorded!=null){
+            voiceResult=null;mic=null;
+            recorded.run();
+        }
         Runnable applyTracking=trackingResult;
         if(applyTracking!=null){
             trackingResult=null;tracker=null;
@@ -140,7 +188,7 @@ public final class VideoSession implements AutoCloseable {
         var original=cut();
         var clip=part();
         int index=selected;
-        var media=List.copyOf(library.media);
+        var media=List.copyOf(library.editorMedia());
         player.stop();
         tracker=task;
         Thread.ofPlatform().daemon().name("VClip mask tracking").start(()->{
@@ -164,6 +212,7 @@ public final class VideoSession implements AutoCloseable {
     }
     private volatile Runnable trackingResult;
     public void close(){
+        stopVoice();
         cancelTracking();
         waves.close();
         player.close();

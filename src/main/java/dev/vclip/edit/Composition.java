@@ -89,7 +89,7 @@ final class Composition {
                 Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-f","image2","-pattern_type","none",
                         "-c:v",decoder,"-framerate",""+fps,"-i",path.toString());
             }else Collections.addAll(args,"-protocol_whitelist","file","-threads","1","-ss",seconds(read),
-                    "-t",seconds(Math.max(1,out-in)),"-f","mov","-i",paths.get(p.source()).toString());
+                    "-t",seconds(Math.max(1,out-in)),"-f",SoundFiles.demux(paths.get(p.source())),"-i",paths.get(p.source()).toString());
             if(visible){
                 var chain=new ArrayList<String>();
                 if(p.held())chain.add("trim=end_frame=1");

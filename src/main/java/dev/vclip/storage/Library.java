@@ -76,6 +76,20 @@ public final class Library implements AutoCloseable {
     public volatile List<String> recent=List.of(),recentPhotos=List.of();
     public volatile Index index;
     public volatile List<Storage.Entry> media=List.of();
+    private volatile List<Storage.Entry> editorMedia=List.of();
+    public Path audioFolder(){return projects().folder().resolve("audio").toAbsolutePath().normalize();}
+    public List<Storage.Entry> editorMedia(){return editorMedia;}
+    // Shared by the library worker and project I/O. The screen only reads immutable snapshots.
+    public synchronized List<Storage.Entry> scanAudio()throws IOException{
+        var sounds=dev.vclip.edit.SoundFiles.list(audioFolder());
+        if(sounds.isEmpty())editorMedia=media;
+        else{
+            var all=new ArrayList<>(media);
+            all.addAll(sounds);
+            editorMedia=List.copyOf(all);
+        }
+        return sounds;
+    }
     public record Shelves(List<Storage.Entry> images,List<Storage.Entry> exports){}
     public volatile Shelves shelves=new Shelves(List.of(),List.of());
     public volatile List<Storage.Entry> filtered=List.of();
@@ -117,6 +131,8 @@ public final class Library implements AutoCloseable {
             long used=files.stream().mapToLong(Storage.Entry::bytes).sum();
             try{media=Catalog.collect(files,shots(cfg),exports(cfg));}
             catch(IOException e){media=files;notice.accept("Media folders · "+e.getMessage());}
+            try{scanAudio();}
+            catch(IOException failure){editorMedia=media;notice.accept("Audio folder · "+failure.getMessage());}
             // Build home collections during the directory scan, never in a render callback.
             Path destination=exports(cfg);
             refreshFavorites();
@@ -144,7 +160,7 @@ public final class Library implements AutoCloseable {
     public void loadProject(String name,Consumer<dev.vclip.edit.Cut> ready){
         execute(()->{
             var cut=projects().read(name);
-            dev.vclip.edit.Projects.resolve(cut,media);
+            dev.vclip.edit.Projects.resolve(cut,editorMedia());
             ready.accept(cut);
         });
     }

@@ -35,18 +35,26 @@ public final class AudioHistory implements AutoCloseable {
         }
         if (cfg.mic()) start(cfg.microphone,cfg.micGain,cfg.clipDurationSeconds);
     }
+    /** Called only after the user has selected microphone capture. */
+    public static TargetDataLine openMicrophone(String device)throws LineUnavailableException{
+        TargetDataLine line;
+        if(device.isBlank())line=(TargetDataLine)AudioSystem.getLine(INPUT);
+        else{
+            var info=Arrays.stream(AudioSystem.getMixerInfo())
+                    .filter(i->i.getName().equals(device)&&AudioSystem.getMixer(i).isLineSupported(INPUT))
+                    .findFirst().orElseThrow(()->new IllegalArgumentException("Input disconnected: "+device));
+            line=(TargetDataLine)AudioSystem.getMixer(info).getLine(INPUT);
+        }
+        try{
+            line.open(FORMAT,9600);
+            line.start();
+            return line;
+        }catch(LineUnavailableException|RuntimeException error){line.close();throw error;}
+    }
     private void start(String device, int gain, int seconds) {
         try {
-            TargetDataLine line;
-            if (device.isBlank()) line = (TargetDataLine)AudioSystem.getLine(INPUT);
-            else {
-                var info = Arrays.stream(AudioSystem.getMixerInfo()).filter(i->i.getName().equals(device))
-                        .findFirst().orElseThrow(()->new IllegalArgumentException("Input disconnected: "+device));
-                line=(TargetDataLine)AudioSystem.getMixer(info).getLine(INPUT);
-            }
+            var line=openMicrophone(device);
             try {
-                line.open(FORMAT,9600);
-                line.start();
                 Track track = new Track(line,gain,seconds);
                 tracks.add(track);
                 track.thread.start();
