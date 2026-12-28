@@ -56,6 +56,29 @@ class MovieTest {
             for(var out:results)assertEquals("h264",MediaInfo.probe(tools,out).codec());
         }finally{unlock.countDown();}
     }
+    @Test void retimedInterpolationCreatesDistinctIntermediateFrames()throws Exception{
+        Assumptions.assumeTrue(Interpolation.level(tools)==2,"FFmpeg lacks motion compensation");
+        var unique=new HashSet<Integer>();
+        var profile=new MovieExport.Profile(320,180,30,3,128,false);
+        for(int mode=0;mode<=2;mode++){
+            var part=cut.parts().getFirst().adjust(Param.SPEED,50).adjust(Param.INTERPOLATION,mode);
+            var timeline=cut.replace(0,part);
+            var result=new AtomicReference<Path>();
+            try(var job=new MovieExport()){
+                job.start(tools,media,timeline,profile,root,"slow"+mode,result::set);
+                await(()->!job.running);
+                assertNotNull(result.get(),job.status);
+            }
+            var info=MediaInfo.probe(tools,result.get());
+            assertEquals(6,info.duration(),.04);assertTrue(info.audio());
+            var sample=root.resolve("motion"+mode+".raw");
+            Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-threads","1","-i",result.get().toString(),
+                    "-vf","select=eq(n\\,15)","-frames:v","1","-pix_fmt","gray","-f","rawvideo",sample.toString()),20);
+            assertEquals(320*180,Files.size(sample));
+            unique.add(Arrays.hashCode(Files.readAllBytes(sample)));
+        }
+        assertEquals(3,unique.size());
+    }
     @Test void peaksComeFromSourceAudio()throws Exception{
         var source=cut.parts().getFirst().source();
         try(var waves=new Waveforms()){

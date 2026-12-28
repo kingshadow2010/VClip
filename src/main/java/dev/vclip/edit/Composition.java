@@ -112,6 +112,8 @@ final class Composition {
                             Reverse.frames(out-in,fps)+",reverse,settb=AVTB,setpts=PTS-STARTPTS");
                     chain.add(TimeMap.video(p,in));
                 }
+                if(!still&&!single&&!p.held()&&p.value(INTERPOLATION)>0)
+                    Interpolation.add(chain,tools,p.value(INTERPOLATION),fps,duration);
                 // Animated grading needs a new time for each copy of a still.
                 boolean repeatEarly=still&&!single&&(LayerEffects.keyed(p,BRIGHTNESS)||LayerEffects.keyed(p,SATURATION));
                 if(repeatEarly)repeatFrame(chain,fps,duration);

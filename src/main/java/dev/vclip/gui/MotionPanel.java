@@ -98,8 +98,14 @@ final class MotionPanel {
             if(video(p.lane()))options.add("Freeze frames at playhead");
         }
         options.addAll(List.of("Fade in","Fade out"));
+        if(video(p.lane())&&channels(p).contains(SPEED))options.add("Frame interpolation");
         ui.choose("Timing  /  Presets replace speed points",options,"",choice->{
             switch(choice){
+                case "Frame interpolation"->{
+                    var modes=List.of("Repeat   ·   fastest","Blend   ·   soft motion","Motion compensation   ·   slow");
+                    ui.choose("Fallback   /   Blend, then repeat",modes,modes.get(p.value(INTERPOLATION)),
+                            selected->change(()->p.adjust(INTERPOLATION,modes.indexOf(selected))));
+                }
                 case "Constant speed"->ui.edit("Constant speed","50 to 200% · replaces speed curve",""+p.value(SPEED),
                     v->s.apply(s.cut().replace(s.selected,p.clear(SPEED).adjust(SPEED,Integer.parseInt(v)))));
                 case "Accelerate   50 → 200%"->change(()->p.ramp(50,200));
