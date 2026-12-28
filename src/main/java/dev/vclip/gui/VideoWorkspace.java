@@ -168,20 +168,48 @@ final class VideoWorkspace {
         var p=s.cut().output();
         width=p.width();height=p.height();fps=p.fps();rate=p.megabits();audio=p.audioK();hardware=p.hardware();codec=p.codec();
     }
+    private void queue(){
+        var jobs=s.export.items();
+        var choices=new java.util.ArrayList<String>();
+        choices.add("Add another export…");
+        for(var job:jobs)choices.add("#"+job.id()+"   "+job.state()+"   ·   "+job.name());
+        ui.choose("Export queue   /   This session",choices,"",v->{
+            int index=choices.indexOf(v)-1;
+            if(index<0){settings();return;}
+            var job=jobs.get(index);
+            var actions=switch(job.state()){
+                case Pending -> List.of("Move to front","Remove from queue","Details");
+                case Running -> List.of("Cancel export","Details");
+                default -> List.of("Details","Export again");
+            };
+            ui.choose("#"+job.id()+"   ·   "+job.state(),actions,"",a->{
+                if(a.equals("Details")){ui.details(job.name(),job.detail());return;}
+                try{
+                    switch(a){
+                        case "Move to front" -> s.export.first(job.id());
+                        case "Export again" -> s.export.retry(job.id());
+                        default -> s.export.cancel(job.id());
+                    }
+                    queue();
+                }catch(IllegalStateException full){ui.message("Export queue",full.getMessage());}
+            });
+        });
+    }
     private void settings(){
         var profile=new MovieExport.Profile(width,height,fps,rate,audio,hardware,codec);
         if(!s.cut().output().equals(profile))s.apply(s.cut().delivery(profile));
         List<String> options=List.of("Export MP4   ·   "+height+"p   ·   "+fps+" FPS",
                 "Resolution     "+width+" × "+height,"Frame rate     "+fps,"Video bitrate     "+rate+" Mbps",
                 "Audio bitrate     "+audio+" kbps","Codec     "+codec+(codec==MovieExport.Codec.H264&&hardware?" · Auto":" · Software"),
-                "Destination     "+ui.engine.settings().exportDirectory,"Quality presets");
+                "Destination     "+ui.engine.settings().exportDirectory,"Quality presets","Queue and history");
         ui.choose(codec+"  /  AAC",options,"",v->{
             switch(options.indexOf(v)){
                 case 0 -> {
                     s.player.stop();s.status="";
 
-                    s.export.start(s.tools,ui.engine.library.media,s.cut(),profile,ui.engine.library.exports(ui.engine.settings()),
-                            s.name==null?"VClip-edit":s.name,path->{ui.engine.notice("Exported · "+path.getFileName());refresh();});
+                    try{s.export.start(s.tools,ui.engine.library.media,s.cut(),profile,ui.engine.library.exports(ui.engine.settings()),
+                            s.name==null?"VClip-edit":s.name,path->{ui.engine.notice("Exported · "+path.getFileName());refresh();});}
+                    catch(IllegalStateException full){ui.message("Export queue",full.getMessage());}
                 }
                 case 1 -> ui.choose("Output size",List.of("480","720","1080","1440","2160","Custom"),""+height,choice->{
                     if(choice.equals("Custom"))ui.edit("Custom resolution","Even dimensions · 160x90 to 3840x2160",width+"x"+height,t->{
@@ -212,6 +240,7 @@ final class VideoWorkspace {
                     rate=switch(v2.split(" ")[0]){case "Compact"->4;case "Balanced"->10;case "High"->24;default->60;};
                     settings();
                 });
+                case 8 -> queue();
                 case 6 -> ui.details("Change in Storage",ui.engine.library.exports(ui.engine.settings()).toString());
             }
         });
@@ -346,7 +375,7 @@ final class VideoWorkspace {
                 tool("Extract to A1",video&&sound?()->parts("Extract audio"):null);
             }
             case Export->{
-                tool(wasRunning?"Cancel export":"Configure MP4",wasRunning?s.export::cancel:s.cut().duration()>0?this::settings:null);
+                tool(wasRunning?"Export queue":"Configure MP4",wasRunning?this::queue:s.cut().duration()>0?this::settings:null);
                 ui.text(width+"×"+height+"    /    "+fps+" FPS    /    "+rate+" Mbps",left,row+17,14,INK,true,wide);
                 ui.text(codec+"    /    AAC "+audio+" kbps",left,row+49,13,SUB,false,wide);
                 ui.text(hardware&&codec==MovieExport.Codec.H264&&ui.engine.settings().editorHardware?"Automatic encoder":"Software encoder",left,row+81,13,SUB,false,wide);
@@ -391,8 +420,8 @@ final class VideoWorkspace {
         ui.button("Save",w-331,13,76,34,false,s.writing?null:()->save(false));
         ui.button("Save as",w-248,13,89,34,false,s.writing?null:()->save(true));
         var job=s.export;
-        ui.button(job.running?"Cancel "+(int)(100*job.progress)+"%":"Export",w-151,13,131,34,true,
-                job.running?job::cancel:s.cut().duration()>0?this::settings:null);
+        ui.button(job.running?"Queue  "+(int)(100*job.progress)+"%":"Export",w-151,13,131,34,true,
+                job.running?this::queue:s.cut().duration()>0?this::settings:null);
         var p=s.part();
         inspector(w,top-95,p);
         int y=top-83;

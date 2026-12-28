@@ -45,20 +45,82 @@ public final class MovieExport implements AutoCloseable {
     public volatile boolean running;
     private Thread job;
 
-    public void start(Tools tools,List<Storage.Entry> media,Cut cut,Profile profile,Path folder,String name,Consumer<Path> done){
-        if(running)throw new IllegalStateException("Already exporting");
-        cancelled.set(false);progress=0;running=true;status="Checking footage…";
+    public enum State { Pending,Running,Completed,Failed,Cancelled }
+    public record Item(long id,String name,State state,String detail){}
+    private record Request(long id,Tools tools,List<Storage.Entry> media,Cut cut,Profile profile,
+                           Path folder,String name,Consumer<Path> done){}
+    private record Archive(Request request,Item result){}
+    // Jobs own immutable edit snapshots. One active graph per editor, with bounded retry history.
+    private final ArrayDeque<Request> pending=new ArrayDeque<>();
+    private final ArrayDeque<Archive> history=new ArrayDeque<>();
+    private Request current;
+    private long serial;
+    private boolean closed;
+
+    public synchronized List<Item> items(){
+        var items=new ArrayList<Item>();
+        if(current!=null)items.add(new Item(current.id,current.name,State.Running,status+remaining()));
+        for(var r:pending)items.add(new Item(r.id,r.name,State.Pending,r.profile.height+"p"));
+        for(var entry:history)items.add(entry.result);
+        return List.copyOf(items);
+    }
+    public synchronized boolean first(long id){
+        for(var r:pending)if(r.id==id){
+            pending.remove(r);pending.addFirst(r);return true;
+        }
+        return false;
+    }
+    private void archive(Request r,State state,String detail){
+        history.addFirst(new Archive(r,new Item(r.id,r.name,state,detail)));
+        while(history.size()>8)history.removeLast();
+    }
+    public synchronized boolean cancel(long id){
+        if(current!=null&&current.id==id){cancel();return true;}
+        for(var r:pending)if(r.id==id){
+            pending.remove(r);archive(r,State.Cancelled,"Removed from queue");return true;
+        }
+        return false;
+    }
+    public synchronized boolean retry(long id){
+        for(var a:history)if(a.result.id==id){
+            var r=a.request;
+            start(r.tools,r.media,r.cut,r.profile,r.folder,r.name,r.done);
+            return true;
+        }
+        return false;
+    }
+    public synchronized void start(Tools tools,List<Storage.Entry> media,Cut cut,Profile profile,Path folder,String name,Consumer<Path> done){
+        if(closed)throw new IllegalStateException("Export queue closed");
+        if(pending.size()>=8)throw new IllegalStateException("Eight exports waiting · finish or remove a job");
+        var r=new Request(++serial,tools,List.copyOf(media),cut,profile,folder,name,done);
+        if(current==null)dispatch(r);
+        else pending.addLast(r);
+    }
+    private void dispatch(Request r){
+        current=r;cancelled.set(false);progress=0;running=true;status="Checking footage…";
         job=Thread.ofPlatform().daemon().name("VClip movie export").start(()->{
+            State state=State.Failed;
             try{
-                Path out=render(tools,media,cut,profile,folder,name);
-                progress=1;status="Saved · "+out.getFileName();done.accept(out);
+                Path out=render(r.tools,r.media,r.cut,r.profile,r.folder,r.name);
+                progress=1;status="Saved · "+out.getFileName();state=State.Completed;
+                try{r.done.accept(out);}
+                catch(RuntimeException callback){
+                    System.getLogger("VClip").log(System.Logger.Level.WARNING,"Export notification failed",callback);
+                }
             }catch(Exception e){
-                if(cancelled.get())status="Export cancelled";
+                if(cancelled.get()){status="Export cancelled";state=State.Cancelled;}
                 else{
                     status="Export error · "+Objects.toString(e.getMessage(),e.getClass().getSimpleName());
                     System.getLogger("VClip").log(System.Logger.Level.WARNING,status,e);
                 }
-            }finally{running=false;}
+            }finally{
+                synchronized(this){
+                    archive(r,state,status);
+                    current=null;job=null;
+                    if(!closed&&!pending.isEmpty())dispatch(pending.removeFirst());
+                    else running=false;
+                }
+            }
         });
     }
     private void check()throws InterruptedException{
@@ -152,7 +214,7 @@ public final class MovieExport implements AutoCloseable {
             }
         }
     }
-    public void cancel(){
+    public synchronized void cancel(){
         cancelled.set(true);
         var plan=delivery;
         if(plan!=null)plan.abort();
@@ -160,5 +222,9 @@ public final class MovieExport implements AutoCloseable {
         if(child!=null)child.toHandle().destroyForcibly();
         else if(job!=null)job.interrupt();
     }
-    public void close(){if(running)cancel();}
+    public synchronized void close(){
+        closed=true;
+        while(!pending.isEmpty())archive(pending.removeFirst(),State.Cancelled,"Editor closed");
+        if(running)cancel();
+    }
 }

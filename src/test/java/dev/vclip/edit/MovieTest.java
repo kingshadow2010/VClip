@@ -27,6 +27,35 @@ class MovieTest {
         media=List.of(entry);
         cut=Cut.start(Source.from(entry,MediaInfo.probe(tools,source)),30);
     }
+    @Test void queueSerializesRetriesAndKeepsDistinctFiles()throws Exception{
+        var first=new java.util.concurrent.CountDownLatch(1);
+        var unlock=new java.util.concurrent.CountDownLatch(1);
+        var results=new java.util.concurrent.CopyOnWriteArrayList<Path>();
+        var profile=new MovieExport.Profile(160,90,30,1,96,false);
+        try(var jobs=new MovieExport()){
+            jobs.start(tools,media,cut,profile,root,"same",out->{
+                results.add(out);first.countDown();
+                try{unlock.await(30,java.util.concurrent.TimeUnit.SECONDS);}
+                catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+            });
+            assertTrue(first.await(45,java.util.concurrent.TimeUnit.SECONDS),jobs.status);
+            for(String name:List.of("second","third","same"))
+                jobs.start(tools,media,cut,profile,root,name,results::add);
+            assertTrue(jobs.first(3));
+            assertEquals(3,jobs.items().get(1).id());
+            assertTrue(jobs.cancel(4));
+            assertTrue(jobs.retry(4));
+            unlock.countDown();
+            long deadline=System.nanoTime()+90_000_000_000L;
+            while(jobs.running&&System.nanoTime()<deadline)Thread.sleep(30);
+            assertFalse(jobs.running);
+            assertEquals(4,results.stream().distinct().count(),jobs.items().toString());
+            assertTrue(results.get(1).getFileName().toString().startsWith("third"));
+            assertTrue(results.get(2).getFileName().toString().startsWith("second"));
+            assertEquals(1,jobs.items().stream().filter(j->j.state()==MovieExport.State.Cancelled).count());
+            for(var out:results)assertEquals("h264",MediaInfo.probe(tools,out).codec());
+        }finally{unlock.countDown();}
+    }
     @Test void peaksComeFromSourceAudio()throws Exception{
         var source=cut.parts().getFirst().source();
         try(var waves=new Waveforms()){
