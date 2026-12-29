@@ -201,11 +201,17 @@ class WorkspaceTest {
                 canvas=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
                 capture("grade-small");
                 canvas=new BufferedImage(1280,720,BufferedImage.TYPE_INT_ARGB);
-                click(700,75);click(85,244);click(1020,159);assertNotNull(ui.modal);
+                click(700,75);click(85,207);click(1020,159);assertNotNull(ui.modal);
                 click(640,378);
                 assertEquals(2,s.part().value(dev.vclip.edit.Cut.Param.MASK));
                 await(()->!s.player.loading);
                 capture("mask-layer");
+                click(85,294);click(1020,159);assertNotNull(ui.modal);
+                click(640,378);
+                assertEquals(2,s.part().value(dev.vclip.edit.Cut.Param.MASK_B));
+                ui.history(true);
+                assertEquals(0,s.part().value(dev.vclip.edit.Cut.Param.MASK_B));
+                click(85,207);
                 canvas=new BufferedImage(960,600,BufferedImage.TYPE_INT_ARGB);
                 capture("mask-narrow");
                 click(815,120);assertNotNull(ui.modal);ui.escape();

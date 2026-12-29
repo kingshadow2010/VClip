@@ -383,6 +383,48 @@ class MovieTest {
             Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-i",done.get().toString(),"-f","null","-"),20);
         }
     }
+    @Test void twoMaskCoverageSurvivesReopenSeekAndBurnIn()throws Exception{
+        var image=new java.awt.image.BufferedImage(320,180,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var draw=image.createGraphics();
+        try{draw.setColor(java.awt.Color.WHITE);draw.fillRect(0,0,320,180);}finally{draw.dispose();}
+        var entry=Catalog.inspect(dev.vclip.media.Pictures.save(image,root,"mask field",0));
+        media=List.of(entry);
+        var source=Source.from(entry,new MediaInfo("image",320,180,0,false,0));
+        var part=new Part(source,0,0,0,SECOND,Map.of(Param.MASK,1,Param.MASK_X,-15,Param.MASK_W,50,
+                Param.MASK_B,2,Param.B_W,50,Param.B_FEATHER,8))
+                .key(Param.B_X,0,10,Curve.Linear).key(Param.B_X,SECOND-1,20,Curve.Linear);
+        var profile=new MovieExport.Profile(320,180,30,2,128,false);
+        var store=new Projects(root);
+        for(int mode=0;mode<3;mode++){
+            var edit=new Cut(1,30,cut.tracks(),List.of(part.adjust(Param.MASK_MIX,mode)),List.of(),profile);
+            store.write(Projects.RECOVERY,edit,true);
+            var restored=store.read(Projects.RECOVERY);
+            assertEquals(edit,restored);
+            try(var player=new Monitor();var job=new MovieExport()){
+                var error=new AtomicReference<String>();
+                player.request(tools,media,restored,SECOND/2,320,false,error::set);
+                await(()->!player.loading);
+                assertNull(error.get());assertNotNull(player.frame);
+                checkCoverage(player.frame.image(),mode);
+                var out=new AtomicReference<Path>();
+                job.start(tools,media,restored,profile,root,"matte "+mode,out::set);
+                await(()->!job.running);
+                assertNotNull(out.get(),job.status);
+                Path file=root.resolve("decoded"+mode+".png");
+                Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-ss","0.5","-i",out.get().toString(),
+                        "-frames:v","1","-threads","1",file.toString()),20);
+                checkCoverage(javax.imageio.ImageIO.read(file.toFile()),mode);
+            }
+        }
+    }
+    private static void checkCoverage(java.awt.image.BufferedImage image,int mode){
+        int[] x={8,80,160,240};
+        boolean[] expected={false,mode!=0,mode!=2,mode==1};
+        for(int i=0;i<x.length;i++){
+            int value=image.getRGB(x[i],90)&255;
+            assertTrue(expected[i]?value>225:value<30,"Mode "+mode+" x="+x[i]+" measured="+value);
+        }
+    }
     @Test void pictureLayerPreservesTransparencyOnSeekAndExport()throws Exception{
         var image=new java.awt.image.BufferedImage(320,180,java.awt.image.BufferedImage.TYPE_INT_ARGB);
         var g=image.createGraphics();

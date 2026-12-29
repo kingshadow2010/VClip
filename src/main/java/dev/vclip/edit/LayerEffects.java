@@ -46,26 +46,49 @@ public final class LayerEffects {
     private static String at(Part p,Param key){
         return "("+animated(p,key,p.start()).replaceAll("\\bt\\b","T")+")";
     }
-    private static String shape(Part p){
-        double a=Math.toRadians(p.value(ANGLE));
-        String x="(X/W-0.5-"+at(p,MASK_X)+")",y="(Y/H-0.5-"+at(p,MASK_Y)+")";
+    public static final List<String> MASK_MODES=List.of("Intersect", "Union", "Subtract B");
+    private record Mask(Param kind, Param xOffset, Param yOffset, Param width, Param height,
+                        Param angle, Param feather, Param expand, Param invert,
+                        Param topLeft, Param topRight, Param bottomLeft, Param bottomRight) {}
+    private static final Mask FIRST=new Mask(MASK,MASK_X,MASK_Y,MASK_W,MASK_H,ANGLE,FEATHER,EXPAND,
+            INVERT,TOP_LEFT,TOP_RIGHT,LOWER_LEFT,LOWER_RIGHT);
+    private static final Mask SECONDARY=new Mask(MASK_B,B_X,B_Y,B_W,B_H,B_ANGLE,B_FEATHER,B_EXPAND,
+            B_INVERT,B_TOP_LEFT,B_TOP_RIGHT,B_LOWER_LEFT,B_LOWER_RIGHT);
+
+    // Each expression computes coverage in layer space, independent of source alpha.
+    // Apply source alpha and opacity once, after combining the two coverages.
+    private static String masks(Part p){
+        if(p.value(MASK)==0)return shape(p,SECONDARY);
+        String a=shape(p,FIRST);
+        if(p.value(MASK_B)==0)return a;
+        String b=shape(p,SECONDARY);
+        return switch(p.value(MASK_MIX)){
+            case 0->"min("+a+","+b+")";
+            case 1->"max("+a+","+b+")";
+            case 2->"("+a+"*(1-"+b+"))";
+            default->throw new IllegalArgumentException("Unknown mask combination");
+        };
+    }
+    private static String shape(Part p, Mask mask){
+        double a=Math.toRadians(p.value(mask.angle));
+        String x="(X/W-0.5-"+at(p,mask.xOffset)+")",y="(Y/H-0.5-"+at(p,mask.yOffset)+")";
         // Coordinates are fractions of layer width/height. Rotate in pixel space.
-        String u="(("+x+"*"+Math.cos(a)+"+"+y+"*H/W*"+Math.sin(a)+")*2/"+at(p,MASK_W)+")";
-        String v="(("+y+"*"+Math.cos(a)+"-"+x+"*W/H*"+Math.sin(a)+")*2/"+at(p,MASK_H)+")";
-        String distance=switch(p.value(MASK)){
+        String u="(("+x+"*"+Math.cos(a)+"+"+y+"*H/W*"+Math.sin(a)+")*2/"+at(p,mask.width)+")";
+        String v="(("+y+"*"+Math.cos(a)+"-"+x+"*W/H*"+Math.sin(a)+")*2/"+at(p,mask.height)+")";
+        String distance=switch(p.value(mask.kind)){
             case 1->"max(abs(ld(0)),abs(ld(1)))";
             case 2->"hypot(ld(0),ld(1))";
             case 3->"abs(ld(0))+abs(ld(1))";
             case 4->{
                 // Interpolate independent left and right edges from top to bottom.
-                String left=edge(p,TOP_LEFT,LOWER_LEFT),right=edge(p,TOP_RIGHT,LOWER_RIGHT);
+                String left=edge(p,mask.topLeft,mask.bottomLeft),right=edge(p,mask.topRight,mask.bottomRight);
                 yield "max(abs(ld(1)),1+max("+left+"-ld(0),ld(0)-"+right+"))";
             }
             default->throw new IllegalArgumentException("Unknown mask");
         };
-        String margin="("+(1+p.value(EXPAND)/100.)+"-("+distance+"))";
-        String alpha=p.value(FEATHER)==0?"gt("+margin+",0)":"clip(0.5+"+margin+"/"+factor(p,FEATHER)+",0,1)";
-        return "(st(0,"+u+");st(1,"+v+");"+(p.value(INVERT)==0?"":"1-")+alpha+")";
+        String margin="("+(1+p.value(mask.expand)/100.)+"-("+distance+"))";
+        String alpha=p.value(mask.feather)==0?"gt("+margin+",0)":"clip(0.5+"+margin+"/"+factor(p,mask.feather)+",0,1)";
+        return "(st(0,"+u+");st(1,"+v+");"+(p.value(mask.invert)==0?"":"1-")+alpha+")";
     }
     private static String edge(Part p,Param top,Param bottom){
         return "("+((p.value(top)+p.value(bottom)-100)/100.)+"+ld(1)*"+((p.value(bottom)-p.value(top))/100.)+")";
@@ -80,7 +103,7 @@ public final class LayerEffects {
     }
     static void matte(Part p,List<String> out,int i){
         var factors=new ArrayList<String>();
-        if(p.value(MASK)!=0)factors.add(shape(p));
+        if(p.value(MASK)!=0||p.value(MASK_B)!=0)factors.add(masks(p));
         if(keyed(p,OPACITY))factors.add(at(p,OPACITY));
         for(boolean in:new boolean[]{true,false}){
             if(ticks(p,in)==0||p.value(in?ENTRANCE:EXIT)!=2)continue;

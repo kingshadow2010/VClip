@@ -31,7 +31,7 @@ final class MotionPanel {
     private List<Param> channels(Part p){
         var out=new ArrayList<Param>();
         if(!p.held()&&!Catalog.still(Path.of(p.source().path())))out.add(SPEED);
-        if(video(p.lane()))out.addAll(List.of(X,Y,SCALE,ROTATION,OPACITY,MASK_X,MASK_Y,MASK_W,MASK_H,BRIGHTNESS,SATURATION,SHAKE));
+        if(video(p.lane()))out.addAll(List.of(X,Y,SCALE,ROTATION,OPACITY,MASK_X,MASK_Y,MASK_W,MASK_H,B_X,B_Y,B_W,B_H,BRIGHTNESS,SATURATION,SHAKE));
         if(p.source().audio())out.add(VOLUME);
         return out;
     }

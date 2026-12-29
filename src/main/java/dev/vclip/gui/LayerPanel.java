@@ -19,6 +19,9 @@ final class LayerPanel {
         Stack("Blend & key","Overview","Set range above 0 to remove color",BLEND,KEY_RGB,KEY_RANGE,KEY_SOFT),
         Shape("Mask","Recording","Choose a shape to reveal the layer",MASK,MASK_W,MASK_H,ANGLE),
         Center("Mask position","Settings","Offset and soften the mask",MASK_X,MASK_Y,FEATHER,EXPAND),
+        ShapeB("Mask B","Recording","Second shape, independent of the first",MASK_B,B_W,B_H,B_ANGLE),
+        CenterB("Mask B position","Settings","Offset and soften the second mask",B_X,B_Y,B_FEATHER,B_EXPAND),
+        CornersB("Trapezoid B","edit","Independent corners for shape B",B_TOP_LEFT,B_TOP_RIGHT,B_LOWER_LEFT,B_LOWER_RIGHT),
         Corners("Trapezoid","edit","Horizontal corners in the mask box",TOP_LEFT,TOP_RIGHT,LOWER_LEFT,LOWER_RIGHT);
         final String title,icon,hint;
         final List<Param> keys;
@@ -27,7 +30,7 @@ final class LayerPanel {
         }
     }
     private static final List<Bank> EFFECTS=List.of(Bank.Focus,Bank.Finish,Bank.Lens,Bank.Edges);
-    private static final List<Bank> LAYERS=List.of(Bank.Place,Bank.Stack,Bank.Shape,Bank.Center,Bank.Corners,Bank.Edges);
+    private static final List<Bank> LAYERS=List.of(Bank.Place,Bank.Stack,Bank.Shape,Bank.Center,Bank.Corners,Bank.ShapeB,Bank.CenterB,Bank.CornersB,Bank.Edges);
     private final Studio ui;
     private final VideoSession session;
     private final InspectorSliders sliders;
@@ -51,7 +54,8 @@ final class LayerPanel {
         for(var b:banks){
             boolean active=b==(composite?layer:effect);
             boolean changed=p!=null&&(b.keys.stream().anyMatch(k->p.value(k)!=k.initial)
-                    ||p.keys().stream().anyMatch(k->b.keys.contains(k.param()))||b==Bank.Shape&&p.value(INVERT)>0);
+                    ||p.keys().stream().anyMatch(k->b.keys.contains(k.param()))||b==Bank.Shape&&p.value(INVERT)>0
+                    ||b==Bank.CenterB&&p.value(B_INVERT)>0||b==Bank.ShapeB&&p.value(MASK_MIX)!=0);
             boolean hot=ui.hit(24,y,width-16,step-2,b.hint,()->set(composite,b));
             if(active||hot)ui.round(24,y,width-16,step-2,7,active?FIELD:LINE);
             int cy=y+step/2-1;
@@ -70,11 +74,11 @@ final class LayerPanel {
     }
     private static String label(Param key){
         return switch(key){
-            case MASK_W->"Width %";case MASK_H->"Height %";case ANGLE->"Rotation °";
+            case MASK_W,B_W->"Width %";case MASK_H,B_H->"Height %";case ANGLE,B_ANGLE->"Rotation °";
             case FADE_IN->"In · ms";case FADE_OUT->"Out · ms";
             case KEY_SOFT->"Softness";case KEY_RANGE->"Range";case MASK_X->"Mask X";case MASK_Y->"Mask Y";
             case RGB_SHIFT->"RGB shift";case PIXEL_SIZE->"Pixelate";case DISTORTION->"Distortion";
-            case LOWER_LEFT->"Bottom left";case LOWER_RIGHT->"Bottom right";
+            case LOWER_LEFT,B_LOWER_LEFT->"Bottom left";case LOWER_RIGHT,B_LOWER_RIGHT->"Bottom right";
             default->{
                 String n=key.name().replace('_',' ').toLowerCase(Locale.ROOT);
                 yield Character.toUpperCase(n.charAt(0))+n.substring(1);
@@ -84,7 +88,7 @@ final class LayerPanel {
     private void control(Part p,Param k,int x,int y,int w,int h){
         int v=p.value(k);
         List<String> choices=switch(k){
-            case MASK->LayerEffects.SHAPES;
+            case MASK,MASK_B->LayerEffects.SHAPES;
             case ENTRANCE,EXIT->LayerEffects.EDGES;
             case BLEND->LayerEffects.MODES;
             default->List.of();
@@ -155,6 +159,12 @@ final class LayerPanel {
             case Edges->ui.button("Presets",x,bottom-35,half,27,false,()->presets(p));
             case Shape->ui.button(p.value(INVERT)==0?"Invert":"Inverted",x,bottom-35,half,27,p.value(INVERT)!=0,
                     ()->commit(p,p.adjust(INVERT,1-p.value(INVERT))));
+            case ShapeB->ui.button(LayerEffects.MASK_MODES.get(p.value(MASK_MIX)),x,bottom-35,half,27,false,()->
+                    ui.choose("Combine masks A and B",LayerEffects.MASK_MODES,LayerEffects.MASK_MODES.get(p.value(MASK_MIX)),
+                            name->commit(p,p.adjust(MASK_MIX,LayerEffects.MASK_MODES.indexOf(name)))));
+            case CenterB->ui.button(p.value(B_INVERT)==0?"Invert B":"Inverted B",x,bottom-35,half,27,p.value(B_INVERT)!=0,
+                    ()->commit(p,p.adjust(B_INVERT,1-p.value(B_INVERT))));
+            case CornersB->ui.button("Use shape",x,bottom-35,half,27,false,p.value(MASK_B)==4?null:()->commit(p,p.adjust(MASK_B,4)));
             case Place,Center->ui.button("Keyframes",x,bottom-35,half,27,false,p.held()?null:()->animate.accept(p));
             case Corners->ui.button("Use shape",x,bottom-35,half,27,false,p.value(MASK)==4?null:()->commit(p,p.adjust(MASK,4)));
             default->ui.button("Add layer",x,bottom-35,half,27,false,add);
@@ -163,6 +173,8 @@ final class LayerPanel {
             Part next=p;
             for(var k:bank.keys)next=next.adjust(k,k.initial).clear(k);
             if(bank==Bank.Shape)next=next.adjust(INVERT,0);
+            if(bank==Bank.ShapeB)next=next.adjust(MASK_MIX,0);
+            if(bank==Bank.CenterB)next=next.adjust(B_INVERT,0);
             commit(p,next);
         });
     }
