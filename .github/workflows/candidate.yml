@@ -1,0 +1,92 @@
+name: VClip candidate checks
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, 'studio/2.0']
+  push:
+    branches: ['studio/2.0']
+    tags: ['v2.0.0']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        mc: ['1.21', '1.21.11', '26.1', '26.2', '26.3', '26.4']
+    env:
+      MC: ${{ matrix.mc }}
+      VERSION: '2.0.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Check integrity settings
+        run: |
+          grep -Eq '^distributionSha256Sum=[0-9a-f]{64}$' gradle/wrapper/gradle-wrapper.properties
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$VERSION"
+            test -s gradle/verification-metadata.xml
+          else
+            echo 'VERSION=2.0.0-dev.1' >> "$GITHUB_ENV"
+          fi
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg unzip
+          ffmpeg -version
+          ffprobe -version
+      - name: Run timing tests and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s src/bench -p test_verify_outputs.py
+          export VCLIP_TEST_FFMPEG="$(command -v ffmpeg)"
+          export VCLIP_EDIT_FFMPEG="$VCLIP_TEST_FFMPEG"
+          bash ./gradlew --no-daemon --dependency-verification strict --stacktrace \
+            -Pmc="$MC" clean build 2>&1 | tee "build-$MC.log"
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          files = glob.glob("build/" + os.environ["MC"] + "/test-results/test/TEST-*.xml")
+          cases = [case for f in files for case in ET.parse(f).iter("testcase")]
+          skipped = sum(c.find("skipped") is not None for c in cases)
+          print(f"JUnit cases: {len(cases)}, skipped: {skipped}")
+          if len(cases) == skipped:
+              raise SystemExit("No JUnit tests executed")
+          PY
+      - name: Validate external-tools JAR
+        shell: bash
+        run: |
+          set -eu
+          jar="build/$MC/libs/vclip-mc$MC-$VERSION.jar"
+          test -s "$jar"
+          args=()
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then args+=(--development); fi
+          node ci/check-jar.mjs "$MC" "$VERSION" "$jar" "${args[@]}"
+          mkdir -p candidate
+          name="VClip-$VERSION-MC$MC.jar"
+          cp "$jar" "candidate/$name"
+          (cd candidate && sha256sum "$name" > "$name.sha256" && sha256sum -c "$name.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: diagnostics-${{ matrix.mc }}
+          path: |
+            build-*.log
+            build/${{ matrix.mc }}/test-results/test/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-${{ matrix.mc }}
+          path: candidate/
+          if-no-files-found: error
