@@ -1,0 +1,66 @@
+name: Packaged Fabric client
+on:
+  workflow_dispatch:
+  push:
+    branches: ['studio/2.0']
+    paths:
+      - '.github/workflows/client.yml'
+      - 'src/client/**'
+      - 'src/bench/java/**'
+      - 'src/trial/**'
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      VCLIP_TEST_FFMPEG: /usr/bin/ffmpeg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Install software rendering and media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-utils ffmpeg libopenal1
+      - name: Start a disposable Minecraft 1.21.11 world
+        env:
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          set -eo pipefail
+          mkdir -p run/bench
+          printf 'onboardAccessibility:false\nshowAutosaveIndicator:false\n' > run/bench/options.txt
+          xvfb-run -a -s '-screen 0 2560x1440x24' bash -ec '
+            glxinfo -B
+            bash gradlew --no-daemon -PpackagedTrial -PfreshTrial verifyPackagedClient
+          ' 2>&1 | tee client.log
+      - name: Verify key registration, screenshot, replay and dashboard
+        run: |
+          set -euo pipefail
+          grep 'VCLIP_KEYS .*conflict=false' client.log
+          test -n "$(find run/bench/screenshots/vclip -name '*.png' -size +1k -print -quit)"
+          test "$(find run/bench/screenshots -name 'dashboard-*.png' -size +1k | wc -l)" -ge 8
+          shopt -s nullglob
+          clips=(run/bench/clips/*.mp4)
+          test "${#clips[@]}" -eq 2
+          for clip in "${clips[@]}"; do
+            ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,duration "$clip"
+            test "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$clip")" = h264
+            ffmpeg -v error -xerror -i "$clip" -map 0:v:0 -f null -
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: software-renderer-trial
+          retention-days: 7
+          path: |
+            run/bench/screenshots/**/*.png
+            run/bench/clips/*.mp4
+            client.log

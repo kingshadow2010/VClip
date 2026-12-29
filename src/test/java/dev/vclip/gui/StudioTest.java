@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class StudioTest {
     @TempDir Path root;
     private Studio ui;
+    private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
     private BufferedImage image=new BufferedImage(1280,720,BufferedImage.TYPE_INT_ARGB);
     private void render(){
         var g=image.createGraphics();
@@ -105,7 +106,7 @@ class StudioTest {
             assertTrue(ui.draft.mic());
             type(277,"75");
             assertEquals(75,ui.draft.micGain);
-            click(1100,147);click(610,315);
+            click(1100,147);click(610,WINDOWS ? 315 : 359);
             assertEquals("off",ui.draft.audioMode);
             page(4);type(212,"3");
             assertEquals(3,ui.draft.threads);
@@ -200,10 +201,16 @@ class StudioTest {
             assertEquals("custom",ui.draft.resolution);
             click(1100,340);ui.input("1024");ui.submit();
             assertEquals(1024,ui.draft.customWidth);
-            page(3);click(1100,150);click(610,446);
-            assertEquals("desktop_mic",ui.draft.audioMode);
+            page(3);click(1100,150);
+            if(WINDOWS){
+                click(610,446);
+                assertEquals("desktop_mic",ui.draft.audioMode);
+            }else{
+                click(610,400);
+                assertEquals("mic",ui.draft.audioMode);
+            }
             click(1100,150);click(610,359);
-            assertEquals("desktop",ui.draft.audioMode);
+            assertEquals(WINDOWS ? "desktop" : "off",ui.draft.audioMode);
             assertFalse(ui.draft.mic());
             ui.draft.validate();
             page(4);click(1100,146);ui.input("128");ui.submit();

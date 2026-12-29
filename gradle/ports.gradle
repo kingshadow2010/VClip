@@ -28,13 +28,17 @@ def adapt = tasks.register('adaptClient') {
                     code = file('gradle/ports/legacy/StudioTexture.java').getText('UTF-8')
                     if (patch >= 2) {
                         edit('import net.minecraft.client.Minecraft;', 'import net.minecraft.client.Minecraft;\nimport net.minecraft.client.renderer.RenderType;')
-                        edit('graphics.blit(id,', 'graphics.blit(RenderType::guiTextured, id,')
-                        edit('image.setPixelRGBA(', 'image.setPixelABGR(')
+                        edit('graphics.blit(id, x, y, w, h, 0f, 0f,', 'graphics.blit(RenderType::guiTextured, id, x, y, 0f, 0f, w, h,')
+                        edit('image.setPixelRGBA(x, y, data[i++]);', '{ int p = data[i++]; image.setPixel(x, y, (p & 0xff00ff00) | ((p & 255) << 16) | ((p >>> 16) & 255)); }')
                     }
                 } else if (target == '26.4') {
                     code = file('gradle/ports/26.4/StudioTexture.java').getText('UTF-8')
                 } else if (legacy) {
                     edit('Identifier', 'ResourceLocation')
+                    if (patch == 5) {
+                        edit('renderer.RenderPipelines;', 'renderer.RenderType;')
+                        edit('RenderPipelines.GUI_TEXTURED', 'RenderType::guiTextured')
+                    }
                 } else {
                     edit('GuiGraphics', 'GuiGraphicsExtractor')
                 }
@@ -125,7 +129,10 @@ def adapt = tasks.register('adaptClient') {
                 if (screen) {
                     edit('graphics.drawString(', 'graphics.text(')
                     edit('void render(', 'void extractRenderState(')
-                    if (surfaces) edit('minecraft.setScreen(', 'minecraft.gui.setScreen(')
+                    if (surfaces) {
+                        edit('minecraft.setScreen(', 'minecraft.gui.setScreen(')
+                        edit('minecraft.screen', 'minecraft.gui.screen()')
+                    }
                     if (sdl) {
                         edit('org.lwjgl.glfw.GLFW.*','com.mojang.blaze3d.platform.InputConstants.*')
                         edit('GLFW_', '')

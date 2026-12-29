@@ -126,7 +126,7 @@ test {
     inputs.property 'displayTest', providers.environmentVariable('VCLIP_TEST_DISPLAY').orElse('')
     inputs.property 'windowTest', providers.environmentVariable('VCLIP_TEST_WINDOW').orElse('')
     maxHeapSize = '384m'
-    testLogging { events 'passed', 'skipped', 'failed'; showStandardStreams = true }
+    testLogging { exceptionFormat = 'full'; events 'passed', 'skipped', 'failed'; showStandardStreams = true }
 }
 
 // Build the small external-tools JAR as usual, plus a self-contained Windows variant.
@@ -173,6 +173,7 @@ if (project.hasProperty('packagedTrial')) {
     if (mc != '1.21.11' || project.hasProperty('bench')) {
         throw new GradleException('Use -PpackagedTrial alone with the default Minecraft target')
     }
+    def fresh = project.hasProperty('freshTrial')
     def world = file('run/bench/saves/VClip-benchmark/level.dat')
     def trial = sourceSets.create('trial') {
         java.srcDirs 'src/bench/java', 'src/bench/shared'
@@ -199,10 +200,13 @@ if (project.hasProperty('packagedTrial')) {
         useXVFB = false
         mods.from(mapped)
         programArgs.addAll('--width','1280','--height','720')
-        jvmArgs.addAll('-Xmx960m','-Xms192m','-XX:+UseSerialGC','-XX:ActiveProcessorCount=4','-Dvclip.matched=true')
+        jvmArgs.addAll('-Xmx960m','-Xms192m','-XX:+UseSerialGC','-XX:ActiveProcessorCount=4')
+        if (fresh) jvmArgs.add('-Dvclip.softwareBench=true')
+        else jvmArgs.add('-Dvclip.matched=true')
         if (project.hasProperty('capturePass')) jvmArgs.add('-Dvclip.capturePass=true')
         doFirst {
-            if (!world.isFile()) throw new GradleException('Missing isolated benchmark world')
+            if (fresh && world.exists()) throw new GradleException('A fresh trial needs an empty benchmark directory')
+            if (!fresh && !world.isFile()) throw new GradleException('Missing isolated benchmark world')
         }
     }
 }
