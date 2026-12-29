@@ -36,7 +36,8 @@ public final class Dashboard extends Screen {
     private java.util.concurrent.CompletableFuture<BufferedImage> opening;
     private long openingAt;
     private boolean ready;
-    public boolean ready(){return ready;}
+    private final HomeRefresh refresh = new HomeRefresh();
+    public boolean ready(){return ready && !refresh.busy();}
     private boolean takingShot;
     // First use of Java2D, font fallback and the icon paths can take a second.
     // Prime an isolated view without library scans, decoder or GL access.
@@ -76,10 +77,11 @@ public final class Dashboard extends Screen {
     }
     public boolean recordingAllowed(){return ui.engine.settings().recordEditor;}
     @Override public boolean isPauseScreen(){return false;}
-    @Override public void onClose(){if(ready)ui.escape();else super.onClose();}
+    @Override public void onClose(){if(ready())ui.escape();else super.onClose();}
     @Override public void removed(){
         // An abandoned first paint owns only heap objects and an unedited Home page.
-        if(ready)ui.dispose();
+        if(ready())ui.dispose();
+        refresh.close();
         releaseTexture();
     }
     private void releaseVideo(){
@@ -175,6 +177,29 @@ public final class Dashboard extends Screen {
         if(pw<=0 || ph<=0)return;
         double ratio=Math.min(1,Math.min(3840./pw,2160./ph));
         int tw=Math.max(1,(int)Math.round(pw*ratio)),th=Math.max(1,(int)Math.round(ph*ratio));
+        if(refresh.busy()){
+            // Continue showing the previous texture until both its replacement and the
+            // matching hit map are ready. No Minecraft objects enter the painter.
+            if(!refresh.finished()){
+                blit(graphics,pw,ph,image.getWidth(),image.getHeight());
+                return;
+            }
+            try{
+                long start=System.nanoTime();
+                int[] data=refresh.take();
+                pixels.clear().put(data);
+                texture.upload();
+                long done=System.nanoTime();
+                next=done+(ui.engine.live()==null?500000000L:250000000L);
+                nextHover=done+33333333L;
+                if(TRACE)System.out.printf("DASH_REFRESH %d %d%n",start-refresh.started(),done-start);
+            }catch(java.util.concurrent.CompletionException failure){
+                System.getLogger("VClip").log(System.Logger.Level.ERROR,"Background Home refresh failed",failure);
+                next=0;
+            }
+            refresh.deliver();
+            if(minecraft.screen!=this)return;
+        }
         boolean initial=!ready;
         if(initial&&!prepare(tw,th,mouseX,mouseY)){
             graphics.fill(0,0,width,height,0xff101215);
@@ -207,8 +232,17 @@ public final class Dashboard extends Screen {
         if(ui.movie!=null){ui.movie.externalMonitor=true;ui.movie.syncClock();}
         long now=System.nanoTime();
         if(!initial && ((now>=next && (next==0 || ui.movie==null || !ui.movie.idle())) || ui.changed() || (now>=nextHover && (ui.redraw() || px!=lastX || py!=lastY)))){
+            String key=keys.save.getTranslatedKeyMessage().getString();
+            if(next!=0 && ui.movie==null && ui.photo==null && ui.page==0 && refresh.allowed()){
+                BufferedImage target=image;
+                int w=logicalWidth,h=logicalHeight;
+                lastX=px;lastY=py;
+                refresh.start(()->paint(ui,target,w,h,px,py,key));
+                blit(graphics,pw,ph,tw,th);
+                return;
+            }
             long paint=System.nanoTime();
-            int[] data=paint(ui,image,logicalWidth,logicalHeight,px,py,keys.save.getTranslatedKeyMessage().getString());
+            int[] data=paint(ui,image,logicalWidth,logicalHeight,px,py,key);
             long copy=System.nanoTime();
             pixels.clear().put(data);
             long upload=System.nanoTime();
@@ -221,40 +255,50 @@ public final class Dashboard extends Screen {
             nextHover=now+33333333L;
             lastX=px;lastY=py;
         }
+        blit(graphics,pw,ph,tw,th);
+    }
+    private void blit(GuiGraphics graphics,int pw,int ph,int tw,int th){
+        var win=minecraft.getWindow();
         // GuiRenderer projects against physical size / GUI scale, while Screen dimensions
         // round up. Cancel that rounding for both the dashboard and the monitor overlay.
         var pose=graphics.pose();
         pose.pushMatrix();
         pose.scale(Surface.projection(pw,width,win.getGuiScale()),Surface.projection(ph,height,win.getGuiScale()));
         graphics.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height,tw,th,tw,th);
-        if(ui.movie!=null&&ui.movie.overlay())blitVideo(graphics,ui.movie);
+        if(!refresh.busy()&&ui.movie!=null&&ui.movie.overlay())blitVideo(graphics,ui.movie);
         else if(program!=null){releaseVideo();next=0;}
         pose.popMatrix();
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){
         if(!ready){return true;}
+        if(refresh.defer(()->mouseClicked(e,doubleClick)))return true;
         if(e.button()==1)ui.context(x(e.x()),y(e.y()));
         if(e.button()==0)ui.click(x(e.x()),y(e.y()));
         return true;
     }
     @Override public boolean mouseDragged(MouseButtonEvent e,double dx,double dy){
         if(!ready){return true;}
+        if(refresh.defer(()->mouseDragged(e,dx,dy)))return true;
         ui.drag(x(e.x()),y(e.y()));return true;
     }
     @Override public boolean mouseReleased(MouseButtonEvent e){
         if(!ready){return true;}
+        if(refresh.defer(()->mouseReleased(e)))return true;
         ui.release(x(e.x()),y(e.y()));return true;
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
         if(!ready){return true;}
+        if(refresh.defer(()->mouseScrolled(mx,my,horizontal,vertical)))return true;
         if(vertical!=0)ui.wheel(vertical);return true;
     }
     @Override public boolean charTyped(CharacterEvent event){
         if(!ready){return true;}
+        if(refresh.defer(()->charTyped(event)))return true;
         ui.input(event.codepointAsString());return true;
     }
     @Override public boolean keyPressed(KeyEvent e){
         if(!ready){if(e.key()==GLFW_KEY_ESCAPE)super.onClose();return true;}
+        if(refresh.defer(()->keyPressed(e)))return true;
         boolean ctrl=(e.modifiers()&(GLFW_MOD_CONTROL|GLFW_MOD_SUPER))!=0;
         String action=switch(e.key()){
             case GLFW_KEY_SPACE->"Play";

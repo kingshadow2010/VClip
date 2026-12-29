@@ -7,6 +7,7 @@ import dev.vclip.storage.Catalog;
 /** Test-only driver for the isolated benchmark instance. */
 public final class EditorTrial {
     public static int step(Minecraft mc,Dashboard screen,double t,int stage){
+        if(!screen.ready())return stage;
         Studio ui;
         try{
             var field=Dashboard.class.getDeclaredField("ui");
