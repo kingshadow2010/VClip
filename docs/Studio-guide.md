@@ -12,7 +12,7 @@ Install the [development JAR and dependencies](../README.md#install-the-developm
 
 ## Find your way around Home
 
-Open **Home** with **F7**. The top bar shows replay status, your current save key, clip length and capture profile. Use the dropdowns to enable or disable replay, pick a duration or change resolution and frame rate. Choose **Apply changes** to save them. The replay meter shows how much recent footage is available to save. The replay timeline in the health panel counts time slots since this encoder session began, including held frames. Recent FPS counts encoded samples in the last second of the replay timeline. It can be lower than the requested rate. While Studio pauses capture these values describe the last recorded footage.
+Open **Home** with **F7**. The top bar shows replay status, your current save key, clip length and capture profile. Use the dropdowns to enable or disable replay, pick a duration or change resolution and frame rate. Choose **Apply changes** to save them. The replay meter shows how much recent footage is available to save. The replay timeline in the health panel counts time slots since this encoder session began, including held frames. Recent FPS counts encoded samples in the last second of the replay timeline. It can be lower than the requested rate. If Studio pauses capture these values describe the last recorded footage.
 
 Use the sidebar button to pin labels open or collapse them when space allows. On narrow screens the icons stay accessible and hovering reveals their names.
 
@@ -28,7 +28,7 @@ Hover over the icons on the left for labels. Back and Forward restore the librar
 
 **F7** opens the dashboard. **F8** saves recent gameplay. **F9** takes a screenshot. Assign the replay toggle and cancel-save controls in Minecraft's **Options → Controls**. Resolve key conflicts there. Settings persist after **Apply changes**. **Revert** discards the draft.
 
-Enter a world and wait for the replay clock. Capture pauses in the dashboard. Saving there uses footage leading up to opening it. By default, a successful save starts a fresh timer after the last saved frame. Disable **Recording → Reset timer after save** for overlapping clips. Leaving a server clears the live history.
+Enter a world and wait for the replay clock. Check **Record with Studio open** before opening private files or settings. By default, a successful save starts a fresh timer after the last saved frame. Disable **Recording → Reset timer after save** for overlapping clips. Leaving a server clears the live history.
 
 * Begin at 720p30. Recording supports 480p through 1440p presets, custom even sizes up to 3840 × 2160, and a 1–300 second duration. 120 FPS is limited to 720p or fewer pixels. Compare actual encoded FPS and held frames in **Performance** when changing the target.
 * **Automatic** probes hardware encoders. **Software** uses libx264. Raise memory cautiously if the retained time is too short. The configured limit covers the recording buffers. A save, the game, native processes and open editors can require additional memory.
@@ -39,7 +39,7 @@ Enter a world and wait for the replay clock. Capture pauses in the dashboard. Sa
 On Windows, open **F7 → Recording**, then select **Minecraft only** at the top right. Choose **Desktop · primary monitor**, confirm **This session**, and choose **Apply changes**. The replay status menu at the top also has **Capture source**. Switching sources restarts the buffer. Save any footage you want to keep first.
 
 * The primary monitor, cursor, other apps and notifications are visible in the recording. Windows may draw a capture border. A desktop label appears on the in-game HUD even if the usual timer is hidden. System audio and microphone are separate choices. F9 still captures Minecraft.
-* Desktop replay runs while connected to a world, including when Minecraft is paused, minimized or unfocused. Studio pauses capture. Return to gameplay to press your save key. It is a Minecraft keybinding, so other apps cannot trigger it.
+* Desktop replay runs while connected to a world, including when Minecraft is paused, minimized or unfocused. Studio capture follows the same preference. Return to gameplay to press your save key. It is a Minecraft keybinding, so other apps cannot trigger it.
 * **No updates** means Windows has supplied no fresh desktop frames for five seconds. This can happen on an idle display. The saved video ends at the last encoded frame. If moving a window doesn’t restore capture, VClip checks for a stalled source and retries after a minute.
 * To stop, disable replay or choose **Minecraft only** and apply. Disconnecting ends capture and clears the live buffer. Joining another world in the same client session resumes the selected source. Restarting Minecraft or importing a configuration resets video capture to Minecraft only.
 * If you see **Desktop unavailable**, use a Windows FFmpeg build with the `gfxcapture` filter and `hmonitor` support. Check the executable under **Settings**, then use **Restart capture**. Desktop capture never enables a microphone.
@@ -79,7 +79,7 @@ Projects reference their original footage and artwork. Keep those files in place
 
 ## Cut a video
 
-1. On an MP4 choose **… → Edit video**. Wait for metadata if the file was just added. The timeline starts at the current recording FPS. It supports up to 256 segments, 128 markers and one hour. Performance → Inputs per batch limits how many sources open in each video or audio graph. The default is eight. Increase this for dense layers. Larger edits may pause briefly at batch changes. Allow up to 660 MiB for temporary audio on a one-hour export.
+1. On an MP4 choose **… → Edit video**. Wait for metadata if the file was just added. The timeline starts at the current recording FPS. There is no fixed segment count. The project supports up to 128 markers and one hour. Performance → Inputs per batch limits how many sources open in each video or audio graph. The default is eight. Increase this for dense layers. Larger edits may pause briefly at batch changes. Allow up to 660 MiB for temporary audio on a one-hour export.
 2. Click the ruler to seek. Right-click a segment for edits at that position. Drag the dividers to resize the panels. Use **+ Add** at the playhead to bring in another clip or image. Start with V1 for the base, V2 for an overlay and A1/A2 for independent audio from footage. A still starts at five seconds. Drag a segment to change placement. Segments on one lane cannot overlap. Use zoom, scroll and snapping for precise cuts.
 3. **Tracks** switches between banks of four lanes. Add two video and two audio lanes per bank, up to 16 of each. Switching banks selects the first segment in that bank or clears selection. In **Cut → Precision edits**, use signed frame offsets for slip, slide, rolling a shared edge and fine trims. Ripple delete closes space on the selected lane only. Check neighboring material and track locks if the operation is rejected.
 4. Select a segment. Use **Edit segment** for splitting, trimming at the playhead, duplicating, deleting or joining adjacent compatible ranges of the same source. **Extract audio** moves the sound to A1 and silences the original segment. Free that space first.
@@ -135,9 +135,10 @@ Timeline pictures identify source footage. When the file has audio, the strip al
 
 1. Place your background on V1 and an overlapping video or picture on V2. Select V2. Open **Composite → Placement** and reduce Scale for picture-in-picture. X and Y are offsets from the center in percent of the frame. Silence the upper track if you only want sound from V1.
 2. In **Mask**, choose Rectangle, Ellipse, Diamond or Trapezoid. Size and rotate it, then use **Mask position** to move, expand or feather its edge. **Invert** reveals the outside. Trapezoid has four independent horizontal corner positions. Choose **Use shape** after editing those positions if another shape is active.
-3. To animate the cutout, use **Keyframes** to add mask position or size values at two different playhead positions. Use opacity points for a fade with a custom curve. Clear a property's points to use its static slider again. **Reset group** also clears the points on controls in that group.
-4. **Blend & key** offers Normal, Screen and Multiply. Click **Key color** and enter an RGB hex value such as 00FF00. Increase Range to remove more nearby colors and Softness to smooth the edge. Range zero switches off keying. Check the lower layer is visible. The input alpha channel is retained.
-5. Use the browser at left or the group menu above the right inspector. A dot means the group has edits. Drag the panel divider to resize. Move a slider and release to render, or click its number for an exact value. Undo reverses a group reset.
+3. Use **Mask B** for a second shape. Choose **Intersect** to keep the overlap, **Union** to keep either shape or **Subtract B** to cut B out of the first shape. With only one mask on, that mask works by itself. Adjust **Mask B position** for offset, expansion, feather and inversion, or **Trapezoid B** for the four corners. B has separate position and size channels in the animation panel. Automatic tracking writes the first mask only.
+4. To animate the cutout, use **Keyframes** to add mask position or size values at two different playhead positions. Use opacity points for a fade with a custom curve. Clear a property's points to use its static slider again. **Reset group** also clears the points on controls in that group.
+5. **Blend & key** offers Normal, Screen and Multiply. Click **Key color** and enter an RGB hex value such as 00FF00. Increase Range to remove more nearby colors and Softness to smooth the edge. Range zero switches off keying. Check the lower layer is visible. The input alpha channel is retained.
+6. Use the browser at left or the group menu above the right inspector. A dot means the group has edits. Drag the panel divider to resize. Move a slider and release to render, or click its number for an exact value. Undo reverses a group reset.
 
 ### Add texture and transitions
 
@@ -158,3 +159,46 @@ Timeline pictures identify source footage. When the file has audio, the strip al
 * **Missing media.** Restore the original file and modification time, point Storage to the correct folder and refresh. Studio checks the path, file size and timestamp. If the source changed, start a new edit from the replacement.
 * **Failed export.** Check free space and write access, close other heavy encoding jobs, and try a shorter 720p software export. Keep originals and the project until the result plays correctly.
 * **Controls hidden or unavailable.** Scroll the settings panel. Try a larger window. The smallest editor canvas checked with the automated renderer was 960 × 600.
+
+## New Studio workflows on the development branch
+
+### Continuous replay and manual takes
+
+In a world, wait for the replay clock to start. Use F8 for the rolling window or use the recording control on Home to begin a longer take. A take starts on the next independently decodable keyframe. Stop it on Home and wait for the save notification. A take uses the live replay encoder and the chosen audio inputs. It needs working replay and sufficient disk space. It does not turn on desktop or microphone capture. The capture source, active encoder and dropped or repeated frames are available in Studio.
+
+**Record with Studio open** includes the dashboard, editors and dialogs in the video. This is enabled by default for new settings. Turn it off before showing private material. Existing explicit preferences are respected. Open a separate test world before depending on this development build for important footage.
+
+### Mix and record audio
+
+Use the Audio workspace to bank through tracks. Select a fader position or enter a gain in dB. Set pan, mute, solo or bypass on individual tracks. The last strip controls the master. L and R measure preview output samples after limiting. A near-limit warning is a prompt to check gain. During audio preview, the narrow meter on each strip shows the peak across its channels after gain, effects and pan, before master limiting. Red indicates at least 0 dBFS within the last 0.9 seconds. Strip readings use 50 ms blocks and the playback clock. Muted or excluded tracks have no signal. They require FFmpeg with astats and ametadata. Playback can continue without strip readings on minimal builds or when the command would exceed the Windows length budget.
+
+Choose **Add → Add audio → Open audio folder** and place regular WAV, FLAC, MP3 or M4A files in `vclip/projects/audio` under the game instance. Choose Add audio again to scan. Pick a file and an unlocked audio lane. The playhead sets its start. Keep the original file in place when reopening a project.
+
+For narration, park the playhead at an empty position on an unlocked audio lane. Choose **Add → Record voice-over**, select a microphone and lane, and confirm recording. Preview stops. Speak, check the microphone level, then click the meter or choose **Stop voice-over**. The take ends at the next occupied region or timeline end. VClip writes mono 48 kHz WAV files to the audio folder. It keeps the take there even if the timeline changes. Reinsert it with Add audio if needed. An interrupted take may leave a `.partial` file with a checkpointed WAV header. Copy it to a new .wav filename and check playback before importing. Monitoring here is visual. No live sidetone is routed to speakers.
+
+### Compound editing
+
+Use Multi to select ungrouped parts. Choose **Make compound** in the timeline tool menu. Select a member and choose **Edit compound**. Edit in local time, then choose **Parent timeline** to return. Saving always writes the complete project. Undo and redo return to the parent. Ungroup separates the parts. This is one level of inline editing. The parent owns track controls, markers, timing and compositing order. Members occupy real parent lanes and conflicting edits are rejected. There are no external sequence links or circular references.
+
+### Masks and motion
+
+Enable a mask, place its centre over a distinct texture and choose **Track mask** in the segment menu. Choose a direction, then confirm replacing the two position curves. Click progress to cancel. Review the results and adjust mask X and Y keys by hand. Tracking estimates translation at 12 samples per second using reduced-resolution luminance. Small repeating textures, occlusions and abrupt motion can cause drift. Split difficult shots and track shorter stretches. It cannot infer camera rotation or scale.
+
+
+For slow motion, set interpolation in the motion controls. Repeating frames is least expensive. Blending can leave double edges. Motion compensation estimates motion between frames and takes longer. VClip checks the installed FFmpeg minterpolate filter and logs any fallback to blending or repetition. Compare actual playback and a short exported range. A single paused seek displays the source sample without motion estimation.
+
+### Titles and subtitles
+
+Choose **Add → Titles & captions → New caption**. Enter a vertical bar between lines. Choose a video lane and keep space clear at the playhead. Drag a clip edge to retime it. Use the segment menu to edit words, font, size, weight, text color, outline, shadow, background, alignment, vertical position or fade. Use the existing layer transforms for motion and scale. Stack separate lanes for overlapping titles. Open **Style presets** for Subtitle, Headline, Lower third, Typewriter or the style of another title in this cut. **Typewriter** sets reveal time in milliseconds from 0 (off) to 60,000. Long titles group the reveal into at most 255 levels. **Entrance** applies a separate layer effect. The project embeds the text and style. Install the same fonts on another machine before rendering.
+
+Use **Open subtitle folder** and place UTF-8 SRT files up to 2 MiB in `vclip/projects/subtitles`. Import them onto an available lane. Check timing, especially after retiming footage. Split and merge captions on the timeline. Export track to SRT preserves timing and text. Styling belongs to the project. Visible captions are burned into video exports.
+
+### Export jobs
+
+Review the output folder, codec, quality, dimensions, FPS and audio bitrate before queuing each MP4. Each job snapshots the cut. Keep the original files available until it finishes. The queue runs one job at a time with up to eight waiting jobs. Open **Queue and history** to inspect, prioritize or remove pending jobs, cancel the active render or retry from recent history. The queue is in memory for this session. Save the project before quitting. A hardware probe on one machine does not establish support on others.
+
+### Recording and export under pressure
+
+Newly captured files have a creation receipt. The media card can display **Recording** or **Replay** once the details load. Older and renamed clips can retain the generic clip badge. Renaming a managed recording removes it from automatic cleanup.
+
+On Windows, delivery checks available system commit before each encode attempt and during long jobs. If it falls too low, the job stops and VClip tries to remove its temporary output. A lingering file lock can leave a hidden .part file. Check the game log for the original export error and any cleanup warning. The library ignores these partial files. Free memory, then choose **Retry** in the queue. This protects room for gameplay and recording, but sudden memory pressure and driver failures can still interrupt capture. If x264 specifically reports an allocation failure, VClip can retry with shorter lookahead. The codec, resolution, frame rate and requested bitrate stay the same. A shorter lookahead can affect compression efficiency.

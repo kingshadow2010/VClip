@@ -10,7 +10,7 @@ This branch is for development and testing. For the published recorder see the [
 
 ![VClip Home with captures from the Minecraft test world](docs/images/studio/home.png)
 
-Home shows how much replay is ready to save. Opening Studio pauses gameplay capture, so you can use **Save clip** without recording the dashboard. Check the health panel for the last measured frame rate, encoder, memory and audio inputs. The sliders on the banner change the layout, accent and widgets.
+Home shows how much replay is ready to save. New profiles include Studio in replay. Disable **Record with Studio open** to exclude it. Check the health panel for the last measured frame rate, encoder, memory and audio inputs. The sliders on the banner change the layout, accent and widgets.
 
 Hover over a clip for a silent preview, star it, or right-click to edit. The [media library](docs/images/studio/library.png) has quick filters for favorites and exports. Use the arrows to return to your previous collection. See the [dashboard guide](docs/Studio-guide.md#find-your-way-around-home) for shortcuts and capture settings.
 
@@ -40,6 +40,8 @@ Home, library, About and the photo editor were captured in Minecraft. The video 
 4. Enter a world. Check the replay clock in Overview and save a short test clip. Open the [Studio guide](docs/Studio-guide.md) for settings, project recovery, audio privacy and troubleshooting.
 
 ## Development
+
+Read the [Studio validation report](docs/Studio-validation.md) for performance traces, verified workflows and remaining release blockers. The [Studio guide](docs/Studio-guide.md) covers manual takes, compound editing, the mixer, voice-over, subtitles, motion and export jobs.
 
 [Changelog](CHANGELOG.md) · [Architecture and roadmap](docs/Studio-roadmap.md) · [Test results and limits](docs/Studio-verification.md) · [Release checklist](docs/2.0-release.md)
 
