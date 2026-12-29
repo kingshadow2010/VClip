@@ -19,6 +19,12 @@ final class BatchStream extends InputStream {
     private volatile boolean aborted;
     private volatile Process child;
     private long produced;
+    private TrackLevels levels;
+    BatchStream meter(TrackLevels target){
+        if(!audio||background||child!=null)throw new IllegalStateException("Meters require audio preview");
+        levels=target;
+        return this;
+    }
     private Processes.Tail tail;
     private Thread reader;
     private InputStream pipe;
@@ -75,6 +81,7 @@ final class BatchStream extends InputStream {
                     reader.join(500);
                     throw failure("Batch decode failed");
                 }
+                if(levels!=null)reader.join(500);
                 pipe.close();
                 child=null;
             }catch(InterruptedException ex){Thread.currentThread().interrupt();throw new InterruptedIOException();}
@@ -86,14 +93,20 @@ final class BatchStream extends InputStream {
         left=audio?span.samples()*4:span.frames()*width*height*3/(display?1:2);
         if(aborted)throw new InterruptedIOException();
         try{
-            var args=Composition.raw(tools,cut,titles(span),span,width,height,fps,audio,single,display);
+            var resolved=titles(span);
+            var args=Composition.raw(tools,cut,resolved,span,width,height,fps,audio,single,display,levels!=null);
+            if(levels!=null&&args.stream().mapToInt(arg->arg.length()+3).sum()>31000){
+                // Keep the mix playable near the Windows command-line length limit.
+                System.getLogger("VClip").log(System.Logger.Level.WARNING,"Audio batch too large for strip meters");
+                args=Composition.raw(tools,cut,resolved,span,width,height,fps,audio,single,display,false);
+            }
             if(aborted)throw new InterruptedIOException();
             child=new ProcessBuilder(args).start();
         }catch(IOException|RuntimeException failure){clean();throw failure;}
         if(aborted){close();throw new InterruptedIOException();}
         JobPriority.background(child,background);
         tail=new Processes.Tail();
-        reader=Processes.drain(child.getErrorStream(),tail);
+        reader=levels==null?Processes.drain(child.getErrorStream(),tail):levels.drain(child.getErrorStream(),tail);
         pipe=child.getInputStream();
         return true;
     }

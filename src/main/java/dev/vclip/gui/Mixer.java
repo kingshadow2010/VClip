@@ -30,6 +30,16 @@ final class Mixer {
             ui.round(left,top,width,h-46,7,master?NAV:FIELD);
             ui.center(master?"MASTER":laneName(lane)+(locked?"  ·  Locked":""),left,top+14,width,12,master?ui.accent:INK,true);
             int fx=left+10,fw=width-20,fy=top+47;
+            if(!master){
+                // Keep the meter beside the fader so small windows retain all strip controls.
+                float peak=session.player.strip(lane,false);
+                boolean clipped=session.player.strip(lane,true)>=1;
+                int length=75,base=top+99;
+                int lit=(int)(length*Math.clamp(1+Math.log10(Math.max(peak,0.001))/3,0,1));
+                ui.round(left+2,base-length,3,length,1,LINE);
+                if(lit>0)ui.round(left+2,base-lit,3,lit,1,clipped?RED:MINT);
+                if(clipped)ui.round(left+2,base-length-5,3,4,1,RED);
+            }
             java.util.function.IntConsumer gain=n->session.apply(master?c.master(n):c.strip(lane,n,track.pan(),track.bypass()));
             boolean hot=ui.hit(fx,fy-8,fw,19,"Set fader level",locked?null:()->
                     gain.accept(Math.clamp(Math.round((ui.clickX-fx)*72f/fw)-60,-60,12)));

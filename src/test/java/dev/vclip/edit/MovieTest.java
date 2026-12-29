@@ -638,6 +638,30 @@ class MovieTest {
             }
         }
     }
+    @Test void timedStripMetersRespectSeekGainMuteAndDoNotChangeMix()throws Exception{
+        assertTrue(TrackLevels.supported(tools.ffmpeg()));
+        var first=cut.parts().getFirst();
+        var layered=cut.replace(-1,first.range(0,SECOND).place(2,SECOND),first.place(3,0))
+                .strip(2,-12,0,false).track(3,new Track(false,false,true,false));
+        var paths=Projects.resolve(layered,media);
+        long start=SECOND/2;
+        var spans=Span.plan(layered,start,30,8,false);
+        var levels=new TrackLevels(layered.tracks().size(),start);
+        byte[] reference;
+        try(var stream=new BatchStream(tools,layered,paths,spans,0,0,30,true,false,true,false)){
+            reference=stream.readAllBytes();
+        }
+        try(var stream=new BatchStream(tools,layered,paths,spans,0,0,30,true,false,true,false).meter(levels)){
+            assertArrayEquals(reference,stream.readAllBytes());
+        }
+        assertEquals(0,levels.peak(2,12000,1));
+        assertEquals(0,levels.peak(3,48000,1));
+        float base=levels.peak(0,48000,1);
+        assertTrue(base>.05,"Missing first strip peak");
+        assertEquals(.25,levels.peak(2,48000,1)/base,.035);
+        assertEquals(0,levels.peak(2,96000,1));
+        assertEquals(0,levels.peak(0,48000+256*2400,1),"Stale ring slot must not repeat");
+    }
     @Test void audioSeekAndMute()throws Exception{
         var paths=Projects.resolve(cut,media);
         var args=Composition.sound(tools,cut,paths,SECOND);

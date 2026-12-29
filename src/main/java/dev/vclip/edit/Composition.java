@@ -38,10 +38,10 @@ final class Composition {
     }
     static List<String> build(Tools tools,Cut cut,Map<Source,Path> paths,int width,int height,int fps,
                               long seek,boolean preview,boolean single){
-        return graph(tools,cut,paths,width,height,fps,seek,cut.duration(),preview,single,false,false);
+        return graph(tools,cut,paths,width,height,fps,seek,cut.duration(),preview,single,false,false,false);
     }
     static List<String> sound(Tools tools,Cut cut,Map<Source,Path> paths,long seek){
-        var args=graph(tools,cut,paths,0,0,0,seek,cut.duration(),false,false,true,false);
+        var args=graph(tools,cut,paths,0,0,0,seek,cut.duration(),false,false,true,false,false);
         if(!args.isEmpty())Collections.addAll(args,"-ac","2","-ar","48000","-c:a","pcm_s16le","-f","s16le","pipe:1");
         return args;
     }
@@ -54,18 +54,19 @@ final class Composition {
                 (p.value(VOLUME)>0||p.keys().stream().anyMatch(k->k.param()==VOLUME));
     }
     static List<String> raw(Tools tools,Cut cut,Map<Source,Path> paths,Span span,int width,int height,int fps,
-                            boolean audio,boolean single,boolean display){
-        var args=graph(tools,cut,paths,width,height,fps,span.from(),span.end(),true,single,audio,true);
+                            boolean audio,boolean single,boolean display,boolean meters){
+        var args=graph(tools,cut,paths,width,height,fps,span.from(),span.end(),true,single,audio,true,meters);
         if(audio)Collections.addAll(args,"-ac","2","-ar","48000","-c:a","pcm_s16le","-f","s16le","pipe:1");
         else Collections.addAll(args,"-frames:v",""+span.frames(),"-an","-pix_fmt",display?"bgr24":"yuv420p",
                         "-threads","1","-f","rawvideo","pipe:1");
         return args;
     }
     private static List<String> graph(Tools tools,Cut cut,Map<Source,Path> paths,int width,int height,int fps,
-                              long seek,long end,boolean preview,boolean single,boolean sound,boolean batch){
+                              long seek,long end,boolean preview,boolean single,boolean sound,boolean batch,boolean meters){
         long total=end-seek;
         if(total<=0)throw new IllegalArgumentException("The timeline is empty");
         var args=new ArrayList<>(List.of(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-filter_complex_threads","1"));
+        if(meters)Collections.addAll(args,"-v","info","-nostats","-hide_banner");
         var filters=new ArrayList<String>();
         if(!sound)filters.add("color=c=black:s="+width+"x"+height+":r="+fps+":d="+seconds(total+(batch?SECOND/fps:0))+"[base0]");
         int input=0,layer=0;
@@ -174,6 +175,7 @@ final class Composition {
                 chain.add("asetpts=PTS+"+seconds(elapsed)+"/TB");
                 audioFades(p,chain);
                 chain.add("asetpts=PTS-STARTPTS");
+                if(meters)chain.add(TrackLevels.tap(input,p.lane(),from));
                 chain.add("adelay="+Math.round(start*48000./SECOND)+"S:all=1");
                 String label="[a"+input+"]";
                 filters.add("["+input+":a:0]"+String.join(",",chain)+label);

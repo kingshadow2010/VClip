@@ -25,6 +25,10 @@ public final class Monitor implements AutoCloseable {
     public volatile boolean sound;
     private volatile Listen listen;
     public int peak(boolean right){Listen live=listen;return playing&&live!=null?live.peak(right):0;}
+    public float strip(int lane,boolean hold){
+        Listen live=listen;
+        return playing&&live!=null?live.strip(lane,hold):0;
+    }
     public boolean nearLimit(){Listen live=listen;return playing&&live!=null&&live.nearLimit();}
     private volatile BatchStream frames;
     public volatile boolean playing,loading;
@@ -122,8 +126,9 @@ public final class Monitor implements AutoCloseable {
                 var spans=Span.plan(cut,start,fps,prefs.editorInputs,!play,pixelsWide,height);
                 if(generation!=id)return;
                 boolean audible=sound&&play&&Composition.audible(cut);
+                var meters=audible&&TrackLevels.supported(tools.ffmpeg())?new TrackLevels(cut.tracks().size(),start):null;
                 try(var pipe=new BatchStream(tools,cut,video,spans,pixelsWide,height,fps,false,!play,true,false);
-                    var audio=!audible?null:new Listen(new BatchStream(tools,cut,paths,spans,0,0,fps,true,false,true,false),
+                    var audio=!audible?null:new Listen(new BatchStream(tools,cut,paths,spans,0,0,fps,true,false,true,false),meters,
                             message->{if(id==generation)failure.accept(message);})){
                     frames=pipe;
                     listen=audio;

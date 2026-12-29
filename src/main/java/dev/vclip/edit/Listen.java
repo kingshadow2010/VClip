@@ -12,6 +12,11 @@ final class Listen implements AutoCloseable {
     private volatile SourceDataLine line;
     private final BatchStream stream;
     private volatile boolean stopped;
+    private final TrackLevels levels;
+    private volatile long played;
+    float strip(int lane,boolean hold){
+        return levels==null?0:levels.peak(lane,played,hold?18:3);
+    }
     private volatile int peaks;
     private volatile long overload;
     int peak(boolean right){return right?peaks>>>16:peaks&65535;}
@@ -27,7 +32,9 @@ final class Listen implements AutoCloseable {
     }
     private final Thread worker;
 
-    Listen(BatchStream stream,Consumer<String> warn){
+    Listen(BatchStream stream,TrackLevels levels,Consumer<String> warn){
+        this.levels=levels;
+        if(levels!=null)stream.meter(levels);
         this.stream=stream;
         worker=Thread.ofPlatform().daemon().name("VClip preview audio").start(()->{
             try{
@@ -44,6 +51,7 @@ final class Listen implements AutoCloseable {
                         if(stopped)return;
                         measure(block,size);
                         out.write(block,0,size-size%4);
+                        played=out.getLongFramePosition();
                     }while((size=pipe.readNBytes(block,0,block.length))>0);
                     if(!stopped)out.drain();
                 }
