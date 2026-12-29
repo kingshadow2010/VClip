@@ -24,7 +24,9 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: |
+            21
+            25
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - name: Install software rendering and media tools
         run: |
@@ -55,6 +57,11 @@ jobs:
             test "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$clip")" = h264
             ffmpeg -v error -xerror -i "$clip" -map 0:v:0 -f null -
           done
+      - name: Test Studio against the captured world
+        env:
+          VCLIP_EDIT_FFMPEG: /usr/bin/ffmpeg
+          VCLIP_STUDIO_SAMPLES: ${{ github.workspace }}/run/bench
+        run: bash gradlew --no-daemon test --tests 'dev.vclip.gui.WorkspaceTest'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -63,4 +70,5 @@ jobs:
           path: |
             run/bench/screenshots/**/*.png
             run/bench/clips/*.mp4
+            build/review/*.png
             client.log

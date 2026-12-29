@@ -17,7 +17,12 @@ public final class Muxer {
     private static String offset(Snapshot clip, List<Integer> changes, int lo, int hi) {
         if (hi-lo==1) {
             int i=changes.get(lo);
-            return Long.toString(clip.units().get(i).index()-i-clip.units().get(clip.trim()).index());
+            var units=clip.units();
+            long base=units.get(i).index()-i-units.get(clip.trim()).index();
+            int end=hi==changes.size()?units.size():changes.get(hi);
+            if(end-i<2)return Long.toString(base);
+            long slope=units.get(i+1).index()-units.get(i).index()-1;
+            return slope==0?Long.toString(base):base+"+(N-"+i+")*"+slope;
         }
         int mid=(lo+hi)>>>1;
         return "if(lt(N,"+changes.get(mid)+"),"+offset(clip,changes,lo,mid)+","+offset(clip,changes,mid,hi)+")";
@@ -63,12 +68,20 @@ public final class Muxer {
         // A negative DTS/PTS for the preceding IDR gives decoders pre-roll via an MP4 edit list.
         String step = "1/("+clip.fps()+"*TB)";
         List<Integer> changes=new ArrayList<>(List.of(0));
-        for(int i=1;i<clip.units().size();i++)
-            if(clip.units().get(i).index()!=clip.units().get(i-1).index()+1) changes.add(i);
+        // Encode a sustained half-rate capture as one run, not a branch per packet.
+        var units=clip.units();
+        for(int start=0;start+1<units.size();) {
+            long stride=units.get(start+1).index()-units.get(start).index();
+            int next=start+2;
+            while(next<units.size() && units.get(next).index()-units.get(next-1).index()==stride)next++;
+            if(next<units.size())changes.add(next);
+            start=next;
+        }
         String pts="(N+("+offset(clip,changes,0,changes.size())+"))*"+step;
         String filter="setts=ts='"+pts+"':duration="+step;
         Collections.addAll(cmd,"-c:v","copy");
-        if(filter.length()>4000) {
+        // Leave room for paths in the Windows command line. FFmpeg 6 only accepts inline expressions.
+        if(filter.length()>24000) {
             Files.writeString(timing,filter);
             Collections.addAll(cmd,"-/bsf:v",timing.toString());
         } else Collections.addAll(cmd,"-bsf:v",filter);

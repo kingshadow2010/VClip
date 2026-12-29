@@ -22,7 +22,7 @@ final class TrackLevels {
         if(known!=null&&known.binary.equals(ffmpeg))return known.available;
         try{
             Processes.run(List.of(ffmpeg,"-v","error","-nostdin","-f","lavfi","-i","anullsrc=d=0.05:r=48000",
-                    "-filter_complex","[0:a]"+tap(0,0,0),"-f","null","-"),5);
+                    "-filter_complex","[0:a]"+tap(0,0),"-f","null","-"),5);
             cached=new Capability(ffmpeg,true);
             return true;
         }catch(IOException failed){
@@ -58,15 +58,15 @@ final class TrackLevels {
         return peak;
     }
 
-    // Meter a side branch so frame grouping, gain and limiter behavior in the mix stay unchanged.
-    static String tap(int input,int lane,long from){
-        return "asplit=2[pass"+input+"][tap"+input+"];[tap"+input+"]asetnsamples=n="+WINDOW+
-                ":p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level,"+
-                "ametadata@vc"+lane+"_"+from+"=mode=print:key=lavfi.astats.Overall.Peak_level,anullsink;[pass"+input+"]anull";
+    // Read native packet timestamps in-line. A second sink can drain a strip
+    // before the mixer receives its last packet on FFmpeg 6.
+    static String tap(int lane,long from){
+        return "asettb=1/48000,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level,"+
+                "ametadata@vc"+lane+"_"+from+"=mode=print:key=lavfi.astats.Overall.Peak_level";
     }
 
     private static final Pattern META=Pattern.compile(
-            "^\\[ametadata@vc(\\d+)_(\\d+) @ [^]]+] (?:frame:(\\d+).*|lavfi\\.astats\\.Overall\\.Peak_level=([-+.0-9eE]+))$");
+            "^\\[ametadata@vc(\\d+)_(\\d+) @ [^]]+] (?:frame:\\d+\\s+pts:(\\d+).*|lavfi\\.astats\\.Overall\\.Peak_level=([-+.0-9eE]+))$");
     Thread drain(InputStream pipe,Processes.Tail tail){
         return Thread.ofPlatform().daemon().name("VClip strip meters").start(()->{
             try(var reader=new BufferedReader(new InputStreamReader(pipe,StandardCharsets.UTF_8))){
@@ -81,7 +81,7 @@ final class TrackLevels {
                     if(!match.matches())continue;
                     try{
                         String key=match.group(1)+"_"+match.group(2);
-                        if(match.group(3)!=null)frames.put(key,Long.parseLong(match.group(3)));
+                        if(match.group(3)!=null)frames.put(key,Long.parseLong(match.group(3))/WINDOW);
                         else put(Integer.parseInt(match.group(1)),Long.parseLong(match.group(2)),
                                 frames.getOrDefault(key,-1L),Double.parseDouble(match.group(4)));
                     }catch(NumberFormatException invalid){

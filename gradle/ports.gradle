@@ -107,7 +107,10 @@ def adapt = tasks.register('adaptClient') {
                     }
                 }
                 if (client || screen) edit('GuiGraphics','GuiGraphicsExtractor')
-                if (surfaces && src.name == 'StillCapture.java') edit('client.getOverlay()', 'client.gui.overlay()')
+                if (surfaces && src.name == 'StillCapture.java') {
+                    edit('client.getOverlay()', 'client.gui.overlay()')
+                    edit('client.getMainRenderTarget()', 'client.gameRenderer.mainRenderTarget()')
+                }
                 if (surfaces && (client || keys)) edit('mc.screen','mc.gui.screen()')
                 if (client) {
                     edit('g.drawString(', 'g.text(')

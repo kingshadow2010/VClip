@@ -175,7 +175,7 @@ final class Composition {
                 chain.add("asetpts=PTS+"+seconds(elapsed)+"/TB");
                 audioFades(p,chain);
                 chain.add("asetpts=PTS-STARTPTS");
-                if(meters)chain.add(TrackLevels.tap(input,p.lane(),from));
+                if(meters)chain.add(TrackLevels.tap(p.lane(),from));
                 chain.add("adelay="+Math.round(start*48000./SECOND)+"S:all=1");
                 String label="[a"+input+"]";
                 filters.add("["+input+":a:0]"+String.join(",",chain)+label);

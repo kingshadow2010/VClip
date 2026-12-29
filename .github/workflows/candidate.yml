@@ -6,6 +6,10 @@ on:
   push:
     branches: ['studio/2.0']
     tags: ['v2.0.0']
+    paths-ignore: ['docs/**', '*.md', '.github/workflows/client.yml']
+concurrency:
+  group: candidate-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 permissions:
   contents: read
 jobs:
@@ -14,7 +18,7 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 16
       matrix:
         mc: ['26.2', '26.4', '1.21.11', '1.21.4', '1.21.5', '26.3', '1.21', '1.21.1', '1.21.2', '1.21.3', '1.21.6', '1.21.7', '1.21.8', '1.21.9', '1.21.10', '26.1']
     env:
