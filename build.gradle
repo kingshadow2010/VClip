@@ -71,7 +71,7 @@ processResources {
 if (project.hasProperty('bench')) {
     // The unattended runner must never be distributed as an ordinary mod.
     tasks.named('remapJar') { enabled = false }
-    sourceSets.client.java.srcDir 'src/bench/java'
+    sourceSets.client.java.srcDirs 'src/bench/java', 'src/bench/shared'
     if (project.hasProperty('bare')) {
         sourceSets.main.java.setSrcDirs([])
         sourceSets.client.java.include '**/FrameTrial.java'
@@ -101,6 +101,7 @@ if (project.hasProperty('bench')) {
     }
 }
 
+sourceSets.test.java.srcDir 'src/bench/shared'
 test {
     useJUnitPlatform()
     inputs.property 'studioSamples', providers.environmentVariable('VCLIP_STUDIO_SAMPLES').orElse('')
@@ -158,7 +159,7 @@ if (project.hasProperty('packagedTrial')) {
     }
     def world = file('run/bench/saves/VClip-benchmark/level.dat')
     def trial = sourceSets.create('trial') {
-        java.srcDir 'src/bench/java'
+        java.srcDirs 'src/bench/java', 'src/bench/shared'
         compileClasspath = sourceSets.client.compileClasspath + sourceSets.main.output + sourceSets.client.output
     }
     def folder = layout.buildDirectory.dir('trial')

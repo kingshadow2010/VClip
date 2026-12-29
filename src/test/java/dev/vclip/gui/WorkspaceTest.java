@@ -39,6 +39,38 @@ class WorkspaceTest {
             assertNotNull(sample);Files.copy(sample,target.resolve(sample.getFileName()));
         }
     }
+    @Test void photoTrialPreservesOriginalAndRotatesPixels()throws Exception{
+        copy(Path.of(System.getenv("VCLIP_STUDIO_SAMPLES")),"screenshots/vclip","VClip-*.png");
+        var cfg=new Settings();cfg.recordingEnabled=false;cfg.ffmpeg=System.getenv("VCLIP_EDIT_FFMPEG");
+        ConfigStore.write(root.resolve("config/vclip.json"),cfg);
+        try(var engine=new ReplayEngine(root)){
+            var library=engine.library;
+            await(()->!library.shelves.images().isEmpty());
+            var source=library.shelves.images().getFirst();
+            byte[] original=Files.readAllBytes(source.path());
+            var input=ImageIO.read(source.path().toFile());
+            assertNotEquals(input.getWidth(),input.getHeight());
+            ui=new Studio(engine,()->{},()->{});
+            try{
+                var trial=new PhotoTrial();
+                trial.notice=source.name();
+                for(int i=0;i<400;i++){
+                    render();
+                    if(trial.advance(ui,i))break;
+                    Thread.sleep(40);
+                }
+                assertEquals(9,trial.step);
+                assertArrayEquals(original,Files.readAllBytes(source.path()));
+                Path copy=library.exports(cfg).resolve(source.name().replace(".png","-edit.png"));
+                var output=ImageIO.read(copy.toFile());
+                assertEquals(input.getWidth(),output.getHeight());
+                assertEquals(input.getHeight(),output.getWidth());
+                for(int y=0;y<input.getHeight();y++)for(int x=0;x<input.getWidth();x++)
+                    if(input.getRGB(x,y)!=output.getRGB(input.getHeight()-1-y,x))
+                        fail("Rotated image differs at source "+x+", "+y);
+            }finally{ui.dispose();}
+        }
+    }
     @Test void homeCollections()throws Exception{
         Path samples=Path.of(System.getenv("VCLIP_STUDIO_SAMPLES"));
         int total=0;

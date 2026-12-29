@@ -19,6 +19,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
     private long sent,encoded,held,dropped,lastCheck,latency;
     private int maxDepth;
     private int scaleBefore, layoutIndex;
+    private final PhotoTrial photo=new PhotoTrial();
     private static final int[][] LAYOUTS={
         {960,600,1}, {1280,720,2}, {1366,768,3}, {1920,1080,2}, {2560,1440,4}
     };
@@ -36,6 +37,9 @@ public final class MatchedTrial implements FrameTrial.Scenario {
     private void open(Minecraft mc){
         Dashboard screen=new Dashboard(VClip.engine(),Keys.register());
         mc.setScreen(screen);
+        readStudio(screen);
+    }
+    private void readStudio(Dashboard screen){
         try{
             var field=Dashboard.class.getDeclaredField("ui");
             field.setAccessible(true);
@@ -285,6 +289,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                     return "binding";
                 }
                 System.out.println("TRIAL_BIND "+notice);
+                if(stage==34)photo.notice=notice;
                 bind(stage==34?GLFW.GLFW_KEY_F8:GLFW.GLFW_KEY_F7);
                 stage++;since=t;
             }
@@ -301,12 +306,24 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             case 37->{
                 if(elapsed<1)return "layout";
                 if(++layoutIndex>=LAYOUTS.length){
-                    mc.setScreen(null);
-                    mc.options.guiScale().set(scaleBefore);
-                    mc.resizeDisplay();
-                    return "end";
+                    readStudio((Dashboard)mc.screen);
+                    stage=38;since=t;
+                    return "screens";
                 }
                 layout(mc);stage=36;since=t;
+            }
+            case 38->{
+                if(elapsed>60)throw new IllegalStateException("Screenshot workflow timeout at "+photo.step);
+                if(!photo.advance(ui,t))return "screens";
+                shot(mc);
+                stage++;since=t;
+            }
+            case 39->{
+                if(elapsed<1)return "screens";
+                mc.setScreen(null);
+                mc.options.guiScale().set(scaleBefore);
+                mc.resizeDisplay();
+                return "end";
             }
             default->throw new IllegalStateException("Unknown trial stage "+stage);
         }
