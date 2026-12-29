@@ -155,6 +155,43 @@ class MovieTest {
         }
         assertEquals(3,unique.size());
     }
+    private static int bright(java.awt.image.BufferedImage img){
+        int count=0;
+        for(int y=65;y<115;y++)for(int x=50;x<270;x++){
+            int rgb=img.getRGB(x,y);
+            if((rgb>>16&255)>200&&(rgb>>8&255)>200&&(rgb&255)>200)count++;
+        }
+        return count;
+    }
+    @Test void typewriterSeekMatchesBurnIn()throws Exception{
+        Title title=new Title("TEST TEST","Monospaced",190,true,0xffffff,0,false,0,1,50,1800);
+        var clip=new Part(title.source(),1,0,0,3*SECOND,Map.of());
+        var sequence=cut.replace(-1,clip);
+        var store=new Projects(root);
+        store.write("Animated",sequence,false);
+        assertEquals(sequence,store.read("Animated"));
+        try(var job=new MovieExport();var player=new Monitor()){
+            var done=new AtomicReference<Path>();
+            job.start(tools,media,sequence,new MovieExport.Profile(320,180,30,3,128,false),root,"reveal",done::set);
+            await(()->!job.running);
+            assertNotNull(done.get(),job.status);
+            int previous=-1;
+            for(int ms:new int[]{0,950,2200}){
+                var error=new AtomicReference<String>();
+                player.request(tools,media,sequence,ms*SECOND/1000,320,false,error::set);
+                await(()->!player.loading);
+                assertNull(error.get());assertNotNull(player.frame);
+                int seek=bright(player.frame.image());
+                Path png=root.resolve("time"+ms+".png");
+                Processes.run(List.of(tools.ffmpeg(),"-v","error","-xerror","-threads","1","-ss",""+ms/1000.,
+                        "-i",done.get().toString(),"-frames:v","1",png.toString()),30);
+                int saved=bright(javax.imageio.ImageIO.read(png.toFile()));
+                assertEquals(seek,saved,Math.max(15,seek*.12),"Millis "+ms);
+                assertTrue(ms==0?saved==0:saved>previous+100,"Millis "+ms+" bright pixels "+saved);
+                previous=saved;
+            }
+        }
+    }
     @Test void subtitleRoundTripAndBurnIn()throws Exception{
         Path input=root.resolve("input.srt");
         String cue="1\r\n00:00:00,250 --> 00:00:02,001\r\nVClip Studio\r\nTitle test\r\n";

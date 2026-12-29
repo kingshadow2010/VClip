@@ -16,7 +16,7 @@ final class Captions {
         Title t=p==null?null:p.source().title();
         var options=new ArrayList<>(List.of("New caption","Import SRT","Export track to SRT","Open subtitle folder"));
         if(t!=null)options.addAll(List.of("Edit words","Typeface","Size","Text color","Weight","Outline",
-                "Shadow","Background opacity","Alignment","Vertical position","Length","Fade in and out","Merge with next caption"));
+                "Shadow","Style presets","Typewriter","Entrance","Background opacity","Alignment","Vertical position","Length","Fade in and out","Merge with next caption"));
         Path folder=ui.engine.library.projects().folder().resolve("subtitles");
         ui.choose("Titles & captions",options,"",v->{
             switch(v){
@@ -46,6 +46,12 @@ final class Captions {
                     Cut snapshot=s.cut();
                     s.inspect(()->Subtitles.write(folder,snapshot,lane),file->ui.message("Subtitles saved",file.getFileName().toString()));
                 });
+                case "Style presets"->presets(p,t);
+                case "Typewriter"->ui.edit(v,"Reveal time in ms, 0 to disable, max 60000",""+t.revealMs(),
+                        n->replace(p,()->t.typewriter(Integer.parseInt(n)).replace(p)));
+                case "Entrance"->ui.choose(v,LayerEffects.EDGES,LayerEffects.EDGES.get(p.value(Param.ENTRANCE)),effect->
+                        ui.edit(effect,"Entrance in milliseconds, 0 to 5000","400",n->replace(p,()->
+                                p.adjust(Param.ENTRANCE,LayerEffects.EDGES.indexOf(effect)).adjust(Param.FADE_IN,Integer.parseInt(n)))));
                 case "Merge with next caption"->merge(p);
                 case "Length"->ui.edit(v,"Duration in milliseconds",""+p.length()/120,n->
                     replace(p,()->new Part(p.source(),p.lane(),p.start(),p.offset(),Integer.parseInt(n)*120L,
@@ -55,6 +61,20 @@ final class Captions {
                 default->style(v,p,t);
             }
         });
+    }
+    private void presets(Part p,Title t){
+        var styles=new LinkedHashMap<String,Title>();
+        styles.put("Subtitle",Title.caption(t.text()));
+        styles.put("Headline",new Title(t.text(),"SansSerif",112,true,0xffffff,0,true,0,1,50));
+        styles.put("Lower third",new Title(t.text(),"SansSerif",58,true,0xcbff65,0,false,82,0,80));
+        styles.put("Typewriter",new Title(t.text(),"Monospaced",64,false,0xffffff,1,true,45,1,50,1000));
+        var seen=new HashSet<Title>();
+        for(var layer:s.cut().parts()){
+            Title other=layer.source().title();
+            if(other==null||layer==p||!seen.add(other.words(t.text())))continue;
+            styles.put("From "+Cut.laneName(layer.lane())+" #"+seen.size()+" · "+other.text().lines().findFirst().orElse(""),other.words(t.text()));
+        }
+        ui.choose("Reuse title style",List.copyOf(styles.keySet()),"",v->replace(p,()->styles.get(v).replace(p)));
     }
     private void track(IntConsumer action){
         ui.choose("Choose a video track",s.cut().lanes(false),"",lane->action.accept(s.cut().lanes(true).indexOf(lane)));
@@ -94,7 +114,7 @@ final class Captions {
             return new Title(index==0?value.replace('|','\n'):t.text(),v.get(1),Integer.parseInt(v.get(2)),
                     v.get(4).equals("Bold"),Integer.parseInt(v.get(3),16),Integer.parseInt(v.get(5)),
                     v.get(6).equals("On"),Integer.parseInt(v.get(7)),List.of("Left","Center","Right").indexOf(v.get(8)),
-                    Integer.parseInt(v.get(9))).replace(p);
+                    Integer.parseInt(v.get(9)),t.revealMs()).replace(p);
         });
         switch(index){
             case 1->s.inspect(()->Arrays.asList(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()

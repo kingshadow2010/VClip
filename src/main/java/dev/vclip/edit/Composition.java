@@ -94,6 +94,25 @@ final class Composition {
                 var chain=new ArrayList<String>();
                 if(p.held())chain.add("trim=end_frame=1");
                 if(!p.reversed())chain.add(TimeMap.video(p,in));
+                Title title=p.source().title();
+                boolean typed=title!=null&&title.revealMs()>0;
+                if(typed){
+                    long reveal=title.revealMs()*SECOND/1000;
+                    if(!single)repeatFrame(chain,fps,duration);
+                    if(in>=reveal)chain.add("crop=iw/2:ih:0:0");
+                    else{
+                        String i="type"+input;
+                        String elapsedTime="(T+"+seconds(in)+")";
+                        // Match the source clock on seeks and splits. Apply the reveal
+                        // before clip transforms, then keep the original antialiased alpha.
+                        chain.add("format=rgba,split["+i+"pic]["+i+"time];["+i+
+                                "time]crop=iw/2:ih:iw/2:0,extractplanes=r["+i+"clock];["+i+
+                                "pic]crop=iw/2:ih:0:0,split["+i+"rgb]["+i+"a];["+i+
+                                "a]alphaextract["+i+"alpha];["+i+"alpha]["+i+
+                                "clock]blend=all_expr='if(lte(B,255*"+elapsedTime+"/"+seconds(reveal)+"),A,0)'"+
+                                ":enable='lt(t,"+seconds(reveal-in)+")'["+i+"mask];["+i+"rgb]["+i+"mask]alphamerge");
+                    }
+                }
                 if(p.value(CROP)>0){
                     double ratio=1-p.value(CROP)*.02;
                     chain.add("crop=trunc(iw*"+ratio+"/2)*2:trunc(ih*"+ratio+"/2)*2");
@@ -115,8 +134,8 @@ final class Composition {
                 if(!still&&!single&&!p.held()&&p.value(INTERPOLATION)>0)
                     Interpolation.add(chain,tools,p.value(INTERPOLATION),fps,duration);
                 // Animated grading needs a new time for each copy of a still.
-                boolean repeatEarly=still&&!single&&(LayerEffects.keyed(p,BRIGHTNESS)||LayerEffects.keyed(p,SATURATION));
-                if(repeatEarly)repeatFrame(chain,fps,duration);
+                boolean repeatEarly=typed||still&&!single&&(LayerEffects.keyed(p,BRIGHTNESS)||LayerEffects.keyed(p,SATURATION));
+                if(repeatEarly&&!typed)repeatFrame(chain,fps,duration);
                 Grade.filters(p,chain,from);
                 LayerEffects.texture(p,chain,input,still);
                 chain.add("format=yuva420p");
