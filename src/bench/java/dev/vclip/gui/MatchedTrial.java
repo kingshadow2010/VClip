@@ -153,6 +153,10 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             case 9->{
                 if(elapsed<14)return "capture-preview";
                 check();
+                System.out.println("TRIAL_TRANSPORT "+ui.movie.transport+" "+ui.movie.s.time+" "+ui.movie.ruler.playhead());
+                if(ui.movie.s.time<dev.vclip.edit.Cut.SECOND)
+                    throw new IllegalStateException("Preview stalled: "+ui.movie.s.status);
+                shot(mc);
                 if(Boolean.getBoolean("vclip.capturePass")){
                     ui.movie.s.player.stop();
                     engine.save();stage=11;since=t;
