@@ -47,6 +47,12 @@ final class VideoWorkspace {
     // While playing, the Minecraft adapter can composite a small video texture
     // over the retained interface. The headless renderer still draws the complete scene.
     boolean externalMonitor;
+    // Set only when the retained canvas has left the time display and playhead blank.
+    boolean transport;
+    long transportDuration;
+    private boolean canRetain(){
+        return overlay()&&!motion.open&&mode!=Mode.Color;
+    }
     int monitorX,monitorY,monitorW,monitorH;
     boolean overlay(){return mode!=Mode.Audio&&externalMonitor&&!full&&ui.modal==null&&s.player.playing&&!s.player.loading&&s.player.frame!=null;}
     void syncClock(){
@@ -69,10 +75,11 @@ final class VideoWorkspace {
     }
     private boolean wasPlaying,wasWriting;
     boolean idle(){if(s.voicing()||s.tracking())return false;
-        return !ruler.waiting&&!bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null&&!s.player.playing&&!s.export.running&&!s.writing;
+        return !ruler.waiting&&!bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null
+                &&(!s.player.playing||transport&&canRetain())&&!s.export.running&&!s.writing;
     }
     private long nextActivity;
-    boolean redraw(){return (s.voicing()||s.tracking())&&System.nanoTime()>=nextActivity||s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(mode==Mode.Audio&&s.player.playing?mixer.due():!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
+    boolean redraw(){return transport!=canRetain()||(transport&&ruler.playhead()<0)||(s.voicing()||s.tracking())&&System.nanoTime()>=nextActivity||s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(mode==Mode.Audio&&s.player.playing?mixer.due():!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
                 wasRunning!=s.export.running||!lastStatus.equals(s.status);}
     boolean exit(){
         if(full){full=false;return false;}
@@ -461,6 +468,8 @@ final class VideoWorkspace {
         }
         if(frame!=null&&frame!=shown&&wasPlaying&&!s.player.loading&&!s.player.playing&&frame.time()>s.time)s.time=frame.time();
         shown=frame;
+        transport=canRetain();
+        if(transport)transportDuration=s.cut().duration();
         wasWriting=s.writing;wasPlaying=s.player.playing;
         wasBuilding=s.player.building;wasLoading=s.player.loading;wasRunning=s.export.running;lastStatus=s.status;
         ui.round(0,0,w,h,0,BG);
@@ -491,7 +500,7 @@ final class VideoWorkspace {
         ui.button("−1",272,y,48,34,false,()->shortcut("Previous"));
         ui.button(s.player.playing?"Pause":"Play",326,y,76,34,true,s.cut().duration()==0?null:()->shortcut("Play"));
         ui.button("+1",408,y,48,34,false,()->shortcut("Next"));
-        ui.text(clock(s.time)+" / "+clock(s.cut().duration()),470,y+17,13,INK,true,w-734);
+        if(!transport)ui.text(clock(s.time)+" / "+clock(s.cut().duration()),PlaybackClock.X,y+17,13,INK,true,w-734);
         ui.button(s.resolution+" px",w-257,y,90,34,false,()->{s.resolution=s.resolution==640?320:640;s.preview(false);});
         ui.button("Full",w-161,y,63,34,false,()->full=true);
         ui.button("−",w-92,y,34,34,false,()->ruler.zoom(false));
@@ -514,6 +523,6 @@ final class VideoWorkspace {
         else if(!status.isEmpty())ui.hit(251,top-42,w-416,32,"View status",()->ui.details("Studio status",detail));
         ui.text(s.cut().fps()+" FPS timeline",w-145,top-24,13,MINT,true,128);
         if(job.running)ui.round(0,top-4,(int)(w*job.progress),4,1,MINT);
-        ruler.draw(top);
+        ruler.draw(top,transport);
     }
 }

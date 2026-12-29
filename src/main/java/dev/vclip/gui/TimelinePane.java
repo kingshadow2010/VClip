@@ -234,7 +234,10 @@ final class TimelinePane {
         String name=path.substring(Math.max(path.lastIndexOf('/'),path.lastIndexOf((char)92))+1);
         ui.text((part.group()==0?"":"G"+part.group()+"   ")+(part.reversed()?"REV   ":"")+name,label,mid,12,INK,true,right-label-10);
     }
-    void draw(int y){
+    int playhead(){
+        return session.time>=origin&&session.time<origin+span?x(session.time):-1;
+    }
+    void draw(int y,boolean externalHead){
         prepareMedia();
         sync();
         var c=session.cut();
@@ -313,7 +316,7 @@ final class TimelinePane {
             }
         }
         for(long marker:c.markers())if(marker>=origin&&marker<=origin+span)ui.dot(x(marker),y+28,7,MINT);
-        if(session.time>=origin&&session.time<=origin+span){
+        if(!externalHead&&session.time>=origin&&session.time<=origin+span){
             int head=x(session.time);
             ui.round(head-1,y+25,2,ROW*4+8,1,INK);
             ui.round(head-5,y+22,10,8,3,INK);

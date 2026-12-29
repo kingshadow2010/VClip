@@ -18,7 +18,9 @@ import static org.lwjgl.glfw.GLFW.*;
 public final class Dashboard extends Screen {
     private static final Identifier TEXTURE=Identifier.fromNamespaceAndPath("vclip","dashboard");
     private static final Identifier VIDEO=Identifier.fromNamespaceAndPath("vclip","program");
-    private DynamicTexture program;
+    private static final Identifier CLOCK=Identifier.fromNamespaceAndPath("vclip","clock");
+    private DynamicTexture program,clockTexture;
+    private PlaybackClock clock;
     private dev.vclip.edit.Monitor.Frame uploaded;
     private int[] rgba;
     private final Studio ui;
@@ -86,6 +88,8 @@ public final class Dashboard extends Screen {
     }
     private void releaseVideo(){
         if(program!=null)minecraft.getTextureManager().release(VIDEO);
+        if(clockTexture!=null)minecraft.getTextureManager().release(CLOCK);
+        clockTexture=null;clock=null;
         program=null;uploaded=null;rgba=null;
     }
     private void blitVideo(GuiGraphics graphics,VideoWorkspace movie){
@@ -112,7 +116,36 @@ public final class Dashboard extends Screen {
         pose.scale(width/(float)logicalWidth,height/(float)logicalHeight);
         graphics.blit(RenderPipelines.GUI_TEXTURED,VIDEO,movie.monitorX,movie.monitorY,0f,0f,
                 movie.monitorW,movie.monitorH,w,h,w,h);
+        if(movie.transport)blitTransport(graphics,movie);
         pose.popMatrix();
+    }
+    private void blitTransport(GuiGraphics graphics,VideoWorkspace movie){
+        int w=PlaybackClock.width(logicalWidth),h=PlaybackClock.HEIGHT;
+        // Clock is released with the screen texture on resize. Upload only its small
+        // rectangle on a new decoded frame. Skip the 4K control surface entirely.
+        if(clockTexture==null){
+            int pw=Math.max(1,Math.round(w*image.getWidth()/(float)logicalWidth));
+            int ph=Math.max(1,Math.round(h*image.getHeight()/(float)logicalHeight));
+            clock=new PlaybackClock(w,pw,ph);
+            clockTexture=new DynamicTexture("VClip timecode",pw,ph,false);
+            minecraft.getTextureManager().register(CLOCK,clockTexture);
+        }
+        int[] data=clock.update(movie.s.time,movie.transportDuration);
+        var nativeClock=clockTexture.getPixels();
+        if(data!=null){
+            MemoryUtil.memIntBuffer(nativeClock.getPointer(),data.length).put(data);
+            clockTexture.upload();
+        }
+        int pw=nativeClock.getWidth(),ph=nativeClock.getHeight();
+        graphics.blit(RenderPipelines.GUI_TEXTURED,CLOCK,PlaybackClock.X,PlaybackClock.top(logicalHeight),
+                0f,0f,w,h,pw,ph,pw,ph);
+        int x=movie.ruler.playhead(),y=logicalHeight-216;
+        if(x>=0){
+            int ink=0xff000000|Canvas.INK;
+            graphics.fill(x-1,y+25,x+1,y+177,ink);
+            graphics.fill(x-5,y+23,x+5,y+29,ink);
+            graphics.fill(x-4,y+22,x+4,y+30,ink);
+        }
     }
     private void releaseTexture(){
         releaseVideo();
