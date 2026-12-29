@@ -397,7 +397,7 @@ public final class Studio extends StudioShell {
             }else center("Preview unavailable",left,top+ph/2,cw,13,SUB,false);
             g.setClip(old);
             boolean exported=engine.library.exports(engine.settings()).equals(entry.path().getParent());
-            String type=exported?(still?"Image export":"Video export"):still?"Screenshot":"Replay";
+            String type=exported?(still?"Image export":"Video export"):still?"Screenshot":detail==null?"Clip":detail.badge();
             boolean marked=page==1&&selection.contains(entry);
             if(marked)type="Selected";
             int badge=length(type,12,true)+37;

@@ -12,13 +12,34 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 /** Only exact, unchanged files with our creation receipt qualify for automatic removal. */
 public final class Storage {
     private Storage() {}
+    public enum Origin { CLIP, REPLAY, MANUAL, LEGACY }
+
     public record Entry(Path path, long bytes, long created, long modified) {
         public String name() { return path.getFileName().toString(); }
         Path receipt() { return path.resolveSibling("."+name()+".vclip"); }
         private String identity() { return name()+"\n"+bytes+"\n"+created+"\n"+modified; }
-        public boolean owned() throws IOException {
-            return Files.isRegularFile(receipt(), NOFOLLOW_LINKS) && Files.size(receipt()) < 1024
-                    && Files.readString(receipt()).equals(identity());
+        // Legacy receipts prove ownership but cannot distinguish a replay from a manual take.
+        public Origin origin() throws IOException {
+            if (!Files.isRegularFile(receipt(), NOFOLLOW_LINKS) || Files.size(receipt()) >= 1024) return Origin.CLIP;
+            String value = Files.readString(receipt());
+            String expected = identity();
+            if (value.equals(expected)) return Origin.LEGACY;
+            if (value.equals("manual\n" + expected)) return Origin.MANUAL;
+            if (value.equals("replay\n" + expected)) return Origin.REPLAY;
+            return Origin.CLIP;
+        }
+        public boolean owned() throws IOException { return origin() != Origin.CLIP; }
+        String badge() {
+            try {
+                return switch (origin()) {
+                    case MANUAL -> "Recording";
+                    case REPLAY -> "Replay";
+                    default -> "Clip";
+                };
+            } catch (IOException failure) {
+                System.getLogger("VClip").log(System.Logger.Level.WARNING,"Cannot read clip origin",failure);
+                return "Clip";
+            }
         }
     }
     public static Entry inspect(Path path) throws IOException {
@@ -47,7 +68,11 @@ public final class Storage {
         Files.delete(clip.path);
         if (owned) Files.deleteIfExists(clip.receipt());
     }
-    public static synchronized Entry publish(Path temp, Settings cfg, Path folder, LocalDateTime now) throws IOException {
+    public static Entry publish(Path temp, Settings cfg, Path folder, LocalDateTime now) throws IOException {
+        return publish(temp, cfg, folder, now, Origin.REPLAY);
+    }
+    public static synchronized Entry publish(Path temp, Settings cfg, Path folder, LocalDateTime now, Origin kind) throws IOException {
+        if (kind != Origin.REPLAY && kind != Origin.MANUAL) throw new IllegalArgumentException("Invalid capture origin");
         long size = Files.size(temp);
         if (size <= 0) throw new IOException("Empty video");
         long quota = cfg.maxStorageBytes;
@@ -72,7 +97,7 @@ public final class Storage {
             catch (FileAlreadyExistsException e) { continue; }
             Entry clip = inspect(output);
             try {
-                Files.writeString(clip.receipt(),clip.identity(),StandardOpenOption.CREATE_NEW);
+                Files.writeString(clip.receipt(),(kind == Origin.MANUAL ? "manual\n" : "replay\n") + clip.identity(),StandardOpenOption.CREATE_NEW);
                 for (Entry old : remove) if (old.owned()) delete(folder,old);
             } catch (IOException e) {
                 System.getLogger("VClip").log(System.Logger.Level.WARNING,"Clip saved but retention incomplete",e);

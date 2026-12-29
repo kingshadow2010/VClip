@@ -14,7 +14,9 @@ import javax.imageio.ImageIO;
 /** Directory and media work never runs on a GUI or render callback. */
 public final class Library implements AutoCloseable {
     public record Index(Path folder, List<Storage.Entry> entries, long used, long free) {}
-    public record Detail(MediaInfo info, BufferedImage image, String error) {}
+    public record Detail(MediaInfo info, BufferedImage image, String error, String badge) {
+        public Detail(MediaInfo info, BufferedImage image, String error) { this(info, image, error, "Clip"); }
+    }
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(24), Thread.ofPlatform().daemon().name("VClip library").factory());
     private final Map<Storage.Entry,Detail> cache = Collections.synchronizedMap(new LinkedHashMap<>(64,.75f,true) {
@@ -51,7 +53,7 @@ public final class Library implements AutoCloseable {
             boolean image=Catalog.still(e.path());
             if(image)images+=e.bytes();else video+=e.bytes();
             if(events.size()<12)events.add(new Activity(e.created(),destination.equals(e.path().getParent())?
-                "Exported":image?"Screenshot":"Clip saved",e.name()));
+                "Exported":image?"Screenshot":e.badge()+" saved",e.name()));
         }
         for(var folder:List.of(projects().folder(),projects().photos().folder())){
             if(!Files.isDirectory(folder))continue;
@@ -220,7 +222,7 @@ public final class Library implements AutoCloseable {
                             "-protocol_whitelist","file","-ss",""+Math.min(.4,info.duration()/3),"-f","mov",
                             "-i",file.path().toString(),"-frames:v","1","-vf",
                             "scale=640:360:force_original_aspect_ratio=decrease:flags=lanczos",png.toString()),12);
-                        cache.put(file,new Detail(info,ImageIO.read(png.toFile()),null));
+                        cache.put(file,new Detail(info,ImageIO.read(png.toFile()),null,file.badge()));
                     } finally { Files.deleteIfExists(png); }
                 } catch(InterruptedException e){ Thread.currentThread().interrupt(); }
                 catch (IOException | RuntimeException e) {

@@ -116,6 +116,6 @@ public final class Take {
                 ||info.audio()!=audible||Math.abs(info.duration()-(end-start)/(double)fps)>.05)
             throw new IOException("Manual recording stream verification failed: "+info);
         check();
-        return Storage.publish(part,cfg,folder,LocalDateTime.now());
+        return Storage.publish(part,cfg,folder,LocalDateTime.now(),Storage.Origin.MANUAL);
     }
 }

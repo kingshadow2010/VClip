@@ -112,12 +112,29 @@ class ReplayTest {
         assertTrue(prev>0);
         assertTrue(queue.dropped.sum()>0 || prev==10000);
     }
+    @Test void receiptDistinguishesRecordingAndRejectsChanges() throws Exception {
+        Settings cfg=new Settings();
+        var take=Storage.publish(Files.writeString(root.resolve("tmp"),"one"),cfg,root,LocalDateTime.now(),Storage.Origin.MANUAL);
+        assertEquals(Storage.Origin.MANUAL,take.origin());
+        assertTrue(take.owned());
+        Path receipt=root.resolve("."+take.name()+".vclip");
+        String legacy=Files.readString(receipt).substring("manual\n".length());
+        Files.writeString(receipt,legacy);
+        assertEquals(Storage.Origin.LEGACY,take.origin());
+        assertTrue(take.owned());
+        Files.writeString(receipt,"other\n"+legacy);
+        assertFalse(take.owned());
+        Files.writeString(receipt,"manual\n"+legacy);
+        Files.writeString(take.path(),"changed");
+        assertFalse(Storage.inspect(take.path()).owned());
+    }
     @Test void collisionsAndRetention() throws Exception {
         Settings cfg = new Settings();
         cfg.filename="clip";
         Path existing=Files.writeString(root.resolve("clip.mp4"),"original");
         var a=Storage.publish(Files.writeString(root.resolve("tmp"),"one"),cfg,root,LocalDateTime.now());
         assertEquals("clip (1).mp4",a.name());
+        assertEquals(Storage.Origin.REPLAY,a.origin());
         cfg.maxStorageBytes=11;
         Path tmp=Files.writeString(root.resolve("tmp"),"two");
         assertThrows(java.io.IOException.class,()->Storage.publish(tmp,cfg,root,LocalDateTime.now()));
