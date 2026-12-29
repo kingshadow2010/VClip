@@ -18,6 +18,21 @@ public final class MatchedTrial implements FrameTrial.Scenario {
     private ReplayEngine.Live recording;
     private long sent,encoded,held,dropped,lastCheck,latency;
     private int maxDepth;
+    private int scaleBefore, layoutIndex;
+    private static final int[][] LAYOUTS={
+        {960,600,1}, {1280,720,2}, {1366,768,3}, {1920,1080,2}, {2560,1440,4}
+    };
+    private void layout(Minecraft mc) {
+        int[] spec=LAYOUTS[layoutIndex];
+        GLFW.glfwSetWindowSize(mc.getWindow().handle(),spec[0],spec[1]);
+        mc.options.guiScale().set(spec[2]);
+        mc.resizeDisplay();
+    }
+    // Exercise Minecraft's binding lookup and the normal end-tick consumer. This is
+    // isolated to this game process and does not simulate OS keyboard input.
+    private static void bind(int key) {
+        net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(key));
+    }
     private void open(Minecraft mc){
         Dashboard screen=new Dashboard(VClip.engine(),Keys.register());
         mc.setScreen(screen);
@@ -246,7 +261,50 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                 if(ui.movie.s.player.frame==null)throw new IllegalStateException(ui.movie.s.status);
                 shot(mc);since=t;stage++;
             }
-            default->{if(elapsed>2){mc.setScreen(null);return "end";}}
+            case 32->{
+                if(elapsed<2)return "screens";
+                mc.setScreen(null);
+                if(Boolean.getBoolean("vclip.studioShots"))return "end";
+                scaleBefore=mc.options.guiScale().get();
+                layout(mc);
+                stage++;since=t;
+            }
+            case 33->{
+                if(elapsed<2)return "switch";
+                bind(GLFW.GLFW_KEY_F9);
+                stage++;since=t;
+            }
+            case 34,35->{
+                String notice=engine.notice().text();
+                if(!notice.startsWith(stage==34?"Screenshot saved":"Clip saved")){
+                    if(elapsed>25)throw new IllegalStateException("Binding failed, stage "+stage+" : "+notice);
+                    return "binding";
+                }
+                System.out.println("TRIAL_BIND "+notice);
+                bind(stage==34?GLFW.GLFW_KEY_F8:GLFW.GLFW_KEY_F7);
+                stage++;since=t;
+            }
+            case 36->{
+                if(!(mc.screen instanceof Dashboard)){
+                    if(elapsed>10)throw new IllegalStateException("F7 did not open Studio");
+                    return "binding";
+                }
+                if(elapsed<3)return "layout";
+                var win=mc.getWindow();
+                System.out.printf("TRIAL_HOME %d %d scale %s%n",win.getWidth(),win.getHeight(),win.getGuiScale());
+                shot(mc);since=t;stage++;
+            }
+            case 37->{
+                if(elapsed<1)return "layout";
+                if(++layoutIndex>=LAYOUTS.length){
+                    mc.setScreen(null);
+                    mc.options.guiScale().set(scaleBefore);
+                    mc.resizeDisplay();
+                    return "end";
+                }
+                layout(mc);stage=36;since=t;
+            }
+            default->throw new IllegalStateException("Unknown trial stage "+stage);
         }
         return "switch";
     }
