@@ -144,8 +144,9 @@ public final class MovieExport implements AutoCloseable {
         cfg.resolution="custom";cfg.customWidth=p.width;cfg.customHeight=p.height;cfg.fps=p.fps;
         String encoder=p.codec!=Codec.H264?p.codec.encoder:tools.select(cfg,!p.hardware||!prefs.editorHardware,s->System.getLogger("VClip").log(System.Logger.Level.INFO,s));
         Files.createDirectories(folder);
-        Path temp=Files.createTempFile(folder,".movie-",".part");
-        try(var plan=new Delivery(tools,cut,p,paths,prefs.editorInputs,prefs.editorBackground)){
+        try(var output=new ExportFile(folder);
+            var plan=new Delivery(tools,cut,p,paths,prefs.editorInputs,prefs.editorBackground)){
+            Path temp=output.path;
             delivery=plan;
             check();
             status="Preparing audio…";
@@ -153,7 +154,9 @@ public final class MovieExport implements AutoCloseable {
             try{encode(plan,temp,cut,p,encoder,false);}
             catch(IOException failure){
                 check();
-                if(failure instanceof ExportMemory.Pressure)throw failure;
+                // Never start another writer on the same path if teardown failed.
+                if(failure instanceof ExportMemory.Pressure || failure instanceof ExportFile.StopFailure ||
+                        failure.getSuppressed().length!=0)throw failure;
                 boolean lowMemory=allocationFailure(encoder,failure);
                 if(encoder.equals(p.codec.encoder)&&!lowMemory)throw failure;
                 plan.finish();
@@ -173,7 +176,7 @@ public final class MovieExport implements AutoCloseable {
             Projects.resolve(cut,media);
             check();
             return Pictures.publish(temp,name,".mp4");
-        }finally{delivery=null;Files.deleteIfExists(temp);}
+        }finally{delivery=null;}
     }
     static boolean allocationFailure(String encoder,IOException error){
         String detail=Objects.toString(error.getMessage(),"").toLowerCase(Locale.ROOT);
@@ -205,6 +208,13 @@ public final class MovieExport implements AutoCloseable {
                 "-nostats","-y","-f","mp4",temp.toAbsolutePath().toString());
         Process child=new ProcessBuilder(args).start();
         active=child;
+        try(var guard=new ExportFile.Writer(child)){
+            monitor(plan,cut,child);
+        }finally{
+            active=null;
+        }
+    }
+    private void monitor(Delivery plan,Cut cut,Process child)throws Exception{
         JobPriority.background(child,prefs.editorBackground);
         var errors=new Processes.Tail();
         Thread log=Processes.drain(child.getErrorStream(),errors);
@@ -218,23 +228,15 @@ public final class MovieExport implements AutoCloseable {
                 }
             }catch(IOException e){System.getLogger("VClip").log(System.Logger.Level.DEBUG,"Progress stream ended",e);}
         });
-        try{
-            plan.feed(child);
-            while(!child.waitFor(250,TimeUnit.MILLISECONDS)){
-                check();
-                memory.during();
-                if(System.nanoTime()-last.get()>120_000_000_000L)throw new IOException("Encoder stalled");
-            }
-            log.join(1200);reader.join(1200);check();
-            plan.finish();
-            if(child.exitValue()!=0)throw new IOException("FFmpeg failed · "+errors);
-        }finally{
-            active=null;
-            if(child.isAlive()){
-                child.toHandle().destroyForcibly();
-                child.waitFor(3,TimeUnit.SECONDS);
-            }
+        plan.feed(child);
+        while(!child.waitFor(250,TimeUnit.MILLISECONDS)){
+            check();
+            memory.during();
+            if(System.nanoTime()-last.get()>120_000_000_000L)throw new IOException("Encoder stalled");
         }
+        log.join(1200);reader.join(1200);check();
+        plan.finish();
+        if(child.exitValue()!=0)throw new IOException("FFmpeg failed · "+errors);
     }
     public synchronized void cancel(){
         cancelled.set(true);
