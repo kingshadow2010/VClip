@@ -335,3 +335,22 @@ At the last export checkpoint the software session reported 3,152 frames submitt
 The packaged client invoked F9, F8 and F7 through Minecraft's key mappings. Home captures under `run/bench/screenshots` include 960×600 at scale 1, 1280×720 at 2, 1366×768 at 3, 1920×1080 at 2 and 2560×1440 at 4. In the inspected 960 and 1366 images the sidebar switches between icons and labels. At 960 the temporary save notification covers part of the lower media row. The 1280 editor capture showed a playhead consistent with 12.916 seconds. At 2560 the Photo studio displayed the 600×960 rotated image and the saved filename.
 
 The trial exercised rotate, undo, redo, save as and export copy on the 960×600 F9 screenshot. Decoded RGB from `vclip/exports/VClip-2026-12-29-17-03-25-edit.png` matched a clockwise transform of `screenshots/vclip/VClip-2026-12-29-17-03-25.png` byte for byte (SHA-256 `1a7993e202e17b69d996af8fd77b03077788fd7e04a476269de41c0e749f619b`). Gameplay, screenshots and raw host logs remain local.
+
+#### Delivered frame spacing in the two packaged trials
+
+The trial verifier uses FFprobe packet presentation timestamps on the 30 FPS grid. It skips discarded pre-roll, sorts by display time and includes the last frame through the end of the video stream. A held slot is one 33.33 ms interval without a new presentation. A frame shown for 100 ms accounts for two held slots and one long presentation. This measures file timing. It cannot detect two distinct frames with identical pixels or establish whether the game, GPU, CPU, disk or encoder caused a hold. The verifier rejects malformed timing and gaps in a constant-rate trial export.
+
+| Trial and local file suffix | Held slots | Presentations ≥100 ms | p99 (ms) | Maximum (ms) | First longest hold (s) |
+|---|---:|---:|---:|---:|---:|
+| 5 manual 10-31-26 | 9 | 1 | 33.33 | 233.33 | 8.333–8.567 |
+| 5 replay 10-31-51 | 166 | 16 | 133.33 | 1766.67 | 5.333–7.100 |
+| 5 F8 10-32-02 | 42 | 7 | 133.33 | 333.33 | 7.467–7.800 |
+| 7 manual 17-01-34 | 158 | 28 | 266.67 | 466.67 | 12.333–12.800 |
+| 7 replay 17-03-14 | 75 | 15 | 100.00 | 200.00 | 20.700–20.900 |
+| 7 F8 17-03-26 | 41 | 7 | 166.67 | 300.00 | 6.100–6.400 |
+| 7 MatchedTrial (6) | 0 | 0 | 33.33 | 33.33 | None |
+| 7 MatchedTrial (7) | 0 | 0 | 33.33 | 33.33 | None |
+
+These are different workloads. Trial 5's 30-second replay includes manual finalization, Home and editor playback. Counting back 30 seconds from the 10:31:48 save request places the worst hold around 10:31:23–25, inside the 10:31:22–26 manual finalization window. This estimate assumes negligible capture lag. The log does not prove causality. Trial 7's replay covers concurrent export. The next matched test should timestamp capture submission, encoder output and mux start/finish on the same clock, repeating the same scene with and without stopping a manual take. Recording smoothness remains a blocker.
+
+Seven timing tests passed with `python -B -m unittest discover -s src/bench -p test_verify_outputs.py`. With the configured FFmpeg and FFprobe paths, `python src/bench/verify_outputs.py packaged5.log --capture-only --skip-photo` and `python src/bench/verify_outputs.py packaged7.log` decoded the eight files above and checked the trial 7 image. The first command intentionally excludes exports and photo verification for trial 5.

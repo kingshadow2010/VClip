@@ -3,6 +3,7 @@ import argparse
 import json
 import re
 import subprocess
+from fractions import Fraction
 from pathlib import Path
 
 
@@ -10,9 +11,45 @@ def run(*cmd):
     return subprocess.check_output(cmd, stdin=subprocess.DEVNULL, timeout=240, text=True).strip()
 
 
+def cadence(stream, packets, *, fps=30, constant=False):
+    """Measure presentation holds in a matched trial, independent of decode order."""
+    if len(packets) != int(stream["nb_frames"]):
+        raise ValueError("Packet count differs from MP4 sample count")
+    # One timestamp step per requested picture. Use the trial target, not
+    # avg_frame_rate, which is already biased by missed presentations.
+    step = 1 / (Fraction(stream["time_base"]) * fps)
+    if step.denominator != 1 or step < 1:
+        raise ValueError(f"Time base cannot represent the trial target of {fps} FPS exactly")
+    ticks = int(step)
+    start = int(stream["start_pts"])
+    end = start + int(stream["duration_ts"])
+    if start != 0:
+        raise ValueError(f"Unexpected first video timestamp {start}")
+    # The edit list can hide pre-roll. B frames can put PTS out of packet order.
+    pts = sorted(int(p["pts"]) for p in packets if "D" not in p["flags"])
+    if not pts or pts[0] != start:
+        raise ValueError("Missing first visible presentation")
+    spans = [b - a for a, b in zip(pts, pts[1:] + [end])]
+    if any(delta <= 0 or delta % ticks for delta in spans):
+        raise ValueError("Duplicate, out-of-range or off-grid presentation timestamp")
+    if constant and any(delta != ticks for delta in spans):
+        raise ValueError("Missed presentation in a constant-rate movie export")
+    longest_start = pts[spans.index(max(spans))] - start
+    spans.sort()
+    count = len(spans)
+    return {
+        "count": count,
+        "held_slots": (end - start) // ticks - count,
+        "long_holds": sum(10 * delta >= ticks * fps for delta in spans),
+        "p99_ms": spans[(99 * count - 1) // 100] * 1000 / (ticks * fps),
+        "max_start_ms": longest_start * 1000 / (ticks * fps),
+        "max_ms": spans[-1] * 1000 / (ticks * fps),
+    }
+
+
 def video(path, ffmpeg, ffprobe):
     streams = json.loads(run(ffprobe, "-v", "error", "-show_entries",
-                             "stream=codec_type,codec_name,width,height,duration,nb_frames",
+                             "stream=codec_type,codec_name,width,height,duration,nb_frames,time_base,start_pts,duration_ts",
                              "-of", "json", path))["streams"]
     pictures = [s for s in streams if s["codec_type"] == "video"]
     if len(pictures) != 1:
@@ -26,11 +63,13 @@ def video(path, ffmpeg, ffprobe):
         raise ValueError(f"Expected 720p capture in {path}")
     # A stream-copy replay can begin between keyframes. MP4 keeps the decoding
     # lead-in and flags it for discard. Players do not display those frames.
-    flags = run(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
-                "packet=flags", "-of", "default=nokey=1:noprint_wrappers=1", path).splitlines()
-    if len(flags) != count:
-        raise ValueError(f"Packet count differs from MP4 sample count for {path}")
-    visible = sum("D" not in flag for flag in flags)
+    packets = json.loads(run(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+                             "packet=pts,flags", "-of", "json", path))["packets"]
+    try:
+        timing = cadence(v, packets, constant=path.parent.name == "exports")
+    except (ValueError, KeyError, ZeroDivisionError) as exc:
+        raise ValueError(f"Bad frame timing for {path}: {exc}") from exc
+    visible = timing["count"]
     progress = run(ffmpeg, "-v", "error", "-nostdin", "-xerror", "-threads", "1", "-i", path,
                    "-map", "0:v:0", "-map", "0:a?", "-fps_mode", "passthrough",
                    "-progress", "pipe:1", "-nostats", "-f", "null", "-")
@@ -39,6 +78,11 @@ def video(path, ffmpeg, ffprobe):
         raise ValueError(f"Decoded count differs from visible MP4 sample count for {path}")
     print(f"{path.name}  {v['width']}x{v['height']}  {visible}/{count} visible/stored frames  {duration:.6f}s  "
           f"{visible / duration:.2f} fps  {len(streams)-1} other streams", flush=True)
+    print(f"  {timing['held_slots']} held slots, {timing['long_holds']} presentations >=100 ms, "
+          f"p99 / max {timing['p99_ms']:.2f} / {timing['max_ms']:.2f} ms", flush=True)
+    if timing["held_slots"]:
+        begin = timing["max_start_ms"]
+        print(f"  first longest hold {begin/1000:.3f} to {(begin+timing['max_ms'])/1000:.3f} s", flush=True)
     return duration
 
 
