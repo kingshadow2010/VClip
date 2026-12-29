@@ -28,8 +28,10 @@ public final class MovieExport implements AutoCloseable {
         }
     }
     private final Settings prefs;
+    private final ExportMemory memory;
     public MovieExport(){this(new Settings());}
-    MovieExport(Settings prefs){this.prefs=prefs;}
+    MovieExport(Settings prefs){this(prefs,new ExportMemory());}
+    MovieExport(Settings prefs,ExportMemory memory){this.prefs=prefs;this.memory=memory;}
     private final AtomicBoolean cancelled=new AtomicBoolean();
     private volatile Process active;
     private volatile Delivery delivery;
@@ -128,6 +130,7 @@ public final class MovieExport implements AutoCloseable {
     }
     private Path render(Tools tools,List<Storage.Entry> media,Cut cut,Profile p,Path folder,String name)throws Exception{
         check();
+        memory.before(p);
         Composition.check(tools);
         var paths=Projects.resolve(cut,media);
         for(var source:paths.keySet()){
@@ -150,6 +153,7 @@ public final class MovieExport implements AutoCloseable {
             try{encode(plan,temp,cut,p,encoder,false);}
             catch(IOException failure){
                 check();
+                if(failure instanceof ExportMemory.Pressure)throw failure;
                 boolean lowMemory=allocationFailure(encoder,failure);
                 if(encoder.equals(p.codec.encoder)&&!lowMemory)throw failure;
                 plan.finish();
@@ -178,6 +182,7 @@ public final class MovieExport implements AutoCloseable {
     }
     private void encode(Delivery plan,Path temp,Cut cut,Profile p,String encoder,boolean lowMemory)throws Exception{
         check();
+        memory.before(p);
         started=System.nanoTime();
         status=lowMemory?"Retry · x264 short lookahead":"Encoding · "+encoder;
         var args=new ArrayList<>(plan.graph);
@@ -217,6 +222,7 @@ public final class MovieExport implements AutoCloseable {
             plan.feed(child);
             while(!child.waitFor(250,TimeUnit.MILLISECONDS)){
                 check();
+                memory.during();
                 if(System.nanoTime()-last.get()>120_000_000_000L)throw new IOException("Encoder stalled");
             }
             log.join(1200);reader.join(1200);check();

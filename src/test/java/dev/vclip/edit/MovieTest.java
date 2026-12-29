@@ -14,6 +14,30 @@ import static dev.vclip.edit.Cut.*;
 @EnabledIfEnvironmentVariable(named="VCLIP_EDIT_FFMPEG",matches=".+")
 class MovieTest {
     @TempDir Path root;
+    @Test void pressureRefusesExportThenRetrySucceeds()throws Exception{
+        var budget = new java.util.concurrent.atomic.AtomicLong(300 * ExportMemory.MIB);
+        var memory = new ExportMemory(budget::get);
+        var profile = new MovieExport.Profile(320,180,30,3,128,false);
+        var output = new AtomicReference<Path>();
+        try(var job = new MovieExport(new dev.vclip.config.Settings(), memory)){
+            job.start(tools,media,cut,profile,root,"retry after pressure",output::set);
+            await(()->!job.running);
+            var failed = job.items().getFirst();
+            assertEquals(MovieExport.State.Failed,failed.state());
+            assertTrue(failed.detail().contains("Low system memory"),failed.detail());
+            assertNull(output.get());
+            assertThrows(ExportMemory.Pressure.class,memory::during);
+            budget.set(900 * ExportMemory.MIB);
+            memory.during();
+            memory.before(profile);
+            assertThrows(ExportMemory.Pressure.class,()->memory.before(new MovieExport.Profile(3840,2160,60,40,128,true)));
+            assertTrue(job.retry(failed.id()));
+            await(()->!job.running);
+            assertEquals(MovieExport.State.Completed,job.items().getFirst().state(),job.status);
+            assertEquals(320,MediaInfo.probe(tools,output.get()).width());
+        }
+    }
+
     @Test void voiceWavImportsAtThePlayhead()throws Exception{
         Path audio=Files.createDirectory(root.resolve("audio")),wav=audio.resolve("test.wav");
         try(var file=new java.io.RandomAccessFile(wav.toFile(),"rw")){
