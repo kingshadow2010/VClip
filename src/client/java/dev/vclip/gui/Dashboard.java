@@ -7,11 +7,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.input.*;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.system.MemoryUtil;
 import static org.lwjgl.glfw.GLFW.*;
 
 /** Minecraft adapter. The dashboard is rasterized on changes, never during gameplay. */
@@ -19,15 +16,14 @@ public final class Dashboard extends Screen {
     private static final Identifier TEXTURE=Identifier.fromNamespaceAndPath("vclip","dashboard");
     private static final Identifier VIDEO=Identifier.fromNamespaceAndPath("vclip","program");
     private static final Identifier CLOCK=Identifier.fromNamespaceAndPath("vclip","clock");
-    private DynamicTexture program,clockTexture;
+    private StudioTexture program,clockTexture;
     private PlaybackClock clock;
     private dev.vclip.edit.Monitor.Frame uploaded;
     private int[] rgba;
     private final Studio ui;
     private final Keys keys;
     private BufferedImage image;
-    private DynamicTexture texture;
-    private java.nio.IntBuffer pixels;
+    private StudioTexture texture;
     private int logicalWidth,logicalHeight,lastX,lastY;
     private long next,nextHover;
     private static final boolean TRACE=Boolean.getBoolean("vclip.matched");
@@ -87,8 +83,8 @@ public final class Dashboard extends Screen {
         releaseTexture();
     }
     private void releaseVideo(){
-        if(program!=null)minecraft.getTextureManager().release(VIDEO);
-        if(clockTexture!=null)minecraft.getTextureManager().release(CLOCK);
+        if(program!=null)program.close();
+        if(clockTexture!=null)clockTexture.close();
         clockTexture=null;clock=null;
         program=null;uploaded=null;rgba=null;
     }
@@ -97,25 +93,23 @@ public final class Dashboard extends Screen {
         if(frame==null||movie.monitorW<=0)return;
         var im=frame.image();
         int w=im.getWidth(),h=im.getHeight();
-        if(program==null||program.getPixels().getWidth()!=w||program.getPixels().getHeight()!=h){
+        if(program==null||program.width!=w||program.height!=h){
             releaseVideo();
-            program=new DynamicTexture("VClip preview",w,h,false);
-            minecraft.getTextureManager().register(VIDEO,program);
+            program=new StudioTexture(VIDEO,"VClip preview",w,h);
             rgba=new int[w*h];
         }
         if(uploaded!=frame){
             byte[] pixels=((DataBufferByte)im.getRaster().getDataBuffer()).getData();
             for(int i=0,j=0;i<rgba.length;i++,j+=3)
                 rgba[i]=0xff000000|((pixels[j]&255)<<16)|((pixels[j+1]&255)<<8)|(pixels[j+2]&255);
-            MemoryUtil.memIntBuffer(program.getPixels().getPointer(),rgba.length).put(rgba);
+            program.put(rgba);
             program.upload();
             uploaded=frame;
         }
         var pose=graphics.pose();
         pose.pushMatrix();
         pose.scale(width/(float)logicalWidth,height/(float)logicalHeight);
-        graphics.blit(RenderPipelines.GUI_TEXTURED,VIDEO,movie.monitorX,movie.monitorY,0f,0f,
-                movie.monitorW,movie.monitorH,w,h,w,h);
+        program.draw(graphics,movie.monitorX,movie.monitorY,movie.monitorW,movie.monitorH);
         if(movie.transport)blitTransport(graphics,movie);
         pose.popMatrix();
     }
@@ -127,18 +121,14 @@ public final class Dashboard extends Screen {
             int pw=Math.max(1,Math.round(w*image.getWidth()/(float)logicalWidth));
             int ph=Math.max(1,Math.round(h*image.getHeight()/(float)logicalHeight));
             clock=new PlaybackClock(w,pw,ph);
-            clockTexture=new DynamicTexture("VClip timecode",pw,ph,false);
-            minecraft.getTextureManager().register(CLOCK,clockTexture);
+            clockTexture=new StudioTexture(CLOCK,"VClip timecode",pw,ph);
         }
         int[] data=clock.update(movie.s.time,movie.transportDuration);
-        var nativeClock=clockTexture.getPixels();
         if(data!=null){
-            MemoryUtil.memIntBuffer(nativeClock.getPointer(),data.length).put(data);
+            clockTexture.put(data);
             clockTexture.upload();
         }
-        int pw=nativeClock.getWidth(),ph=nativeClock.getHeight();
-        graphics.blit(RenderPipelines.GUI_TEXTURED,CLOCK,PlaybackClock.X,PlaybackClock.top(logicalHeight),
-                0f,0f,w,h,pw,ph,pw,ph);
+        clockTexture.draw(graphics,PlaybackClock.X,PlaybackClock.top(logicalHeight),w,h);
         int x=movie.ruler.playhead(),y=logicalHeight-216;
         if(x>=0){
             int ink=0xff000000|Canvas.INK;
@@ -149,7 +139,7 @@ public final class Dashboard extends Screen {
     }
     private void releaseTexture(){
         releaseVideo();
-        if(texture!=null){minecraft.getTextureManager().release(TEXTURE);texture=null;image=null;pixels=null;}
+        if(texture!=null){texture.close();texture=null;image=null;}
     }
     private int x(double p){return (int)(p*logicalWidth/width);}
     private int y(double p){return (int)(p*logicalHeight/height);}
@@ -214,13 +204,13 @@ public final class Dashboard extends Screen {
             // Continue showing the previous texture until both its replacement and the
             // matching hit map are ready. No Minecraft objects enter the painter.
             if(!refresh.finished()){
-                blit(graphics,pw,ph,image.getWidth(),image.getHeight());
+                blit(graphics,pw,ph);
                 return;
             }
             try{
                 long start=System.nanoTime();
                 int[] data=refresh.take();
-                pixels.clear().put(data);
+                texture.put(data);
                 texture.upload();
                 long done=System.nanoTime();
                 next=done+(ui.engine.live()==null?500000000L:250000000L);
@@ -236,7 +226,8 @@ public final class Dashboard extends Screen {
         boolean initial=!ready;
         if(initial&&!prepare(tw,th,mouseX,mouseY)){
             graphics.fill(0,0,width,height,0xff101215);
-            graphics.drawCenteredString(font,"Opening VClip Studio...",width/2,height/2-4,0xffbef557);
+            String message="Opening VClip Studio...";
+            graphics.drawString(font,message,(width-font.width(message))/2,height/2-4,0xffbef557,false);
             return;
         }
         if(texture==null || tw!=image.getWidth() || th!=image.getHeight()){
@@ -247,12 +238,10 @@ public final class Dashboard extends Screen {
             double scale=Surface.scale(tw,th);
             logicalWidth=(int)Math.round(tw/scale);logicalHeight=(int)Math.round(th/scale);
             image=prepared!=null?prepared:new BufferedImage(tw,th,BufferedImage.TYPE_INT_ARGB);
-            texture=new DynamicTexture("VClip",tw,th,false);
-            minecraft.getTextureManager().register(TEXTURE,texture);
-            pixels=MemoryUtil.memIntBuffer(texture.getPixels().getPointer(),tw*th);
+            texture=new StudioTexture(TEXTURE,"VClip",tw,th);
             next=0;
             if(prepared!=null){
-                pixels.clear().put(((DataBufferInt)image.getRaster().getDataBuffer()).getData());
+                texture.put(((DataBufferInt)image.getRaster().getDataBuffer()).getData());
                 texture.upload();
                 long done=System.nanoTime();
                 if(TRACE)System.out.printf("DASH_READY %d %d%n",allocation-openingAt,done-allocation);
@@ -271,13 +260,13 @@ public final class Dashboard extends Screen {
                 int w=logicalWidth,h=logicalHeight;
                 lastX=px;lastY=py;
                 refresh.start(()->paint(ui,target,w,h,px,py,key));
-                blit(graphics,pw,ph,tw,th);
+                blit(graphics,pw,ph);
                 return;
             }
             long paint=System.nanoTime();
             int[] data=paint(ui,image,logicalWidth,logicalHeight,px,py,key);
             long copy=System.nanoTime();
-            pixels.clear().put(data);
+            texture.put(data);
             long upload=System.nanoTime();
             texture.upload();
             long done=System.nanoTime();
@@ -288,16 +277,16 @@ public final class Dashboard extends Screen {
             nextHover=now+33333333L;
             lastX=px;lastY=py;
         }
-        blit(graphics,pw,ph,tw,th);
+        blit(graphics,pw,ph);
     }
-    private void blit(GuiGraphics graphics,int pw,int ph,int tw,int th){
+    private void blit(GuiGraphics graphics,int pw,int ph){
         var win=minecraft.getWindow();
         // GuiRenderer projects against physical size / GUI scale, while Screen dimensions
         // round up. Cancel that rounding for both the dashboard and the monitor overlay.
         var pose=graphics.pose();
         pose.pushMatrix();
         pose.scale(Surface.projection(pw,width,win.getGuiScale()),Surface.projection(ph,height,win.getGuiScale()));
-        graphics.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height,tw,th,tw,th);
+        texture.draw(graphics,0,0,width,height);
         if(!refresh.busy()&&ui.movie!=null&&ui.movie.overlay())blitVideo(graphics,ui.movie);
         else if(program!=null){releaseVideo();next=0;}
         pose.popMatrix();

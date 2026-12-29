@@ -4,6 +4,7 @@ def adapt = tasks.register('adaptClient') {
     def input = file('src/client/java')
     def output = layout.buildDirectory.dir('generated/client').get().asFile
     inputs.dir input
+    inputs.dir 'gradle/ports'
     inputs.file 'gradle/ports.gradle'
     inputs.property 'target', target
     outputs.dir output
@@ -20,36 +21,66 @@ def adapt = tasks.register('adaptClient') {
             def keys = src.name == 'Keys.java'
             def screen = src.name == 'Dashboard.java'
             def hook = src.name == 'PresentMixin.java'
-            if (target == '1.21') {
+            def legacy = target.startsWith('1.21')
+            def patch = target == '1.21' ? 0 : target.tokenize('.').last().toInteger()
+            if (src.name == 'StudioTexture.java') {
+                if (legacy && patch <= 4) {
+                    code = file('gradle/ports/legacy/StudioTexture.java').getText('UTF-8')
+                    if (patch >= 2) {
+                        edit('import net.minecraft.client.Minecraft;', 'import net.minecraft.client.Minecraft;\nimport net.minecraft.client.renderer.RenderType;')
+                        edit('graphics.blit(id,', 'graphics.blit(RenderType::guiTextured, id,')
+                        edit('image.setPixelRGBA(', 'image.setPixelABGR(')
+                    }
+                } else if (target == '26.4') {
+                    code = file('gradle/ports/26.4/StudioTexture.java').getText('UTF-8')
+                } else if (legacy) {
+                    edit('Identifier', 'ResourceLocation')
+                } else {
+                    edit('GuiGraphics', 'GuiGraphicsExtractor')
+                }
+                dest.setText(code,'UTF-8')
+                return
+            }
+            if (legacy) {
                 if (screen || keys || client) edit('Identifier','ResourceLocation')
-                if (keys) edit('KeyMapping.Category category=KeyMapping.Category.register(ResourceLocation.fromNamespaceAndPath("vclip","controls"))','String category="key.category.vclip.controls"')
-                if (client) {
+                if (keys && patch <= 8) edit('KeyMapping.Category category=KeyMapping.Category.register(ResourceLocation.fromNamespaceAndPath("vclip","controls"))','String category="key.category.vclip.controls"')
+                if (client && patch <= 5) {
                     edit('hud.HudElementRegistry','HudRenderCallback')
                     edit('HudElementRegistry.addLast(ResourceLocation.fromNamespaceAndPath("vclip","status"),','HudRenderCallback.EVENT.register(')
+                }
+                if (client && patch <= 8) {
                     edit('getWindow().handle()', 'getWindow().getWindow()')
                     edit('window.isMinimized()', 'org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(window.getWindow(),org.lwjgl.glfw.GLFW.GLFW_ICONIFIED)!=0')
                 }
-                if (src.name == 'StillCapture.java') {
+                if (src.name == 'StillCapture.java' && patch <= 4) {
                     edit('Screenshot.takeScreenshot(client.getMainRenderTarget(),image->{','{ var image=Screenshot.takeScreenshot(client.getMainRenderTarget());')
                     edit('            });\n        }catch(Exception | LinkageError e){busy','            }\n        }catch(Exception | LinkageError e){busy')
-                    edit('image.getPixels()', 'image.makePixelArray()')
+                    if (patch <= 1) edit('image.getPixels()', 'image.makePixelArray()')
                 }
-                if (screen) {
+                if (screen && patch <= 5) {
+                    edit('pose.pushMatrix()', 'pose.pushPose()')
+                    edit('pose.popMatrix()', 'pose.popPose()')
+                    edit('height/(float)logicalHeight);','height/(float)logicalHeight,1f);')
+                    edit('Surface.projection(ph,height,win.getGuiScale()));','Surface.projection(ph,height,win.getGuiScale()),1f);')
+                }
+                if (screen && patch <= 8) {
+                    edit('win.getGuiScale()','(int)win.getGuiScale()')
                     edit('import net.minecraft.client.input.*;', '')
-                    edit('import net.minecraft.client.renderer.RenderPipelines;', '')
-                    edit('DynamicTexture("VClip",','DynamicTexture(')
-                    edit('MemoryUtil.memIntBuffer(texture.getPixels().getPointer(),data.length).put(data);','for(int i=0;i<data.length;i++) texture.getPixels().setPixelRGBA(i%tw,i/tw,data[i]);')
-                    edit('RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height','TEXTURE,0,0,width,height,0f,0f')
                     edit('MouseButtonEvent e,boolean doubleClick','double mx,double my,int button')
-                    edit('e.button()==0)ui.click(x(e.x()),y(e.y()))','button==0)ui.click(x(mx),y(my))')
                     edit('MouseButtonEvent e,double dx,double dy','double mx,double my,int button,double dx,double dy')
                     edit('MouseButtonEvent e)','double mx,double my,int button)')
+                    edit('mouseClicked(e,doubleClick)', 'mouseClicked(mx,my,button)')
+                    edit('mouseDragged(e,dx,dy)', 'mouseDragged(mx,my,button,dx,dy)')
+                    edit('mouseReleased(e)', 'mouseReleased(mx,my,button)')
+                    edit('e.button()', 'button')
                     edit('x(e.x()),y(e.y())','x(mx),y(my)')
                     edit('CharacterEvent event','char character,int modifiers')
+                    edit('charTyped(event)', 'charTyped(character,modifiers)')
                     edit('event.codepointAsString()', 'String.valueOf(character)')
                     edit('KeyEvent e','int key,int scan,int modifiers')
+                    edit('keyPressed(e)', 'keyPressed(key,scan,modifiers)')
                     edit('e.modifiers()', 'modifiers')
-                    edit('switch(e.key())','switch(key)')
+                    edit('e.key()', 'key')
                 }
             } else {
                 def surfaces = target != '26.1'
@@ -72,6 +103,7 @@ def adapt = tasks.register('adaptClient') {
                     }
                 }
                 if (client || screen) edit('GuiGraphics','GuiGraphicsExtractor')
+                if (surfaces && src.name == 'StillCapture.java') edit('client.getOverlay()', 'client.gui.overlay()')
                 if (surfaces && (client || keys)) edit('mc.screen','mc.gui.screen()')
                 if (client) {
                     edit('g.drawString(', 'g.text(')
@@ -91,26 +123,19 @@ def adapt = tasks.register('adaptClient') {
                     }
                 }
                 if (screen) {
+                    edit('graphics.drawString(', 'graphics.text(')
                     edit('void render(', 'void extractRenderState(')
                     if (surfaces) edit('minecraft.setScreen(', 'minecraft.gui.setScreen(')
                     if (sdl) {
                         edit('org.lwjgl.glfw.GLFW.*','com.mojang.blaze3d.platform.InputConstants.*')
                         edit('GLFW_', '')
+                        edit('e.button()==1','e.button()==MOUSE_BUTTON_RIGHT')
                         edit('e.button()==0','e.button()==MOUSE_BUTTON_LEFT')
                         edit('KEY_ENTER,KEY_KP_ENTER','KEY_RETURN,KEY_NUMPADENTER')
                         edit('KEY_PAGE_', 'KEY_PAGE')
                     }
                     if (target == '26.4') {
                         edit('graphics,int mouseX,int mouseY,float delta){','graphics){\n        int mouseX=graphics.mouseX(), mouseY=graphics.mouseY();')
-                        edit('import net.minecraft.client.renderer.RenderPipelines;', 'import com.mojang.blaze3d.platform.NativeImage;')
-                        edit('import net.minecraft.client.renderer.texture.DynamicTexture;', 'import net.minecraft.client.renderer.texture.TextureResources;')
-                        edit('private DynamicTexture texture;', 'private NativeImage texture;\n    private TextureResources gpu;')
-                        edit('minecraft.getTextureManager().release(TEXTURE);','texture.close();if(gpu!=null){gpu.close();gpu=null;}')
-                        edit('new DynamicTexture("VClip",tw,th,false)','new NativeImage(tw,th,false)')
-                        edit('minecraft.getTextureManager().register(TEXTURE,texture);','')
-                        edit('texture.getPixels().getPointer()', 'texture.getPointer()')
-                        edit('texture.upload();','if(gpu==null)gpu=TextureResources.from2dImage(()->"VClip",texture);else texture.writeToGpuTexture(com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder(),gpu.texture());')
-                        edit('RenderPipelines.GUI_TEXTURED,TEXTURE,0,0,0f,0f,width,height,tw,th,tw,th','gpu.textureView(),gpu.sampler(),0,0,width,height,0f,1f,0f,1f')
                     }
                 }
             }
