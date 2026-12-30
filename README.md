@@ -45,7 +45,7 @@ Read the [Studio validation report](docs/Studio-validation.md) for performance t
 
 [Changelog](CHANGELOG.md) · [Architecture and roadmap](docs/Studio-roadmap.md) · [Test results and limits](docs/Studio-verification.md) · [Release checklist](docs/2.0-release.md)
 
-See the [16 individual test targets and cloud results](docs/Production-audit.md). Pick a matching Minecraft, Java and Fabric API combination. A passing build alone does not establish recording performance. The [release checklist](docs/2.0-release.md) tracks what still needs to pass.
+See the [cloud benchmarks and artifacts](docs/Cloud-validation.md) and the [16 individual test targets and cloud results](docs/Production-audit.md). Pick a matching Minecraft, Java and Fabric API combination. A passing build alone does not establish recording performance. The [release checklist](docs/2.0-release.md) tracks what still needs to pass.
 
 ## Credits
 

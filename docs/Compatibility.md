@@ -2,6 +2,12 @@
 
 For Studio 2.0 use the [candidate matrix and game trial](Production-audit.md). The following recorder tests and native package instructions apply to earlier builds. Studio requires full external media tools for editing.
 
+## Studio capture troubleshooting
+
+**Windows reports “D3D11 device unavailable”** — the Windows Graphics Capture process could not initialize Direct3D in this session. Check that the display is active, that Windows has a working graphics driver and that FFmpeg includes `gfxcapture`. Reconnect the display or retry from a hardware-backed session. VClip backs off after a device failure. Desktop capture always requires explicit opt-in. Never enable desktop recording to troubleshoot a missing game window.
+
+**Studio is slower while exporting** — leave background work enabled on Windows or Linux. On Linux a lower priority is requested for an accessible absolute FFmpeg executable when `/usr/bin/nice` exists. This changes scheduling only. It cannot guarantee a frame rate or limit GPU load. Compare the actual recording rate, held slots and drops under **Recording health**. A 60 FPS target can still produce fewer distinct frames when rendering is slow.
+
 ## Verified on 21–22 December 2026
 
 These results cover local singleplayer under the Fabric Loom development client, Windows x64, Java 21, Minecraft 1.21.11, Fabric Loader 0.19.3 and Fabric API 0.141.7+1.21.11. The production JAR was remapped and inspected separately. No user's existing launcher profile was used for the runs.

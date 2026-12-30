@@ -1,5 +1,7 @@
 # Studio 2.0.0 release review
 
+See the [latest cloud validation](Cloud-validation.md) for the new results. The measurements below describe earlier revisions.
+
 Development builds use **2.0.0-dev.1**. There is no wildcard 1.21.x JAR. A target in the build matrix means we test that combination. Release support requires a passing packaged game, capture, editing and export on the same revision.
 
 ## Target inventory
