@@ -39,7 +39,7 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p run/bench
-          printf 'onboardAccessibility:false\nshowAutosaveIndicator:false\n' > run/bench/options.txt
+          printf 'onboardAccessibility:false\nshowAutosaveIndicator:false\ntutorialStep:none\n' > run/bench/options.txt
           xvfb-run -a -s '-screen 0 2560x1440x24' bash -ec '
             glxinfo -B
             bash gradlew --no-daemon -PpackagedTrial -PfreshTrial verifyPackagedClient
@@ -97,6 +97,18 @@ jobs:
             ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,duration "$movie"
             ffmpeg -v error -xerror -i "$movie" -map 0:v:0 -map '0:a?' -f null -
           done
+      - name: Inspect Home at each tested window size
+        run: |
+          set -euo pipefail
+          mkdir -p layouts
+          for width in 960 1280 1366 1920 2560; do
+            files=(run/bench/screenshots/home-"$width"-*.png)
+            ffmpeg -v error -i "${files[0]}" -vf 'scale=640:400:force_original_aspect_ratio=decrease,pad=640:400:(ow-iw)/2:(oh-ih)/2,setsar=1' -frames:v 1 "layouts/home-$width.png"
+          done
+          ffmpeg -v error -pattern_type glob -i 'layouts/home-*.png' \
+            -vf 'tile=2x3' \
+            -frames:v 1 -q:v 3 layouts.jpg
+          base64 -w 2048 layouts.jpg | sed 's/^/VCLIP_LAYOUT /'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -106,53 +118,8 @@ jobs:
             run/bench/screenshots/**/*.png
             run/bench/clips/*.mp4
             review.jpg
+            layouts.jpg
             build/review/*.png
             client.log
             matched.log
             run/bench/vclip/exports/*.mp4
-
-  opengl:
-    name: SDL OpenGL (${{ matrix.mc }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        mc: ['26.3', '26.4']
-    env:
-      MC: ${{ matrix.mc }}
-      SDL_VIDEO_FORCE_EGL: '1'
-      LIBGL_ALWAYS_SOFTWARE: '1'
-      ALSOFT_DRIVERS: 'null'
-      VCLIP_TEST_FFMPEG: /usr/bin/ffmpeg
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        with:
-          distribution: temurin
-          java-version: |
-            21
-            25
-      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
-      - name: Install software rendering and media tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-utils ffmpeg libopenal1
-      - name: Exercise the packaged OpenGL path with Mesa EGL
-        run: |
-          set -euo pipefail
-          mkdir -p run/smoke
-          printf 'onboardAccessibility:false\n' > run/smoke/options.txt
-          timeout 8m xvfb-run -a -s '-screen 0 1600x900x24' \
-            bash gradlew --no-daemon --dependency-verification strict -Pmc="$MC" \
-              -PsmokeTrial verifyPackagedClient 2>&1 | tee "egl-$MC.log"
-          grep -F 'Using graphics backend OpenGL' "egl-$MC.log"
-          grep -F 'DASH_READY ' "egl-$MC.log"
-          grep -F 'VCLIP_STARTUP_OK' "egl-$MC.log"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: egl-${{ matrix.mc }}
-          path: egl-*.log

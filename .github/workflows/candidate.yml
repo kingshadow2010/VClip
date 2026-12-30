@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 6
       matrix:
         mc: ['26.2', '26.4', '1.21.11', '1.21.4', '1.21.5', '26.3', '1.21', '1.21.1', '1.21.2', '1.21.3', '1.21.6', '1.21.7', '1.21.8', '1.21.9', '1.21.10', '26.1']
     env:
@@ -47,7 +47,7 @@ jobs:
       - name: Install media tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg unzip xvfb xauth mesa-utils libgl1-mesa-dri mesa-vulkan-drivers libopenal1
+          sudo apt-get install -y ffmpeg unzip xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libopenal1
           ffmpeg -version
           ffprobe -version
       - name: Run timing tests and build
@@ -82,13 +82,13 @@ jobs:
           set -euo pipefail
           mkdir -p run/smoke
           printf 'onboardAccessibility:false\n' > run/smoke/options.txt
-          if [[ "$MC" == 26.4 ]]; then
-            xvfb-run -a -s '-screen 0 1600x900x24 +extension GLX +render -noreset' glxinfo -B
-            bash gradlew --no-daemon -Pmc="$MC" -I ci/render-api.gradle backendOptions
-          fi
+          if [[ "$MC" == 26.4 || "$MC" == 26.3 ]]; then export SDL_VIDEO_FORCE_EGL=1; fi
           timeout 6m xvfb-run -a -s '-screen 0 1600x900x24 +extension GLX +render -noreset' \
             bash gradlew --no-daemon --dependency-verification strict -Pmc="$MC" \
               -PsmokeTrial verifyPackagedClient 2>&1 | tee "client-$MC.log"
+          if [[ "${SDL_VIDEO_FORCE_EGL:-}" == 1 ]]; then
+            grep -F 'Using graphics backend OpenGL' "client-$MC.log"
+          fi
           grep -F 'DASH_READY ' "client-$MC.log"
           grep -F 'VCLIP_STARTUP_OK' "client-$MC.log"
       - name: Show resolved rendering APIs on compile failure
@@ -136,24 +136,6 @@ jobs:
           persist-credentials: false
       - run: node --test ci/publish.test.mjs
       - run: test -s docs/releases/2.0.0.md
-      - name: Find existing public Modrinth project by source URL
-        if: github.event_name == 'push' && github.ref_type == 'branch'
-        continue-on-error: true
-        run: |
-          node --input-type=module <<'JS'
-          const get = async path => {
-            const r = await fetch('https://api.modrinth.com/v2/' + path, {
-              headers: {'User-Agent':'kingshadow2010/VClip/2.0.0 (github.com/kingshadow2010/VClip)'}
-            });
-            if (!r.ok) throw Error('Public lookup HTTP ' + r.status);
-            return r.json();
-          };
-          const {hits} = await get('search?query=vclip');
-          for (const h of hits.filter(h => h.title.toLowerCase().includes('vclip')).slice(0, 5)) {
-            const p = await get('project/' + encodeURIComponent(h.project_id));
-            console.log('Public listing', JSON.stringify([p.id,p.slug,p.source_url?.toLowerCase() === 'https://github.com/kingshadow2010/vclip']));
-          }
-          JS
 
   game:
     if: github.event_name == 'push' && github.ref == 'refs/tags/v2.0.0'

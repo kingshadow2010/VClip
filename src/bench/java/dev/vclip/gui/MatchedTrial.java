@@ -72,7 +72,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
         System.out.printf("TRIAL_CAPTURE %d %d %d %d%n",sent,v.ring.count(),v.held(),v.frames.dropped.sum());
     }
     private void shot(Minecraft mc){
-        Screenshot.grab(mc.gameDirectory,"phase2-"+mc.getWindow().getWidth()+"-"+System.currentTimeMillis()+".png",
+        Screenshot.grab(mc.gameDirectory,(stage==36?"home-":"phase2-")+mc.getWindow().getWidth()+"-"+System.currentTimeMillis()+".png",
             mc.getMainRenderTarget(),1,msg->System.out.println("TRIAL_SHOT "+msg.getString()));
     }
     public String step(Minecraft mc,double t){

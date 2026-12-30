@@ -1,0 +1,76 @@
+name: Distribution access check
+on:
+  workflow_dispatch:
+  push:
+    branches: ['studio/2.0']
+    paths: ['.github/workflows/distribution-access.yml']
+permissions: {}
+jobs:
+  access:
+    if: github.repository == 'kingshadow2010/VClip' && github.ref == 'refs/heads/studio/2.0' && (github.event_name == 'workflow_dispatch' || github.event.before == '188d745e55a4a37d9dabad9e76c3f6a39d6a8474')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: production
+    steps:
+      - name: Check the existing projects without uploading
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        shell: python
+        run: |
+          import json, os, urllib.request, urllib.error
+          class Direct(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          client = urllib.request.build_opener(Direct())
+          def get(url, header, key):
+              req = urllib.request.Request(url, headers={
+                  'User-Agent': 'kingshadow2010/VClip/2.0.0 (github.com/kingshadow2010/VClip)',
+                  header: key
+              })
+              with client.open(req, timeout=20) as response:
+                  return json.load(response)
+          def modrinth(key):
+              def read(path):
+                  return get('https://api.modrinth.com/v2/' + path, 'Authorization', key)
+              project_id = os.environ['MODRINTH_PROJECT_ID']
+              if len(project_id) == 8 and project_id.isalnum():
+                  projects = [read('project/' + project_id)]
+              else:
+                  account = read('user')
+                  if not account['id'].isalnum():
+                      return False
+                  projects = read('user/' + account['id'] + '/projects')
+              candidates = [p for p in projects if p.get('project_type') == 'mod' and
+                  (p.get('source_url') or '').lower().rstrip('/') == 'https://github.com/kingshadow2010/vclip']
+              print('Access check: Modrinth source matches', len(candidates))
+              if len(candidates) == 1 and candidates[0]['status'] == 'approved':
+                  pid = candidates[0]['id']
+                  if len(pid) == 8 and pid.isalnum():
+                      print('Access check: public Modrinth project', pid)
+              return len(candidates) == 1 and project_id == candidates[0]['id']
+          def curseforge(key):
+              versions = get('https://minecraft.curseforge.com/api/game/versions', 'X-Api-Token', key)
+              print('Access check: CurseForge version catalog available', isinstance(versions, list) and bool(versions))
+              return bool(versions) and isinstance(versions, list) and os.environ['CURSEFORGE_PROJECT_ID'] == '1896846'
+          ok = True
+          for platform, probe in [('MODRINTH', modrinth), ('CURSEFORGE', curseforge)]:
+              key = os.environ[platform + '_TOKEN']
+              if not key:
+                  print('Access check:', platform, 'secret unavailable')
+                  ok = False
+                  continue
+              try:
+                  ready = probe(key)
+                  print('Access check:', platform, 'destination configured', ready)
+                  ok &= ready
+              except urllib.error.HTTPError as error:
+                  print('Access check:', platform, 'HTTP', error.code)
+                  ok = False
+              except Exception as error:
+                  print('Access check:', platform, type(error).__name__)
+                  ok = False
+          if not ok:
+              raise SystemExit(1)

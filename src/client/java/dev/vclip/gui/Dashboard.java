@@ -74,6 +74,7 @@ public final class Dashboard extends Screen {
         };
     }
     public boolean recordingAllowed(){return ui.engine.settings().recordEditor;}
+    @Override public void renderBackground(GuiGraphics graphics, int x, int y, float delta) { /* Studio is opaque. */ }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){if(ready())ui.escape();else super.onClose();}
     @Override public void removed(){

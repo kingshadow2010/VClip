@@ -106,6 +106,8 @@ def adapt = tasks.register('adaptClient') {
                         edit('GLFW.GLFW_KEY_', 'InputConstants.KEY_')
                     }
                 }
+                // 26.x extracts GUI state in a separate pass.
+                if (screen) edit('@Override public void renderBackground(GuiGraphics graphics, int x, int y, float delta) { /* Studio is opaque. */ }', '')
                 if (client || screen) edit('GuiGraphics','GuiGraphicsExtractor')
                 if (surfaces && src.name == 'StillCapture.java') {
                     edit('client.getOverlay()', 'client.gui.overlay()')
