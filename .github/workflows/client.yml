@@ -1,5 +1,6 @@
 name: Packaged Fabric client
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: ['studio/2.0']
@@ -47,6 +48,9 @@ jobs:
         run: |
           set -euo pipefail
           grep 'VCLIP_KEYS .*conflict=false' client.log
+          for stage in 1 2 4 60 61 62; do
+            grep -E "VCLIP_TIMING stage=$stage n=[1-9]" client.log
+          done
           test -n "$(find run/bench/screenshots/vclip -name '*.png' -size +1k -print -quit)"
           test "$(find run/bench/screenshots -name 'dashboard-*.png' -size +1k | wc -l)" -ge 8
           shopt -s nullglob
@@ -57,6 +61,13 @@ jobs:
             test "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$clip")" = h264
             ffmpeg -v error -xerror -i "$clip" -map 0:v:0 -f null -
           done
+      - name: Review dashboard captures from the disposable world
+        run: |
+          set -euo pipefail
+          ffmpeg -hide_banner -v error -pattern_type glob -i "run/bench/screenshots/dashboard-*.png" \
+            -vf 'scale=640:-2:flags=lanczos,tile=2x4' -frames:v 1 -q:v 2 review.jpg
+          # Keep a compact contact sheet in the log for read-only CI clients without ZIP access.
+          base64 -w 2048 review.jpg | sed 's/^/VCLIP_REVIEW /'
       - name: Test Studio against the captured world
         env:
           VCLIP_EDIT_FFMPEG: /usr/bin/ffmpeg
@@ -70,5 +81,6 @@ jobs:
           path: |
             run/bench/screenshots/**/*.png
             run/bench/clips/*.mp4
+            review.jpg
             build/review/*.png
             client.log

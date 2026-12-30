@@ -47,7 +47,7 @@ jobs:
       - name: Install media tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg unzip xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libopenal1
+          sudo apt-get install -y ffmpeg unzip xvfb xauth mesa-utils libgl1-mesa-dri mesa-vulkan-drivers libopenal1
           ffmpeg -version
           ffprobe -version
       - name: Run timing tests and build
@@ -82,7 +82,11 @@ jobs:
           set -euo pipefail
           mkdir -p run/smoke
           printf 'onboardAccessibility:false\n' > run/smoke/options.txt
-          timeout 12m xvfb-run -a -s '-screen 0 1600x900x24' \
+          if [[ "$MC" == 26.4 ]]; then
+            xvfb-run -a -s '-screen 0 1600x900x24 +extension GLX +render -noreset' glxinfo -B
+            bash gradlew --no-daemon -Pmc="$MC" -I ci/render-api.gradle backendOptions
+          fi
+          timeout 6m xvfb-run -a -s '-screen 0 1600x900x24 +extension GLX +render -noreset' \
             bash gradlew --no-daemon --dependency-verification strict -Pmc="$MC" \
               -PsmokeTrial verifyPackagedClient 2>&1 | tee "client-$MC.log"
           grep -F 'DASH_READY ' "client-$MC.log"
@@ -121,3 +125,68 @@ jobs:
           name: candidate-${{ matrix.mc }}
           path: candidate/
           if-no-files-found: error
+
+  releaseChecks:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: node --test ci/publish.test.mjs
+      - run: test -s docs/releases/2.0.0.md
+      - name: Find existing public Modrinth project by source URL
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        continue-on-error: true
+        run: |
+          node --input-type=module <<'JS'
+          const get = async path => {
+            const r = await fetch('https://api.modrinth.com/v2/' + path, {
+              headers: {'User-Agent':'kingshadow2010/VClip/2.0.0 (github.com/kingshadow2010/VClip)'}
+            });
+            if (!r.ok) throw Error('Public lookup HTTP ' + r.status);
+            return r.json();
+          };
+          const {hits} = await get('search?query=vclip');
+          for (const h of hits.filter(h => h.title.toLowerCase().includes('vclip')).slice(0, 5)) {
+            const p = await get('project/' + encodeURIComponent(h.project_id));
+            console.log('Public listing', JSON.stringify([p.id,p.slug,p.source_url?.toLowerCase() === 'https://github.com/kingshadow2010/vclip']));
+          }
+          JS
+
+  game:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v2.0.0'
+    uses: ./.github/workflows/client.yml
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v2.0.0'
+    needs: [check, releaseChecks, game]
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Collect verified packages from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --pattern 'candidate-*' --dir incoming
+          mkdir dist
+          cp --no-clobber incoming/candidate-*/*.jar{,.sha256} dist/
+      - name: Verify approvals, prepare GitHub assets and submit to existing projects
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SHA: ${{ vars.APPROVED_SHA }}
+          APPROVED_GAMES: ${{ vars.APPROVED_GAMES }}
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: node ci/publish.mjs

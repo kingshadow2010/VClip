@@ -19,3 +19,24 @@ gradle.projectsEvaluated {
         }
     }
 }
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    root.tasks.register('backendOptions') {
+        doLast {
+            def compile = root.tasks.named('compileClientJava').get()
+            def tool = compile.javaCompiler.get().metadata.installationPath.file('bin/javap')
+            ['com.mojang.renderpearl.backend.vulkan.VulkanBackend',
+             'com.mojang.renderpearl.backend.opengl.OpenGLBackend',
+             'net.minecraft.client.main.Main'].each { name ->
+                def result = root.providers.exec {
+                    commandLine tool.asFile.absolutePath, '-p', '-c', '-classpath', compile.classpath.asPath, name
+                    ignoreExitValue = true
+                }
+                result.standardOutput.asText.get().eachLine { line ->
+                    if (line =~ /(?i)cpu|WindowHint|vulkanDevice|software|GLX|Boolean.getBoolean|String .*render/) println line
+                }
+            }
+        }
+    }
+}

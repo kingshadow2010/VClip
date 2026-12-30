@@ -18,6 +18,45 @@ import java.nio.file.*;
 import java.util.*;
 
 public final class Benchmark implements ClientModInitializer {
+    private final FrameIntervals intervals = new FrameIntervals();
+
+    // Sample HUD callback spacing, including slow frames. Skip the interval that
+    // crosses a stage boundary. A slow page change inside Studio stays in the data.
+    private static final class FrameIntervals {
+        private final long[] nanos = new long[16384];
+        private int stage = -1;
+        private int count;
+        private long last;
+
+        void frame(int current) {
+            long now = System.nanoTime();
+            if (stage != current) {
+                report();
+                stage = current;
+            } else {
+                if (count == nanos.length) throw new IllegalStateException("Benchmark stage overran its sample budget");
+                nanos[count++] = now - last;
+            }
+            last = now;
+        }
+
+        private double percentile(double fraction) {
+            return nanos[(int) Math.ceil(count * fraction) - 1] / 1e6;
+        }
+
+        void report() {
+            if (count == 0) return;
+            Arrays.sort(nanos, 0, count);
+            int tail = (count + 99) / 100;
+            long slowest = 0;
+            for (int i = count - tail; i < count; i++) slowest += nanos[i];
+            System.out.printf(Locale.ROOT,
+                "VCLIP_TIMING stage=%d n=%d p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f worst_ms=%.3f low1_fps=%.2f%n",
+                stage, count, percentile(.50), percentile(.95), percentile(.99), percentile(1), tail * 1e9 / slowest);
+            count = 0;
+        }
+    }
+
     private boolean started;
     private long joined, last;
     private int stage;
@@ -38,6 +77,11 @@ public final class Benchmark implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("vclip","sample"),(g,delta)->{
+                if (joined != 0 && Boolean.getBoolean("vclip.softwareBench")) {
+                    // Separate Home startup, idle Home, and navigation with screenshot I/O.
+                    double seconds = (System.nanoTime() - joined) / 1e9;
+                    intervals.frame(stage == 6 ? (seconds < 89 ? 60 : seconds < 101 ? 61 : 62) : stage);
+                }
                 if(VClip.engine().saving()){
                     if(savingSince==0) savingSince=System.nanoTime();
                     frames++;
@@ -134,7 +178,7 @@ public final class Benchmark implements ClientModInitializer {
             case 4 -> {if(t>80) {stage++;click(Keys.register().save);}}
             case 5 -> {if(t>85 && !engine.saving()) {stage++;click(Keys.register().open);}}
             case 6 -> {
-                if(t>89 && now>nextPage){
+                if(t>(Boolean.getBoolean("vclip.softwareBench") ? 101 : 89) && now>nextPage){
                     if(!(mc.screen instanceof Dashboard d)) throw new IllegalStateException("Dashboard failed");
                     if (screenshot!=null) {
                         if (screenshot.isAlive()) {
