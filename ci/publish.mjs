@@ -64,6 +64,15 @@ function upload(key, data, part, item) {
   return form;
 }
 
+export function destination(project, expectedId) {
+  const source = project.source_url?.replace(/\/$/, '').replace(/\.git$/i, '').toLowerCase();
+  check(project.slug === 'vclip' && project.project_type === 'mod' &&
+    /^[a-zA-Z0-9]{8}$/.test(project.id || '') && (!expectedId || project.id === expectedId) &&
+    source === ('https://github.com/' + repo).toLowerCase(), 'Modrinth project mismatch');
+  check(project.status === 'approved', 'Modrinth project is not approved for public release');
+  return project.id;
+}
+
 async function publish() {
   const env = process.env;
   check(env.GITHUB_REPOSITORY === repo && env.GITHUB_REF === 'refs/tags/' + tag &&
@@ -72,18 +81,15 @@ async function publish() {
   const gh = (...args) => execFileSync('gh', args, {encoding: 'utf8'}).trim();
   check(gh('api', 'repos/' + repo + '/commits/main', '--jq', '.sha') === env.GITHUB_SHA, 'main moved');
   check(gh('api', 'repos/' + repo + '/commits/' + tag, '--jq', '.sha') === env.GITHUB_SHA, 'Tag moved');
-  const mr = env.MODRINTH_PROJECT_ID;
   const cf = env.CURSEFORGE_PROJECT_ID;
-  check(/^[a-zA-Z0-9]{8}$/.test(mr || '') && cf === '1896846', 'Missing project IDs');
+  check(cf === '1896846', 'CurseForge project mismatch');
   check(env.MODRINTH_TOKEN && env.CURSEFORGE_TOKEN, 'Missing upload credential');
   const mrHeaders = {Authorization: env.MODRINTH_TOKEN};
   const cfHeaders = {'X-Api-Token': env.CURSEFORGE_TOKEN};
   const notes = readFileSync('docs/releases/' + version + '.md', 'utf8');
   const targets = selected(env.APPROVED_GAMES, readdirSync('dist'));
-  const project = await request(modrinth + '/project/' + mr, mrHeaders);
-  check(project.id === mr && project.project_type === 'mod' &&
-    project.source_url?.replace(/\/$/, '').toLowerCase() === ('https://github.com/' + repo).toLowerCase(),
-    'Modrinth source link or project does not match');
+  const project = await request(modrinth + '/project/vclip', mrHeaders);
+  const mr = destination(project, env.MODRINTH_PROJECT_ID);
   const existing = await request(modrinth + '/project/' + mr + '/version', mrHeaders);
   check(!existing.some(v => v.version_number === version), 'Inspect existing Modrinth uploads before proceeding');
   const versions = await request(curseforge + '/game/versions', cfHeaders);

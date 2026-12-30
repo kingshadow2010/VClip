@@ -7,7 +7,7 @@ on:
 permissions: {}
 jobs:
   access:
-    if: github.repository == 'kingshadow2010/VClip' && github.ref == 'refs/heads/studio/2.0' && (github.event_name == 'workflow_dispatch' || github.event.before == 'c6c8eb02fddb1732c664c098486598613c738a40')
+    if: github.repository == 'kingshadow2010/VClip' && github.ref == 'refs/heads/studio/2.0' && (github.event_name == 'workflow_dispatch' || github.event.before == 'a60cfc29aef4b724ca63d3d349f0e42aea971000')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     environment: production
@@ -33,25 +33,18 @@ jobs:
               with client.open(req, timeout=20) as response:
                   return json.load(response)
           def modrinth(key):
-              def read(path):
-                  return get('https://api.modrinth.com/v2/' + path, 'Authorization', key)
-              project_id = os.environ['MODRINTH_PROJECT_ID']
-              if len(project_id) == 8 and project_id.isalnum():
-                  projects = [read('project/' + project_id)]
-              else:
-                  print('Access check: no valid Modrinth project ID configured, trying account lookup')
-                  account = read('user')
-                  if not account['id'].isalnum():
-                      return False
-                  projects = read('user/' + account['id'] + '/projects')
-              candidates = [p for p in projects if p.get('project_type') == 'mod' and
-                  (p.get('source_url') or '').lower().rstrip('/') == 'https://github.com/kingshadow2010/vclip']
-              print('Access check: Modrinth source matches', len(candidates))
-              if len(candidates) == 1 and candidates[0]['status'] == 'approved':
-                  pid = candidates[0]['id']
-                  if len(pid) == 8 and pid.isalnum():
-                      print('Access check: public Modrinth project', pid)
-              return len(candidates) == 1 and project_id == candidates[0]['id']
+              p = get('https://api.modrinth.com/v2/project/vclip', 'Authorization', key)
+              source = (p.get('source_url') or '').lower().rstrip('/').removesuffix('.git')
+              configured = os.environ['MODRINTH_PROJECT_ID']
+              pid = p.get('id', '')
+              identity = (p.get('slug') == 'vclip' and p.get('project_type') == 'mod' and
+                          len(pid) == 8 and pid.isascii() and pid.isalnum() and
+                          (not configured or configured == pid))
+              matches = source == 'https://github.com/kingshadow2010/vclip'
+              print('Access check: Modrinth identity matches', identity)
+              print('Access check: Modrinth source matches', matches)
+              print('Access check: Modrinth approved', p.get('status') == 'approved')
+              return identity and matches
           def curseforge(key):
               versions = get('https://minecraft.curseforge.com/api/game/versions', 'X-Api-Token', key)
               print('Access check: CurseForge version catalog available', isinstance(versions, list) and bool(versions))

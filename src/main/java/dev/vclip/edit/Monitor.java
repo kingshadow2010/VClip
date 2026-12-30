@@ -57,13 +57,12 @@ public final class Monitor implements AutoCloseable {
                 discard();
                 temp=Files.createTempFile("vclip-preview-", ".mp4");
                 if(id!=generation)return;
-                var proc=new ProcessBuilder(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-protocol_whitelist","file",
+                var proc=JobPriority.start(new ProcessBuilder(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-protocol_whitelist","file",
                     "-threads","1","-f","mov","-i",path.toString(),"-map","0:v:0","-an","-vf",
                     "scale="+width+":"+width*9/16+":force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
                     "-fps_mode","passthrough","-c:v","libx264","-g","15","-preset","veryfast","-threads","1",
-                    "-crf",""+prefs.proxyCrf,"-fs",prefs.proxyMiB+"Mi","-y",temp.toString()).start();
+                    "-crf",""+prefs.proxyCrf,"-fs",prefs.proxyMiB+"Mi","-y",temp.toString()), prefs.editorBackground);
                 active=proc;
-                JobPriority.background(proc,prefs.editorBackground);
                 try{
                     var error=new Processes.Tail();
                     var log=Processes.drain(proc.getErrorStream(),error);

@@ -222,7 +222,13 @@ public final class Studio extends StudioShell {
         selection.clear();
     }
     private void library(Library.Index lib){
-        int sw=w-384;
+        int folderWidth=Math.max(136,length("Open folder",13,true)+43);
+        int refreshWidth=Math.max(104,length("Refresh",13,true)+43);
+        int sortWidth=Math.max(154,length(order,13,true)+43);
+        int folder=x+w-folderWidth;
+        int refresh=folder-12-refreshWidth;
+        int sort=refresh-12-sortWidth;
+        int sw=sort-12-x;
         boolean hot=hit(x,83,sw,37,"Search this collection",()->edit("Search media",
                 "Enter part of a filename or clear to show all",search,s->{search=s;offset=0;selection.clear();}));
         round(x,83,sw,37,9,hot?accent:LINE);
@@ -230,9 +236,9 @@ public final class Studio extends StudioShell {
         icon("search",x+12,93,17,hot?accent:SUB);
         text(search.isBlank()?"Search by filename…":search,x+39,101,14,search.isBlank()?MUTED:INK,false,sw-84);
         if(!search.isEmpty())iconButton("close","Clear search",x+sw-36,85,()->{search="";offset=0;selection.clear();});
-        tool("sort",order,x+sw+12,83,143,37,false,()->choose("Sort media",List.of("Newest first","Oldest first","Largest first","Smallest first"),order,s->{order=s;offset=0;}));
-        tool("refresh","Refresh",x+sw+167,83,88,37,false,()->engine.library.refresh(engine.settings()));
-        tool("folder","Open folder",x+sw+267,83,117,37,false,()->openFile.accept(switch(kind){
+        tool("sort",order,sort,83,sortWidth,37,false,()->choose("Sort media",List.of("Newest first","Oldest first","Largest first","Smallest first"),order,s->{order=s;offset=0;}));
+        tool("refresh","Refresh",refresh,83,refreshWidth,37,false,()->engine.library.refresh(engine.settings()));
+        tool("folder","Open folder",folder,83,folderWidth,37,false,()->openFile.accept(switch(kind){
             case "Images"->engine.library.shots(engine.settings());
             case "Exports"->engine.library.exports(engine.settings());
             default->lib.folder();

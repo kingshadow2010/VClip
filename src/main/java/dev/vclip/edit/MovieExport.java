@@ -206,7 +206,7 @@ public final class MovieExport implements AutoCloseable {
         }
         Collections.addAll(args,"-c:a","aac","-b:a",p.audioK+"k","-movflags","+faststart","-progress","pipe:1",
                 "-nostats","-y","-f","mp4",temp.toAbsolutePath().toString());
-        Process child=new ProcessBuilder(args).start();
+        Process child=JobPriority.start(new ProcessBuilder(args), prefs.editorBackground);
         active=child;
         try(var guard=new ExportFile.Writer(child)){
             monitor(plan,cut,child);
@@ -215,7 +215,6 @@ public final class MovieExport implements AutoCloseable {
         }
     }
     private void monitor(Delivery plan,Cut cut,Process child)throws Exception{
-        JobPriority.background(child,prefs.editorBackground);
         var errors=new Processes.Tail();
         Thread log=Processes.drain(child.getErrorStream(),errors);
         AtomicLong last=new AtomicLong(System.nanoTime());

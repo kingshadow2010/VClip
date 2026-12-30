@@ -101,10 +101,9 @@ final class BatchStream extends InputStream {
                 args=Composition.raw(tools,cut,resolved,span,width,height,fps,audio,single,display,false);
             }
             if(aborted)throw new InterruptedIOException();
-            child=new ProcessBuilder(args).start();
+            child=JobPriority.start(new ProcessBuilder(args), background);
         }catch(IOException|RuntimeException failure){clean();throw failure;}
         if(aborted){close();throw new InterruptedIOException();}
-        JobPriority.background(child,background);
         tail=new Processes.Tail();
         reader=levels==null?Processes.drain(child.getErrorStream(),tail):levels.drain(child.getErrorStream(),tail);
         pipe=child.getInputStream();

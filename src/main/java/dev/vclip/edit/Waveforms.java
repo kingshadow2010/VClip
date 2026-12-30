@@ -35,13 +35,12 @@ public final class Waveforms implements AutoCloseable {
             try{
                 var path=Projects.resolve(Cut.start(source,30),entries).get(source);
                 if(closed)return;
-                var p=new ProcessBuilder(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-protocol_whitelist","file",
+                var p=JobPriority.start(new ProcessBuilder(tools.ffmpeg(),"-nostdin","-v","error","-xerror","-protocol_whitelist","file",
                         "-threads","1","-f",SoundFiles.demux(path),"-i",path.toString(),"-map","0:a:0","-vn","-ac","2","-ar","48000",
                         "-t",Double.toString(source.duration()/(double)Cut.SECOND),"-f","s16le","pipe:1")
-                        .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                        .redirectError(ProcessBuilder.Redirect.DISCARD), background);
                 active=p;
                 if(closed)return;
-                JobPriority.background(p,background);
                 p.onExit().orTimeout(120,TimeUnit.SECONDS).exceptionally(timeout->{p.toHandle().destroyForcibly();return null;});
                 try(var input=p.getInputStream()){
                     result=decode(input,source.duration());

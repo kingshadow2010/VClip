@@ -68,9 +68,16 @@ jobs:
           import glob, os, xml.etree.ElementTree as ET
           files = glob.glob("build/" + os.environ["MC"] + "/test-results/test/TEST-*.xml")
           cases = [case for f in files for case in ET.parse(f).iter("testcase")]
-          skipped = sum(c.find("skipped") is not None for c in cases)
+          skipped = sorted(c.get("classname") + "." + c.get("name").split("(")[0] for c in cases if c.find("skipped") is not None)
           print(f"JUnit cases: {len(cases)}, skipped: {skipped}")
-          if len(cases) < 103 or skipped != 5:
+          expected = [
+              "dev.vclip.WindowCaptureTest.captureAndFinalize",
+              "dev.vclip.WindowCaptureTest.displayToReplay",
+              "dev.vclip.gui.WorkspaceTest.editInStudio",
+              "dev.vclip.gui.WorkspaceTest.homeCollections",
+              "dev.vclip.gui.WorkspaceTest.photoTrialPreservesOriginalAndRotatesPixels",
+          ]
+          if len(cases) < 104 or skipped != expected:
               raise SystemExit("Unexpected JUnit coverage — check for missing tests or skipped media filters")
           PY
       - name: Launch the packaged client and open Studio

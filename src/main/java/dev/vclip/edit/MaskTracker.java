@@ -53,14 +53,13 @@ public final class MaskTracker {
                     "-protocol_whitelist","file","-ss",Composition.seconds(part.offset()+from-start),"-t",Composition.seconds(to-from),
                     "-f","mov","-i",path.toString(),"-an","-vf","scale="+W+":"+H+",format=gray,fps="+RATE+(backwards?",reverse":""),
                     "-threads","1","-f","rawvideo","pipe:1");
-            Process child=new ProcessBuilder(args).start();
+            Process child=JobPriority.start(new ProcessBuilder(args),true);
             decoder=child;
             var tail=new Processes.Tail();
             var drain=Processes.drain(child.getErrorStream(),tail);
             long count=0;
             try(var input=child.getInputStream()){
                 check();
-                JobPriority.background(child,true);
                 while(true){
                     int n=input.readNBytes(frame,0,frame.length);
                     check();

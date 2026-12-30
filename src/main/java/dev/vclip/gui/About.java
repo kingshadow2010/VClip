@@ -33,7 +33,7 @@ final class About {
         credit(ui,x+half+14,y+217,half,"Discord","king_shadow_20");
         int step=(width+12)/4;
         link(ui,x,y+336,step-12,"GitHub","https://github.com/kingshadow2010/VClip");
-        link(ui,x+step,y+336,step-12,"Find on Modrinth","https://modrinth.com/mods?q=VClip");
+        link(ui,x+step,y+336,step-12,"Modrinth","https://modrinth.com/mod/vclip");
         link(ui,x+step*2,y+336,step-12,"CurseForge","https://www.curseforge.com/minecraft/mc-mods/vclip");
         link(ui,x+step*3,y+336,step-12,"FFmpeg licensing","https://ffmpeg.org/legal.html");
         ui.round(x,y+397,width,1,0,LINE);

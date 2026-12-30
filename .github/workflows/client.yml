@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/client.yml'
       - 'src/client/**'
+      - 'src/main/java/dev/vclip/gui/**'
       - 'src/bench/java/**'
       - 'src/trial/**'
 permissions:

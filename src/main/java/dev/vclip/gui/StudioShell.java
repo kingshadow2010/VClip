@@ -162,11 +162,12 @@ abstract class StudioShell extends Preferences {
         iconButton("Media library","Media library",W-242,11,()->collection("All media"));
         iconButton("Audio","Audio settings",W-199,11,()->navigate(3));
         boolean busy=engine.saving();
-        int save=W-155;
-        boolean hover=hit(save,11,104,32,busy?"Cancel the current save":"Save buffered gameplay",busy?engine::cancel:engine::save);
-        round(save,11,104,32,7,busy?RED:hover?tint(accent,blend(accent,INK,.32)):accent);
-        icon(busy?"close":"save",save+10,18,18,BLACK);
-        text(busy?"Cancel":"Save clip",save+35,27,14,BLACK,true,67);
+        // Keep the hit area and label between the audio and close buttons.
+        int save=W-161,saveWidth=114;
+        boolean hover=hit(save,11,saveWidth,32,busy?"Cancel the current save":"Save buffered gameplay",busy?engine::cancel:engine::save);
+        round(save,11,saveWidth,32,7,busy?RED:hover?tint(accent,blend(accent,INK,.32)):accent);
+        icon(busy?"close":"save",save+8,19,16,BLACK);
+        text(busy?"Cancel":"Save clip",save+30,27,14,BLACK,true,saveWidth-36);
         iconButton("close","Close",W-42,11,this::escape);
         if(page>0){
             icon(ICONS[page],x,60,17,accent);
