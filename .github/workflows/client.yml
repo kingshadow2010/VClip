@@ -73,6 +73,30 @@ jobs:
           VCLIP_EDIT_FFMPEG: /usr/bin/ffmpeg
           VCLIP_STUDIO_SAMPLES: ${{ github.workspace }}/run/bench
         run: bash gradlew --no-daemon test --tests 'dev.vclip.gui.WorkspaceTest'
+      - name: Reopen the same world for manual capture, editing and export
+        env:
+          ALSOFT_DRIVERS: 'null'
+          JAVA_TOOL_OPTIONS: -Dvclip.softwareBench=true
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 2560x1440x24' \
+            bash gradlew --no-daemon --dependency-verification strict -PpackagedTrial verifyPackagedClient 2>&1 | tee matched.log
+          for stage in idle dashboard paused preview export capture manual live-dashboard capture-preview capture-export; do
+            grep -F "TRIAL $stage " matched.log
+          done
+          grep 'TAKE_RESULT Recording saved' matched.log
+          grep 'TRIAL_BIND Clip saved' matched.log
+          for dims in '960 600' '1280 720' '1366 768' '1920 1080' '2560 1440'; do
+            grep -F "TRIAL_HOME $dims scale" matched.log
+          done
+          shopt -s nullglob
+          exports=(run/bench/vclip/exports/*.mp4)
+          test "${#exports[@]}" -eq 2
+          for movie in "${exports[@]}" run/bench/clips/*.mp4; do
+            echo "$movie"
+            ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,duration "$movie"
+            ffmpeg -v error -xerror -i "$movie" -map 0:v:0 -map '0:a?' -f null -
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -84,6 +108,8 @@ jobs:
             review.jpg
             build/review/*.png
             client.log
+            matched.log
+            run/bench/vclip/exports/*.mp4
 
   opengl:
     name: SDL OpenGL (${{ matrix.mc }})
