@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 8
       matrix:
         mc: ['26.2', '26.4', '1.21.11', '1.21.4', '1.21.5', '26.3', '1.21', '1.21.1', '1.21.2', '1.21.3', '1.21.6', '1.21.7', '1.21.8', '1.21.9', '1.21.10', '26.1']
     env:
@@ -47,7 +47,7 @@ jobs:
       - name: Install media tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg unzip xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libopenal1
+          sudo apt-get install -y ffmpeg unzip xvfb xauth libgl1-mesa-dri libegl1 libegl-mesa0 mesa-utils libopenal1
           ffmpeg -version
           ffprobe -version
       - name: Run timing tests and build
@@ -70,8 +70,8 @@ jobs:
           cases = [case for f in files for case in ET.parse(f).iter("testcase")]
           skipped = sum(c.find("skipped") is not None for c in cases)
           print(f"JUnit cases: {len(cases)}, skipped: {skipped}")
-          if len(cases) == skipped:
-              raise SystemExit("No JUnit tests executed")
+          if len(cases) < 103 or skipped != 5:
+              raise SystemExit("Unexpected JUnit coverage — check for missing tests or skipped media filters")
           PY
       - name: Launch the packaged client and open Studio
         env:
@@ -110,11 +110,20 @@ jobs:
           name="VClip-$VERSION-MC$MC.jar"
           cp "$jar" "candidate/$name"
           (cd candidate && sha256sum "$name" > "$name.sha256" && sha256sum -c "$name.sha256")
+      - name: Record untrusted dependency inventory for review
+        if: github.ref_type == 'branch' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          if [[ ! -e gradle/verification-metadata.xml ]]; then
+            bash gradlew --no-daemon --write-verification-metadata sha256 -Pmc="$MC" -PsmokeTrial help
+            mv gradle/verification-metadata.xml "unreviewed-$MC.xml"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: diagnostics-${{ matrix.mc }}
           path: |
+            unreviewed-*.xml
             build-*.log
             client-*.log
             run/smoke/crash-reports/*.txt
@@ -168,7 +177,7 @@ jobs:
           APPROVED_SHA: ${{ vars.APPROVED_SHA }}
           APPROVED_GAMES: ${{ vars.APPROVED_GAMES }}
           MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
-          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || '1896846' }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
         run: node ci/publish.mjs

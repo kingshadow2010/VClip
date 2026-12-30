@@ -185,16 +185,20 @@ public final class ReplayEngine implements AutoCloseable {
                     windowCapture=null;
                 }
                 if (windowMode() && !paused) {
-                    if(windowCapture!=null && (!windowCapture.targets(windowHandle) || windowCapture.error()!=null)) {
-                        String failure=windowCapture.error();
+                    String failure=windowCapture==null?null:windowCapture.error();
+                    if(windowCapture!=null && (!windowCapture.targets(windowHandle) || failure!=null)) {
+                        boolean noDevice=WindowCapture.deviceUnavailable(failure);
                         diagnostics=failure==null?"Window handle changed":failure;
                         LOG.warn("Reopening Windows capture: {}",diagnostics);
                         boolean idle=windowCapture.idleDesktop();
-                        status=idle?"No updates":"Reconnecting";
+                        status=noDevice?"D3D11 unavailable":idle?"No updates":"Reconnecting";
                         windowCapture.close();
                         windowCapture=null;
-                        retryAt=System.nanoTime()+1_000_000_000L;
-                        if(!idle) notice(config.desktopCapture?"Desktop unavailable · check FFmpeg gfxcapture in Settings":"Reconnecting window capture");
+                        // A missing D3D11 device is independent of the video encoder. Don't
+                        // relaunch FFmpeg every second or switch the user's capture source.
+                        retryAt=System.nanoTime()+(noDevice?30:1)*1_000_000_000L;
+                        if(noDevice) notice("D3D11 unavailable · check the graphics driver or Windows session");
+                        else if(!idle) notice(config.desktopCapture?"Desktop unavailable · check FFmpeg gfxcapture in Settings":"Reconnecting window capture");
                     }
                     if(windowCapture==null && System.nanoTime()>=retryAt) {
                         try {

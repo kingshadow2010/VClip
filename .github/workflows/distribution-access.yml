@@ -7,7 +7,7 @@ on:
 permissions: {}
 jobs:
   access:
-    if: github.repository == 'kingshadow2010/VClip' && github.ref == 'refs/heads/studio/2.0' && (github.event_name == 'workflow_dispatch' || github.event.before == '188d745e55a4a37d9dabad9e76c3f6a39d6a8474')
+    if: github.repository == 'kingshadow2010/VClip' && github.ref == 'refs/heads/studio/2.0' && (github.event_name == 'workflow_dispatch' || github.event.before == 'c6c8eb02fddb1732c664c098486598613c738a40')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     environment: production
@@ -17,7 +17,7 @@ jobs:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
           MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
-          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || '1896846' }}
         shell: python
         run: |
           import json, os, urllib.request, urllib.error
@@ -39,6 +39,7 @@ jobs:
               if len(project_id) == 8 and project_id.isalnum():
                   projects = [read('project/' + project_id)]
               else:
+                  print('Access check: no valid Modrinth project ID configured, trying account lookup')
                   account = read('user')
                   if not account['id'].isalnum():
                       return False

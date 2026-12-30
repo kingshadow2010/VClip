@@ -69,7 +69,26 @@ public final class WindowCapture implements AutoCloseable {
                 } finally { if(frame!=null) queue.release(frame); }
             }
         } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
-        catch (IOException | RuntimeException | OutOfMemoryError ex) { if(!closed) problem=ex.toString(); }
+        catch (IOException | RuntimeException | OutOfMemoryError ex) {
+            if (closed) return;
+            // stdout can close before the stderr reader has drained FFmpeg's device error.
+            if (ex instanceof EOFException) {
+                try { errors.join(250); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+            if (!closed) problem=diagnostic(desktop, ex.toString(), tail.toString());
+        }
+    }
+
+    static String diagnostic(boolean desktop, String cause, String detail) {
+        String source = desktop ? "Desktop capture" : "Window capture";
+        String reason = deviceUnavailable(detail) ? "D3D11 device unavailable. Check your graphics driver and Windows session. "
+                : detail.contains("No such filter: 'gfxcapture'") ? "Install FFmpeg with gfxcapture support. " : "";
+        return (source + ": " + reason + cause + " " + detail).stripTrailing();
+    }
+
+    public static boolean deviceUnavailable(String detail) {
+        return detail != null && detail.contains("Failed to create D3D11VA device");
     }
 
     public boolean hasFrame() { return receivedFrame; }
@@ -81,7 +100,7 @@ public final class WindowCapture implements AutoCloseable {
     }
 
     public String error() {
-        if(problem!=null) return (desktop?"Desktop capture: ":"VulkanMod capture: ")+problem+" "+tail;
+        if (problem!=null) return problem;
         // Creating the D3D device and starting FFmpeg can take longer than a live frame gap.
         long timeout=TimeUnit.SECONDS.toNanos(!receivedFrame ? 12 : desktop ? 60 : 5);
         return clock.time(System.nanoTime())-last>timeout ?

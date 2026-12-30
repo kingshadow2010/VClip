@@ -185,7 +185,7 @@ jobs:
           VCLIP_TEST_WINDOW: '1'
           VCLIP_TEST_DISPLAY: '1'
         run: |
-          .\gradlew.bat --no-daemon --dependency-verification strict test --tests dev.vclip.WindowCaptureTest
+          .\gradlew.bat --no-daemon --dependency-verification strict test --tests dev.vclip.capture.CaptureFailureTest --tests dev.vclip.WindowCaptureTest
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           [xml]$report = Get-Content -Raw -LiteralPath 'build/1.21.11/test-results/test/TEST-dev.vclip.WindowCaptureTest.xml'
           if ($report.testsuite.tests -ne '2' -or $report.testsuite.skipped -ne '0') {
