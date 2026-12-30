@@ -2,7 +2,7 @@
 
 # VClip Studio 2.0
 
-**Development build 2.0.0-dev.1** · Minecraft 1.21.11 · Fabric · Java 21 · Client only
+**Development build 2.0.0-dev.1** · Reference profile Minecraft 1.21.11 · Fabric · Java 21 · Client only
 
 Save the last stretch of gameplay with **F8**. Take a still with **F9**. Press **F7** to find them together, edit a copy, and save a project you can reopen later. Media processing stays on your computer.
 
@@ -45,8 +45,11 @@ Read the [Studio validation report](docs/Studio-validation.md) for performance t
 
 [Changelog](CHANGELOG.md) · [Architecture and roadmap](docs/Studio-roadmap.md) · [Test results and limits](docs/Studio-verification.md) · [Release checklist](docs/2.0-release.md)
 
-The 1.21.11 target keeps the existing dependency pins. Earlier game ports, alternate renderers and extended recording sessions still need separate validation for Studio.
+See the [16 individual test targets and cloud results](docs/Production-audit.md). Pick a matching Minecraft, Java and Fabric API combination. A passing build alone does not establish recording performance. The [release checklist](docs/2.0-release.md) tracks what still needs to pass.
 
 ## Credits
 
-Created by **qEthernxlz** · Discord **king_shadow_20**. Open the [ⓘ About](docs/images/studio/about.png) page in Studio to copy either name.
+Minecraft IGN: qEthernxlz  
+Discord: king_shadow_20
+
+Open the [ⓘ About](docs/images/studio/about.png) page in Studio to copy either name.

@@ -1,5 +1,7 @@
 # Compatibility and native tools
 
+For Studio 2.0 use the [candidate matrix and game trial](Production-audit.md). The following recorder tests and native package instructions apply to earlier builds. Studio requires full external media tools for editing.
+
 ## Verified on 21–22 December 2026
 
 These results cover local singleplayer under the Fabric Loom development client, Windows x64, Java 21, Minecraft 1.21.11, Fabric Loader 0.19.3 and Fabric API 0.141.7+1.21.11. The production JAR was remapped and inspected separately. No user's existing launcher profile was used for the runs.
