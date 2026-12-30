@@ -26,7 +26,7 @@ function verify(mc, version, names, read, development = false) {
   const entries = new Set(names);
   requireMatch(entries.size === names.length, "duplicate ZIP entry");
   for (const path of names) {
-    requireMatch(!/(^|\/)(Benchmark|FrameTrial|PackagedTrial)(\$.*)?\.class$/.test(path), "test driver " + path);
+    requireMatch(!/(^|\/)(Benchmark|FrameTrial|PackagedTrial|Startup)(\$.*)?\.class$/.test(path), "test driver " + path);
     requireMatch(!/\.(exe|dll|dylib|so)$/i.test(path), "native binary in external-tools build");
   }
   const meta = JSON.parse(read("fabric.mod.json"));

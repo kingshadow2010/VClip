@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "vclip_smoke",
+  "name": "VClip packaged client smoke test",
+  "version": "1.0.0",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.vclip.trial.Startup"
+    ]
+  },
+  "depends": {
+    "vclip": "*"
+  }
+}

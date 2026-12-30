@@ -169,14 +169,30 @@ if (mc != '1.21.11') apply from: 'gradle/ports.gradle'
 
 // Run the actual remapped mod in an isolated Fabric production client. The test driver
 // has its own mod ID and staging directory. It never enters the distributable JAR.
-if (project.hasProperty('packagedTrial')) {
-    if (mc != '1.21.11' || project.hasProperty('bench')) {
-        throw new GradleException('Use -PpackagedTrial alone with the default Minecraft target')
+def smoke = project.hasProperty('smokeTrial')
+if (smoke || project.hasProperty('packagedTrial')) {
+    if ((!smoke && mc != '1.21.11') || project.hasProperty('bench') ||
+            (smoke && project.hasProperty('packagedTrial'))) {
+        throw new GradleException('Use -PsmokeTrial alone or -PpackagedTrial alone on 1.21.11')
     }
     def fresh = project.hasProperty('freshTrial')
     def world = file('run/bench/saves/VClip-benchmark/level.dat')
+    def smokeSources = tasks.register('prepareSmokeDriver', Sync) {
+        from 'src/smoke/java'
+        into layout.buildDirectory.dir('generated/smoke')
+        inputs.property 'target', mc
+        if (modern && mc != '26.1') {
+            filter { line -> line.replace('mc.getOverlay()', 'mc.gui.overlay()')
+                    .replace('mc.screen', 'mc.gui.screen()').replace('mc.setScreen(', 'mc.gui.setScreen(') }
+        }
+    }
     def trial = sourceSets.create('trial') {
-        java.srcDirs 'src/bench/java', 'src/bench/shared'
+        if (smoke) {
+            java.setSrcDirs([smokeSources])
+            resources.setSrcDirs(['src/smoke/resources'])
+        } else {
+            java.srcDirs 'src/bench/java', 'src/bench/shared'
+        }
         compileClasspath = sourceSets.client.compileClasspath + sourceSets.main.output + sourceSets.client.output
     }
     def folder = layout.buildDirectory.dir('trial')
@@ -185,7 +201,7 @@ if (project.hasProperty('packagedTrial')) {
         destinationDirectory = folder
         archiveFileName = 'driver-named.jar'
     }
-    def mapped = tasks.register('mapTrialDriver', net.fabricmc.loom.task.RemapJarTask) {
+    def mapped = modern ? driver : tasks.register('mapTrialDriver', net.fabricmc.loom.task.RemapJarTask) {
         inputFile = driver.flatMap { it.archiveFile }
         destinationDirectory = folder
         archiveFileName = 'driver.jar'
@@ -196,7 +212,7 @@ if (project.hasProperty('packagedTrial')) {
         productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${api}+${mc}"
     }
     tasks.register('verifyPackagedClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
-        runDir = layout.projectDirectory.dir('run/bench')
+        runDir = layout.projectDirectory.dir(smoke ? 'run/smoke' : 'run/bench')
         useXVFB = false
         mods.from(mapped)
         programArgs.addAll('--width','1280','--height','720')
@@ -205,6 +221,7 @@ if (project.hasProperty('packagedTrial')) {
         else jvmArgs.add('-Dvclip.matched=true')
         if (project.hasProperty('capturePass')) jvmArgs.add('-Dvclip.capturePass=true')
         doFirst {
+            if (smoke) return
             if (fresh && world.exists()) throw new GradleException('A fresh trial needs an empty benchmark directory')
             if (!fresh && !world.isFile()) throw new GradleException('Missing isolated benchmark world')
         }
