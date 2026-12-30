@@ -109,6 +109,23 @@ jobs:
             -vf 'tile=2x3' \
             -frames:v 1 -q:v 3 layouts.jpg
           base64 -w 2048 layouts.jpg | sed 's/^/VCLIP_LAYOUT /'
+      - name: Measure the same Fabric world without VClip
+        env:
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/baseline.gradle" <<'GROOVY'
+          allprojects {
+              afterEvaluate {
+                  tasks.withType(JavaExec).matching { it.name == 'runClient' }.configureEach {
+                      jvmArgs '-Xmx960m', '-Xms192m', '-XX:+UseSerialGC', '-XX:ActiveProcessorCount=4'
+                  }
+              }
+          }
+          GROOVY
+          xvfb-run -a -s '-screen 0 2560x1440x24' \
+            bash gradlew --no-daemon --dependency-verification strict -I "$RUNNER_TEMP/baseline.gradle" -Pbench -Pbare runClient 2>&1 | tee bare.log
+          grep -F 'TRIAL bare ' bare.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -122,4 +139,55 @@ jobs:
             build/review/*.png
             client.log
             matched.log
+            bare.log
             run/bench/vclip/exports/*.mp4
+
+  windows:
+    name: Windows capture
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Verify and extract the project's pinned Windows tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'vclip-tools.zip'
+          Invoke-WebRequest -Uri 'https://github.com/kingshadow2010/VClip/releases/download/v1.0.4/vclip-1.0.4-windows-x64.jar' -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'deeff405e0d951720daf3a28bffb90a7f60294242d98890dd3ee4ca5253e1102') {
+            throw 'Unexpected tools archive'
+          }
+          $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+            foreach ($name in 'ffmpeg.exe','ffprobe.exe') {
+              $dest = Join-Path $env:RUNNER_TEMP $name
+              $entry = $zip.GetEntry("dev/vclip/native/win64/$name")
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $false)
+              $hash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ((Get-Content -LiteralPath native/checksums.sha256) -cnotcontains "$hash  $name") {
+                throw "Unexpected digest for $name"
+              }
+            }
+          } finally { $zip.Dispose() }
+          "VCLIP_TEST_FFMPEG=$env:RUNNER_TEMP\ffmpeg.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Exercise the isolated runner's window and display paths
+        shell: pwsh
+        env:
+          VCLIP_TEST_WINDOW: '1'
+          VCLIP_TEST_DISPLAY: '1'
+        run: |
+          .\gradlew.bat --no-daemon --dependency-verification strict test --tests dev.vclip.WindowCaptureTest
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          [xml]$report = Get-Content -Raw -LiteralPath 'build/1.21.11/test-results/test/TEST-dev.vclip.WindowCaptureTest.xml'
+          if ($report.testsuite.tests -ne '2' -or $report.testsuite.skipped -ne '0') {
+            throw 'Expected two active Windows capture tests'
+          }
