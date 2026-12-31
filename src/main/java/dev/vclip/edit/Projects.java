@@ -85,11 +85,35 @@ public record Projects(Path folder) {
         }finally{Files.deleteIfExists(temp);}
     }
     public static Map<Cut.Source,Path> resolve(Cut cut,List<Storage.Entry> entries)throws IOException{
+        return resolve(cut,entries,-1,()->false);
+    }
+    static Map<Cut.Source,Path> resolve(Cut cut,List<Storage.Entry> entries,long frame,
+                                        java.util.function.BooleanSupplier cancelled)throws IOException{
         Map<Cut.Source,Path> sources=new HashMap<>();
         var byPath=new HashMap<String,Storage.Entry>();
-        for(var item:entries)byPath.put(item.path().toString(),item);
+        List<Cut.Part> parts=cut.parts();
+        // Playback and export still verify the entire project. A paused seek reads
+        // only the visible layers and never decodes unrelated stills or LUTs.
+        if(frame>=0){
+            var visible=new ArrayList<Cut.Part>();
+            for(var p:parts){
+                if(cancelled.getAsBoolean())throw new InterruptedIOException();
+                if(!Span.visibleAt(cut,p,frame))continue;
+                visible.add(p);
+                if(p.source().title()==null)byPath.put(p.source().path(),null);
+            }
+            parts=visible;
+        }
+        if(frame<0||!byPath.isEmpty()){
+            for(var item:entries){
+                if(cancelled.getAsBoolean())throw new InterruptedIOException();
+                String path=item.path().toString();
+                if(frame<0||byPath.containsKey(path))byPath.put(path,item);
+            }
+        }
         var verified=new HashSet<Luts.Look>();
-        for(var p:cut.parts()){
+        for(var p:parts){
+            if(cancelled.getAsBoolean())throw new InterruptedIOException();
             if(p.look()!=null&&verified.add(p.look()))Luts.verify(p.look());
             var s=p.source();
             if(s.title()!=null||sources.containsKey(s))continue;

@@ -119,7 +119,9 @@ public final class Monitor implements AutoCloseable {
                 double scale=width/(double)Math.max(cut.output().width(),cut.output().height());
                 int fps=Math.min(prefs.previewRate,cut.fps()),height=Math.max(2,(int)Math.round(cut.output().height()*scale/2)*2);
                 int pixelsWide=Math.max(2,(int)Math.round(cut.output().width()*scale/2)*2);
-                var paths=Projects.resolve(cut,media);
+                if(generation!=id)return;
+                var paths=Projects.resolve(cut,media,play?-1:start,()->generation!=id);
+                if(generation!=id)return;
                 var video=new HashMap<>(paths);
                 if(useProxy&&cached!=null&&video.containsKey(cached))video.put(cached,proxy);
                 var spans=Span.plan(cut,start,fps,prefs.editorInputs,!play,pixelsWide,height);

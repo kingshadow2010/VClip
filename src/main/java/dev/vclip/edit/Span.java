@@ -5,12 +5,15 @@ import static dev.vclip.edit.Cut.*;
 
 /** Half-open, globally frame-aligned batches. The frame index never restarts at a cut. */
 record Span(long from,long end,long first,long frames,long samples) {
+    static boolean visibleAt(Cut cut,Part p,long time){
+        return p.start()<=time&&time<p.end()&&video(p.lane())&&!cut.tracks().get(p.lane()).hidden();
+    }
     static List<Span> plan(Cut cut,long seek,int fps,int limit,boolean single){
         return plan(cut,seek,fps,limit,single,cut.output().width(),cut.output().height());
     }
     static List<Span> plan(Cut cut,long seek,int fps,int limit,boolean single,int width,int height){
         if(limit<1||seek<0||seek>=cut.duration())throw new IllegalArgumentException("Empty timeline");
-        var sorted=cut.parts().stream().filter(p->!single||p.start()<=seek)
+        var sorted=cut.parts().stream().filter(p->!single||visibleAt(cut,p,seek))
                 .sorted(Comparator.comparingLong(Part::start)).toList();
         var reverse=sorted.stream().filter(Part::reversed).toList();
         var result=new ArrayList<Span>();

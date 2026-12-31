@@ -37,7 +37,8 @@ final class BatchStream extends InputStream {
         Map<Cut.Source,Path> resolved=null;
         for(var p:cut.parts()){
             var source=p.source();
-            if(source.title()==null||p.end()<=span.from()||p.start()>=span.end()
+            if(source.title()==null||(single&&!Span.visibleAt(cut,p,span.from()))
+                    ||p.end()<=span.from()||p.start()>=span.end()
                     ||cut.tracks().get(p.lane()).hidden()||!Cut.video(p.lane()))continue;
             if(aborted||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
             if(resolved==null)resolved=new HashMap<>(paths);

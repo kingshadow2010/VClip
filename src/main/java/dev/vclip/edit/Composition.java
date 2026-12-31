@@ -72,7 +72,9 @@ final class Composition {
         int input=0,layer=0;
         var audio=new ArrayList<String>();
         boolean solo=cut.tracks().stream().anyMatch(Track::solo);
-        var sorted=cut.parts().stream().sorted(Comparator.comparingInt(Part::lane)).toList();
+        var sorted=cut.parts().stream()
+                .filter(p->!single||!preview||sound||Span.visibleAt(cut,p,seek))
+                .sorted(Comparator.comparingInt(Part::lane)).toList();
         for(var p:sorted){
             var track=cut.tracks().get(p.lane());
             boolean visible=!sound&&video(p.lane())&&!track.hidden();
