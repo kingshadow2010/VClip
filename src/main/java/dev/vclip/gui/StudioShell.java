@@ -143,7 +143,9 @@ abstract class StudioShell extends Preferences {
         String status=engine.status();
         if(status.equals("Active"))pulse(138+dx,27,accent);
         else dot(138+dx,27,8,cfg.recordingEnabled?0xffc86a:GRAY);
-        dropdown(150+dx,174,(cfg.desktopCapture?"Desktop · ":"Replay · ")+status,"Replay · "+status,()->choose("Instant replay",
+        String detail=(cfg.desktopCapture?"Desktop · ":"Replay · ")+status;
+        String label=length(detail,14,false)<=141?detail:status;
+        dropdown(150+dx,174,label,detail,()->choose("Instant replay",
             List.of(draft.recordingEnabled?"Disable replay":"Enable replay","Capture source","Recording settings"),"",action->{
                 if(action.equals("Recording settings"))navigate(2);
                 else if(action.equals("Capture source"))sourceMenu();

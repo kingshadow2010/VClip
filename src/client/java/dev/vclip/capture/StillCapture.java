@@ -5,6 +5,7 @@ import dev.vclip.media.Pictures;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import java.awt.image.BufferedImage;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.*;
@@ -18,7 +19,16 @@ public final class StillCapture {
     private StillCapture(){}
     public static void take(Minecraft client,ReplayEngine engine) {
         if(client.level==null || client.getOverlay()!=null){engine.notice("Enter a world to capture a screenshot");return;}
-        if(!busy.compareAndSet(false,true)){engine.notice("Finishing a screenshot");return;}
+        capture(client,engine);
+    }
+
+    // The packaged-client trial awaits this exact write, never an older gallery file.
+    static CompletableFuture<Path> capture(Minecraft client,ReplayEngine engine) {
+        if(!busy.compareAndSet(false,true)){
+            engine.notice("Finishing a screenshot");
+            return CompletableFuture.failedFuture(new IllegalStateException("Screenshot already in progress"));
+        }
+        var saved=new CompletableFuture<Path>();
         var cfg=engine.settings();
         var name="VClip-"+LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm-ss"));
         try {
@@ -35,14 +45,17 @@ public final class StillCapture {
                                     cfg.shotFormat.equals("png")?0:cfg.jpegQuality);
                             engine.library.refresh(engine.settings());
                             engine.notice("Screenshot saved · "+path.getFileName());
-                        }catch(Exception | LinkageError e){failure(engine,e);}
+                            saved.complete(path);
+                        }catch(Exception | LinkageError e){failure(engine,e,saved);}
                         finally{busy.set(false);}
                     });
-                }catch(RejectedExecutionException e){image.close();busy.set(false);failure(engine,e);}
+                }catch(RejectedExecutionException e){image.close();busy.set(false);failure(engine,e,saved);}
             });
-        }catch(Exception | LinkageError e){busy.set(false);failure(engine,e);}
+        }catch(Exception | LinkageError e){busy.set(false);failure(engine,e,saved);}
+        return saved;
     }
-    private static void failure(ReplayEngine engine,Throwable e){
+    private static void failure(ReplayEngine engine,Throwable e,CompletableFuture<Path> saved){
+        saved.completeExceptionally(e);
         System.getLogger("VClip").log(System.Logger.Level.WARNING,"Screenshot failed",e);
         engine.notice("Screenshot failed · "+e.getMessage());
     }
