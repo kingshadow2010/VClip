@@ -11,6 +11,7 @@ on:
       - 'src/bench/**'
       - 'ci/trial*.mjs'
       - 'gradle/ports.gradle'
+      - 'gradle/verification-metadata.xml'
       - 'build.gradle'
       - 'src/trial/**'
 permissions:

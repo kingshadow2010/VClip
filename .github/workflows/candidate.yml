@@ -38,9 +38,9 @@ jobs:
       - name: Check integrity settings
         run: |
           grep -Eq '^distributionSha256Sum=[0-9a-f]{64}$' gradle/wrapper/gradle-wrapper.properties
+          test -s gradle/verification-metadata.xml
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "v$VERSION"
-            test -s gradle/verification-metadata.xml
           else
             echo 'VERSION=2.0.0-dev.1' >> "$GITHUB_ENV"
           fi
@@ -118,20 +118,11 @@ jobs:
           name="VClip-$VERSION-MC$MC.jar"
           cp "$jar" "candidate/$name"
           (cd candidate && sha256sum "$name" > "$name.sha256" && sha256sum -c "$name.sha256")
-      - name: Record untrusted dependency inventory for review
-        if: github.ref_type == 'branch' && github.event_name == 'push'
-        run: |
-          set -euo pipefail
-          if [[ ! -e gradle/verification-metadata.xml ]]; then
-            bash gradlew --no-daemon --write-verification-metadata sha256 -Pmc="$MC" -PsmokeTrial help
-            mv gradle/verification-metadata.xml "unreviewed-$MC.xml"
-          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: diagnostics-${{ matrix.mc }}
           path: |
-            unreviewed-*.xml
             build-*.log
             client-*.log
             run/smoke/crash-reports/*.txt
