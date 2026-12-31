@@ -58,7 +58,7 @@ public final class ReadbackTrial {
                         "GL state restoration");
                 require(frames.depth() == 1 && frames.dropped.sum() == 0, "frame pacing");
                 var frame = frames.poll();
-                require(frame != null && frame.nanos == stamp, "readback timestamp");
+                require(frame != null && frame.nanos == stamp && frame.slot() == i, "readback timestamp and slot");
                 try {
                     byte[] pixels = frame.pixels;
                     int bottom = (H - 1) * W * 4;

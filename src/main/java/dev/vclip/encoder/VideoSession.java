@@ -63,13 +63,18 @@ public final class VideoSession implements AutoCloseable {
     }
 
     private void feed() {
-        long nextSlot=0;
+        long nextSlot=0, firstSlot=0;
         try (OutputStream pipe = process.getOutputStream()) {
             while (!closing) {
                 var frame = frames.poll();
                 if (frame == null) continue;
-                if (nextSlot == 0) origin = frame.nanos;
-                long target = slot(frame.nanos, origin, cfg.fps);
+                if (nextSlot == 0) {
+                    origin = frame.nanos;
+                    firstSlot = frame.slot();
+                }
+                // GL already chose a slot at presentation, before readback or
+                // queue eviction. Pipe sources only carry the arrival time.
+                long target = frame.slot() < 0 ? slot(frame.nanos, origin, cfg.fps) : frame.slot() - firstSlot;
                 if (target < nextSlot) {
                     frames.dropped.increment();
                     frames.release(frame);

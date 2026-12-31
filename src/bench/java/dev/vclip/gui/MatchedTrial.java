@@ -75,8 +75,10 @@ public final class MatchedTrial implements FrameTrial.Scenario {
         maxDepth=v.frames.depth();
     }
     private void check(String stage){
-        if(recording!=VClip.engine().live()||recording.video().submitted()<=sent)
-            throw new IllegalStateException("Replay interrupted");
+        if(recording!=VClip.engine().live())
+            throw new IllegalStateException("Replay session changed during "+stage+": "+VClip.engine().status());
+        if(recording.video().submitted()<=sent)
+            throw new IllegalStateException("No frame submitted during "+stage+": "+VClip.engine().status());
         var v=recording.video();
         if (v.cfg.fps != TARGET || v.cfg.width() != 1280 || v.cfg.height() != 720 || v.cfg.clipDurationSeconds != 30)
             throw new IllegalStateException("Unexpected capture settings for " + stage + ": " +

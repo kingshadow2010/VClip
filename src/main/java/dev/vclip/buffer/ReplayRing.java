@@ -5,6 +5,8 @@ import java.util.*;
 public final class ReplayRing {
     public record Unit(long index, boolean key, byte[] bytes) {}
     public record Snapshot(List<Unit> units, int trim, int fps, long origin) {
+        public int pictures() { return units.size() - trim; }
+        /** Timeline length in frame intervals, including holds across capture gaps. */
         public int frames() { return Math.toIntExact(units.getLast().index()-units.get(trim).index()+1); }
         public double seconds() { return frames() / (double)fps; }
         public long startNs() { return origin + units.get(trim).index() * 1_000_000_000L / fps; }

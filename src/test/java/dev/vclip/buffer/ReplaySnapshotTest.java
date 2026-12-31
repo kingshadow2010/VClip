@@ -24,6 +24,7 @@ class ReplaySnapshotTest {
         assertEquals(List.of(0L, 2L, 4L, 9L, 11L, 15L), indices(next));
         assertEquals(4, next.trim());
         assertEquals(5, next.frames());
+        assertEquals(2, next.pictures());
         assertEquals(1_100_000_050L, next.startNs());
         assertEquals(List.of(15L, 20L, 21L), indices(ring.snapshot(50)));
         assertEquals(0, ring.snapshot(50).trim());

@@ -43,9 +43,17 @@ public final class FrameTrial implements ClientModInitializer {
             mc.options.framerateLimit().set(120);
             mc.options.renderDistance().set(4);
             mc.options.simulationDistance().set(5);
+            // Keep the benchmark off the desktop without iconifying it. A
+            // minimized client throttles to 10 FPS and suspends game capture.
+            if(Boolean.getBoolean("vclip.hiddenTrial")){
+                org.lwjgl.glfw.GLFW.glfwHideWindow(mc.getWindow().handle());
+                System.out.println("TRIAL_WINDOW hidden");
+            }
             mc.createWorldOpenFlows().openWorld("VClip-benchmark",mc::stop);
         }
         if(mc.player==null||mc.level==null||mc.getOverlay()!=null)return;
+        if(mc.getWindow().isMinimized())
+            throw new IllegalStateException("Invalid benchmark: minimized window suspends game capture");
         mc.setWindowActive(true);
         mc.getFramerateLimitTracker().onInputReceived();
         if(mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen)mc.setScreen(null);

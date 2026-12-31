@@ -8,10 +8,9 @@ import static org.lwjgl.opengl.GL32C.*;
 /** Render-thread only. Blit the presented back buffer, then poll older DMA fences without waiting. */
 public final class GlCapture implements AutoCloseable {
     private final int[] buffers = new int[3];
-    private final long[] fence = new long[3], times = new long[3];
+    private final long[] fence = new long[3], times = new long[3], slots = new long[3];
     private final ByteBuffer[] views = new ByteBuffer[buffers.length];
     private int fbo, color, head, size, w, h;
-    private long due,origin;
     private FrameQueue active;
 
     public void present(VideoSession session, int width, int height, long now) {
@@ -25,20 +24,13 @@ public final class GlCapture implements AutoCloseable {
         if (active != frames) close();
         if (width < 1 || height < 1) return;
         boolean readable = size > 0 && signalled();
-        boolean submit = now >= due;
+        long slot = frames.pacer.select(now, cfg.fps);
+        boolean submit = slot >= 0;
         // Polling an unfinished fence alone does not change pixel pack state.
         if (!readable && !submit) return;
-        if (submit) {
-            if(active==null)origin=now;
-            // Select at most one capture per presentation slot. Match the encoder's rounding
-            // even at non-integer ratios such as 117 game frames to 60 video frames.
-            int fps=cfg.fps;
-            long slot=VideoSession.slot(now,origin,fps);
-            due=origin+((2*slot+1)*500_000_000L+fps-1)/fps;
-            if (!readable && size == buffers.length) {
-                frames.dropped.increment();
-                return;
-            }
+        if (submit && !readable && size == buffers.length) {
+            frames.dropped.increment();
+            return;
         }
         int pack = glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING);
         try {
@@ -74,6 +66,7 @@ public final class GlCapture implements AutoCloseable {
                 glBindBuffer(GL_PIXEL_PACK_BUFFER,buffers[index]);
                 glReadPixels(0,0,w,h,GL_BGRA,GL_UNSIGNED_BYTE,0L);
                 times[index]=now;
+                slots[index]=slot;
                 fence[index]=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
                 if (fence[index]==0) throw new IllegalStateException("GPU fence creation failed");
                 size++;
@@ -139,7 +132,7 @@ public final class GlCapture implements AutoCloseable {
                 queue.release(frame);
                 throw e;
             }
-            queue.submit(frame,times[head]);
+            queue.submit(frame,times[head],slots[head]);
         }
         size--;
         head=(head+1)%buffers.length;
@@ -156,7 +149,6 @@ public final class GlCapture implements AutoCloseable {
         if (color!=0) glDeleteRenderbuffers(color);
         if (fbo!=0) glDeleteFramebuffers(fbo);
         color=fbo=head=size=0;
-        due=0;
         active=null;
     }
 }

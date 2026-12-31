@@ -10,11 +10,15 @@ public final class FrameQueue {
     public static final class Frame {
         public final byte[] pixels;
         public long nanos;
+        private long slot;
+        public long slot() { return slot; }
         private Frame(int bytes) { pixels = new byte[bytes]; }
     }
     private final ArrayBlockingQueue<Frame> free = new ArrayBlockingQueue<>(3);
     private final ArrayBlockingQueue<Frame> ready = new ArrayBlockingQueue<>(3);
     public final LongAdder dropped = new LongAdder();
+    // The GL producer can rebuild its buffers mid-session, e.g. on a dimension change.
+    final FramePacer pacer = new FramePacer();
     private long last = Long.MIN_VALUE;
 
     public FrameQueue(int bytes) { for (int i=0; i<3; i++) free.add(new Frame(bytes)); }
@@ -62,7 +66,11 @@ public final class FrameQueue {
         return f;
     }
     public void submit(Frame frame, long timestamp) {
+        submit(frame, timestamp, -1);
+    }
+    void submit(Frame frame, long timestamp, long slot) {
         if (timestamp <= last) { release(frame); dropped.increment(); return; }
+        frame.slot = slot;
         last = frame.nanos = timestamp;
         ready.add(frame);
     }

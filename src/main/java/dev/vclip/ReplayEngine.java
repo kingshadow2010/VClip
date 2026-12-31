@@ -316,7 +316,8 @@ public final class ReplayEngine implements AutoCloseable {
                 var entry=Muxer.save(active.video.tools,target,target.folder(game),clip,pcm,cancel);
                 if(target.resetAfterSave) active.video.ring.saved(clip);
                 lastSaveMs=(System.nanoTime()-start)/1000000;
-                LOG.info("Saved {} frames ({}s, {} bytes) in {} ms",clip.frames(),clip.seconds(),entry.bytes(),lastSaveMs);
+                LOG.info("Saved {} pictures, {} held slots ({}s, {} bytes) in {} ms",
+                        clip.pictures(), clip.frames() - clip.pictures(), clip.seconds(), entry.bytes(), lastSaveMs);
                 notice("Clip saved · "+entry.name()+(target.audioTracks()>0 && pcm.length==0 ? " · video only" : ""));
                 library.refresh(config);
             } catch(Exception ex){
