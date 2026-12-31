@@ -1,7 +1,7 @@
 """Fast, media-independent checks for the isolated Minecraft trial verifier."""
 import unittest
 
-from verify_outputs import cadence
+from verify_outputs import cadence, capture_rate
 
 
 def measure(timestamps, *, end=4000, discard=(), **options):
@@ -11,6 +11,14 @@ def measure(timestamps, *, end=4000, discard=(), **options):
 
 
 class CadenceTest(unittest.TestCase):
+    def test_trial_rate_comes_from_target_even_when_measured_throughput_is_low(self):
+        row = "CAPTURE_WINDOW h264_qsv 29.7 18 0 23.41 0 capture 60 409 14047000000"
+        self.assertEqual(60, capture_rate(row))
+        self.assertEqual(0, measure(range(0, 4000, 500), fps=capture_rate(row))["held_slots"])
+        with self.assertRaisesRegex(ValueError, "Inconsistent"):
+            capture_rate(row + "\n" + row.replace("capture 60", "manual 30"))
+        self.assertEqual(30, capture_rate("legacy trial"))
+
     def test_edit_list_and_presentation_reordering(self):
         result = measure([-1000, 0, 3000, 1000, 2000], discard=(-1000,), constant=True)
         self.assertEqual(4, result["count"])

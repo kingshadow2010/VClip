@@ -47,7 +47,18 @@ def cadence(stream, packets, *, fps=30, constant=False):
     }
 
 
-def video(path, ffmpeg, ffprobe):
+def capture_rate(log):
+    """Older trials always captured at 30. Reject mixed logs instead of guessing from the video."""
+    targets = {int(row[8]) for line in log.splitlines()
+               if line.startswith("CAPTURE_WINDOW ") and len(row := line.split()) >= 9}
+    if not targets:
+        return 30
+    if len(targets) != 1 or not targets <= {30, 60}:
+        raise ValueError(f"Inconsistent or unsupported trial FPS: {sorted(targets)}")
+    return targets.pop()
+
+
+def video(path, ffmpeg, ffprobe, fps):
     streams = json.loads(run(ffprobe, "-v", "error", "-show_entries",
                              "stream=codec_type,codec_name,width,height,duration,nb_frames,time_base,start_pts,duration_ts",
                              "-of", "json", path))["streams"]
@@ -66,7 +77,7 @@ def video(path, ffmpeg, ffprobe):
     packets = json.loads(run(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
                              "packet=pts,flags", "-of", "json", path))["packets"]
     try:
-        timing = cadence(v, packets, constant=path.parent.name == "exports")
+        timing = cadence(v, packets, fps=fps, constant=path.parent.name == "exports")
     except (ValueError, KeyError, ZeroDivisionError) as exc:
         raise ValueError(f"Bad frame timing for {path}: {exc}") from exc
     visible = timing["count"]
@@ -107,7 +118,8 @@ def main():
     clips = sorted(set(re.findall(r"(?:Recording saved|Clip saved)[^:\n]*?(VClip-[0-9-]+\.mp4)", log)))
     if len(clips) != 3:
         raise ValueError(f"Expected three distinct recordings, got {clips}")
-    seconds = [video(base / "clips" / name, args.ffmpeg, args.ffprobe) for name in clips]
+    fps = capture_rate(log)
+    seconds = [video(base / "clips" / name, args.ffmpeg, args.ffprobe, fps) for name in clips]
     if not 29 <= seconds[1] <= 30.1:
         raise ValueError(f"Expected a full replay, got {seconds[1]} seconds")
     if not args.capture_only:
@@ -115,7 +127,7 @@ def main():
         if len(set(movies)) != 2:
             raise ValueError(f"Expected two movie exports, got {movies}")
         for name in movies:
-            video(exports / name, args.ffmpeg, args.ffprobe)
+            video(exports / name, args.ffmpeg, args.ffprobe, fps)
     if not args.skip_photo:
         source = re.search(r"TRIAL_BIND Screenshot saved .*?(VClip-[0-9-]+\.png)", log)
         copy = re.search(r"TRIAL_PHOTO .*?(VClip-[0-9-]+-edit(?: \(\d+\))?\.png)", log)
