@@ -53,13 +53,8 @@ public final class WindowCapture implements AutoCloseable {
     private void read(FrameQueue queue) {
         try (InputStream in=child.getInputStream()) {
             while(!closed) {
-                FrameQueue.Frame frame=queue.awaitFree();
+                FrameQueue.Frame frame=queue.readFrame(in);
                 try {
-                    for(int off=0;off<frame.pixels.length;off+=65536) {
-                        int length=Math.min(65536,frame.pixels.length-off);
-                        if(in.readNBytes(frame.pixels,off,length)!=length)
-                            throw new EOFException(desktop?"Desktop capture ended":"Window capture ended");
-                    }
                     last=clock.time(System.nanoTime());
                     receivedFrame=true;
                     if (!closed && !clock.paused()) {
@@ -87,8 +82,11 @@ public final class WindowCapture implements AutoCloseable {
         return (source + ": " + reason + cause + " " + detail).stripTrailing();
     }
 
+    private static final java.util.regex.Pattern DEVICE_FAILURE = java.util.regex.Pattern.compile(
+            "\\b(?:Failed to create D3D11VA device|DXGI_ERROR_DEVICE_(?:REMOVED|RESET|HUNG)|0x887a000[567])\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+
     public static boolean deviceUnavailable(String detail) {
-        return detail != null && detail.contains("Failed to create D3D11VA device");
+        return detail != null && DEVICE_FAILURE.matcher(detail).find();
     }
 
     public boolean hasFrame() { return receivedFrame; }

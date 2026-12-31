@@ -132,7 +132,7 @@ public final class VideoSession implements AutoCloseable {
         return null;
     }
     public ReplayRing.Snapshot snapshot() {
-        synchronized (ring) { return ring.snapshot(origin); }
+        return ring.snapshot(origin);
     }
     /** Let already captured PBO frames reach the encoder without including gameplay after the key press. */
     public ReplayRing.Snapshot snapshot(long requestedNs,boolean paused) throws InterruptedException {
@@ -140,9 +140,7 @@ public final class VideoSession implements AutoCloseable {
         long end=1+(long)Math.floor((requestedNs-base)*(double)cfg.fps/1e9);
         long deadline=System.nanoTime()+400_000_000L;
         while(!paused && !closing && ring.endSlot()<end && System.nanoTime()<deadline) Thread.sleep(4);
-        synchronized (ring) {
-            return ring.snapshot(base,end);
-        }
+        return ring.snapshot(base,end);
     }
 
     @Override public void close() {

@@ -46,22 +46,39 @@ public final class ReplayRing {
         }
     }
 
-    public synchronized Snapshot snapshot(long origin) {
-        return snapshot(origin,next);
+    public Snapshot snapshot(long origin) {
+        return snapshot(origin, Long.MAX_VALUE);
     }
-    public synchronized Snapshot snapshot(long origin, long endExclusive) {
-        if (queue.isEmpty()) throw new IllegalStateException("Waiting for an encoded keyframe");
-        List<Unit> all = List.copyOf(queue);
-        int end = all.size();
-        while(end>0 && all.get(end-1).index>=endExclusive) end--;
-        if (end==0) throw new IllegalStateException("Requested frames have expired");
-        long earliest=Math.max(savedThrough,all.get(end-1).index+1-limit);
-        int first=0;
-        while(first<end && all.get(first).index<earliest) first++;
-        int key=first;
-        if (first == end) throw new IllegalStateException("Waiting for new frames after the last clip");
-        while (!all.get(key).key) key--;
-        return new Snapshot(List.copyOf(all.subList(key, end)), first - key, fps, origin);
+    public Snapshot snapshot(long origin, long endExclusive) {
+        ArrayList<Unit> newestFirst;
+        int trim = 0;
+        synchronized (this) {
+            if (queue.isEmpty()) throw new IllegalStateException("Waiting for an encoded keyframe");
+            if (endExclusive <= queue.getFirst().index)
+                throw new IllegalStateException("Requested frames have expired");
+            long slots = Math.max(0L, Math.min(next, endExclusive) - savedThrough);
+            newestFirst = new ArrayList<>((int) Math.min(queue.size(), slots + 2L * fps));
+            var cursor = queue.descendingIterator();
+            long earliest = savedThrough;
+            while (cursor.hasNext()) {
+                Unit unit = cursor.next();
+                if (unit.index >= endExclusive) continue;
+                if (newestFirst.isEmpty()) {
+                    earliest = Math.max(savedThrough, unit.index + 1 - limit);
+                    if (unit.index < earliest)
+                        throw new IllegalStateException("Waiting for new frames after the last clip");
+                }
+                // Decode from the preceding IDR even when the previous save ended mid-GOP.
+                if (unit.index < earliest) {
+                    if (newestFirst.getLast().key) break;
+                    trim++;
+                }
+                newestFirst.add(unit);
+            }
+        }
+        // Only this snapshot owns the list. The writer can append during reordering.
+        Collections.reverse(newestFirst);
+        return new Snapshot(Collections.unmodifiableList(newestFirst), trim, fps, origin);
     }
     public synchronized long bytes() { return bytes; }
     public synchronized long count() { return encoded; }

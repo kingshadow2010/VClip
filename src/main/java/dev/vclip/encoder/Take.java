@@ -57,6 +57,34 @@ public final class Take {
     private static void warn(IOException error){
         System.getLogger("VClip").log(System.Logger.Level.WARNING,"Manual recording cleanup",error);
     }
+    /** One file handle per keyframe-aligned run. Close before FFmpeg opens it on Windows. */
+    static final class RawRuns implements Closeable {
+        private final Path path;
+        private OutputStream stream;
+
+        RawRuns(Path path) { this.path = path; }
+
+        void append(byte[] picture) throws IOException {
+            if (stream == null) {
+                stream = new BufferedOutputStream(Files.newOutputStream(path, StandardOpenOption.CREATE_NEW), 65536);
+            }
+            stream.write(picture);
+        }
+
+        void seal() throws IOException {
+            if (stream == null) throw new IOException("Recording run contains no pictures");
+            close();
+        }
+
+        @Override public void close() throws IOException {
+            if (stream != null) {
+                OutputStream current = stream;
+                stream = null;
+                current.close();
+            }
+        }
+    }
+
     private Storage.Entry spool(Path folder,Path work)throws Exception{
         Path raw=work.resolve("take.h264"),audio=work.resolve("mix.raw"),manifest=work.resolve("take.ffconcat");
         Path part=work.resolve("final.part");
@@ -65,7 +93,8 @@ public final class Take {
         boolean audible=false;
         // Only metadata for the current run stays resident. Closed runs begin with an IDR.
         var stamps=new ArrayList<Unit>();
-        try(var list=Files.newBufferedWriter(manifest);
+        try(var runs=new RawRuns(raw);
+            var list=Files.newBufferedWriter(manifest);
             var pcm=new BufferedOutputStream(Files.newOutputStream(audio))){
             list.write("ffconcat version 1.0\n");
             while(true){
@@ -92,6 +121,7 @@ public final class Take {
                 if(next==null||next.key()&&!stamps.isEmpty()&&until-stamps.getFirst().index()>=12L*fps){
                     Path file=work.resolve("run"+number+++".mp4");
                     var span=new Snapshot(stamps,0,fps,video.origin());
+                    runs.seal();
                     Muxer.remux(video.tools,span,raw,audio,false,work.resolve("time.txt"),file,cancelled);
                     list.write("file "+file.getFileName()+"\nduration "+((until-stamps.getFirst().index())/(double)fps)+"\n");
                     stamps.clear();Files.delete(raw);
@@ -99,7 +129,7 @@ public final class Take {
                 }
                 if(stamps.isEmpty()&&Files.getFileStore(work).getUsableSpace()<bytes+32L*1024*1024)
                     throw new IOException("Not enough free space to finalize recording");
-                Files.write(raw,next.bytes(),StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+                runs.append(next.bytes());
                 bytes+=next.bytes().length;
                 stamps.add(new Unit(next.index(),next.key(),EMPTY));
                 end=next.index()+1;seconds=(end-start)/fps;

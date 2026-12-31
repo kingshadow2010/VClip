@@ -1,4 +1,7 @@
 package dev.vclip.capture;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -15,8 +18,41 @@ public final class FrameQueue {
     private long last = Long.MIN_VALUE;
 
     public FrameQueue(int bytes) { for (int i=0; i<3; i++) free.add(new Frame(bytes)); }
-    /** Only for background producers. Never steal a queued frame before a blocking read. */
     Frame awaitFree() throws InterruptedException { return free.take(); }
+
+    /** Windows pipe reader only. The caller must submit or return the completed frame. */
+    Frame readFrame(InputStream pipe) throws IOException, InterruptedException {
+        Frame frame = free.poll();
+        int first = -1;
+        if (frame == null) {
+            // A stationary desktop may not send another frame. Keep the entire backlog
+            // available to the encoder until the first byte of a new picture arrives.
+            first = pipe.read();
+            if (first < 0) throw new EOFException("Capture stream ended");
+            frame = free.poll();
+            if (frame == null) {
+                frame = ready.poll();
+                if (frame == null) frame = awaitFree();
+                else dropped.increment();
+            }
+        }
+        boolean complete = false;
+        try {
+            int offset = 0;
+            if (first >= 0) frame.pixels[offset++] = (byte) first;
+            while (offset < frame.pixels.length) {
+                int count = Math.min(65536, frame.pixels.length - offset);
+                if (pipe.readNBytes(frame.pixels, offset, count) != count)
+                    throw new EOFException("Incomplete capture frame");
+                offset += count;
+            }
+            complete = true;
+            return frame;
+        } finally {
+            if (!complete) release(frame);
+        }
+    }
+
     public Frame acquire() {
         Frame f = free.poll();
         if (f == null) {
