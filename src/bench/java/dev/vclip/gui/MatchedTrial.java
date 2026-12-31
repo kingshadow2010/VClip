@@ -11,6 +11,11 @@ import org.lwjgl.glfw.GLFW;
 
 /** Isolated world only. No desktop or microphone capture. */
 public final class MatchedTrial implements FrameTrial.Scenario {
+    private static final int TARGET = Integer.parseInt(System.getProperty("vclip.trialFps", "30"));
+    private static void configure(ReplayEngine engine, boolean enabled) {
+        if (TARGET != 30 && TARGET != 60) throw new IllegalArgumentException("Expected a 30 or 60 FPS trial");
+        Benchmark.configure(engine, enabled, TARGET, 30);
+    }
     private Studio ui;
     private Storage.Entry clip;
     private int stage;
@@ -57,18 +62,30 @@ public final class MatchedTrial implements FrameTrial.Scenario {
         s.player.stop();
         var lib=ui.engine.library;
         s.export.start(s.tools,lib.media,s.cut(),s.cut().output(),lib.exports(ui.engine.settings()),
-            "MatchedTrial",p->System.out.println("TRIAL_OUTPUT "+p));
+            "MatchedTrial",p->System.out.println("TRIAL_OUTPUT "+p.getFileName()));
     }
-    private void check(){
+    private void mark(){
+        var v=recording.video();
+        lastCheck=System.nanoTime();
+        encoded=v.ring.count();
+        sent=v.submitted();
+        held=v.held();
+        dropped=v.frames.dropped.sum();
+        latency=v.latencyNs();
+        maxDepth=v.frames.depth();
+    }
+    private void check(String stage){
         if(recording!=VClip.engine().live()||recording.video().submitted()<=sent)
             throw new IllegalStateException("Replay interrupted");
         var v=recording.video();
+        if (v.cfg.fps != TARGET || v.cfg.width() != 1280 || v.cfg.height() != 720 || v.cfg.clipDurationSeconds != 30)
+            throw new IllegalStateException("Unexpected capture settings for " + stage + ": " +
+                    v.cfg.width() + "x" + v.cfg.height() + " at " + v.cfg.fps + " FPS for " + v.cfg.clipDurationSeconds + " seconds");
         long now=System.nanoTime(),count=v.ring.count(),ns=v.latencyNs();
-        if(lastCheck!=0)System.out.printf(java.util.Locale.ROOT,"CAPTURE_WINDOW %s %.2f %d %d %.2f %d%n",
+        if(count<=encoded)throw new IllegalStateException("No encoded frames during "+stage);
+        System.out.printf(java.util.Locale.ROOT,"CAPTURE_WINDOW %s %.2f %d %d %.2f %d %s %d %d %d%n",
                 v.codec,(count-encoded)*1e9/(now-lastCheck),v.held()-held,v.frames.dropped.sum()-dropped,
-                (ns-latency)/1e6/Math.max(1,count-encoded),maxDepth);
-        lastCheck=now;encoded=count;held=v.held();dropped=v.frames.dropped.sum();latency=ns;maxDepth=0;
-        sent=v.submitted();
+                (ns-latency)/1e6/(count-encoded),maxDepth,stage,v.cfg.fps,count-encoded,now-lastCheck);
         System.out.printf("TRIAL_CAPTURE %d %d %d %d%n",sent,v.ring.count(),v.held(),v.frames.dropped.sum());
     }
     private void shot(Minecraft mc){
@@ -85,7 +102,11 @@ public final class MatchedTrial implements FrameTrial.Scenario {
             return stage==3?"dashboard":stage==44?"live-dashboard":"switch";
         }
         switch(stage){
-            case 0->{Benchmark.configure(engine,false,30);stage++;}
+            case 0->{
+                if (Boolean.getBoolean("vclip.checkReadback")) dev.vclip.capture.ReadbackTrial.verify(TARGET);
+                configure(engine,false);
+                stage++;
+            }
             case 1->{if(t<0)return "warm";stage++;
                 if(Boolean.getBoolean("vclip.studioShots")){open(mc);stage=3;}}
             case 2->{if(t<14)return "idle";open(mc);stage++;}
@@ -100,7 +121,7 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                     .min(java.util.Comparator.comparingDouble(e->photos?Math.abs(lib.detail(e).info().duration()-5):0)).orElse(null);
                 if((!Boolean.getBoolean("vclip.studioShots")&&t<28)||clip==null)return "dashboard";
                 if(Boolean.getBoolean("vclip.capturePass")){
-                    mc.setScreen(null);Benchmark.configure(engine,true,30);stage=7;since=t;
+                    mc.setScreen(null);configure(engine,true);stage=7;since=t;
                 }else{edit();stage++;since=t;}
             }
             case 4->{
@@ -125,38 +146,38 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                 if(job.progress!=1)throw new IllegalStateException(job.status);
                 if(stage==6){
                     mc.setScreen(null);
-                    Benchmark.configure(engine,true,30);
+                    configure(engine,true);
                 }else{
-                    check();engine.save();
+                    check("capture-export");engine.save();
                 }
                 stage++;since=t;
             }
             case 7->{
                 if(engine.live()==null||elapsed<8)return "starting";
-                recording=engine.live();check();since=t;stage++;
+                recording=engine.live();mark();since=t;stage++;
             }
             case 8->{
                 if(elapsed<14)return "capture";
-                check();engine.toggleTake();since=t;stage=42;
+                check("capture");engine.toggleTake();mark();since=t;stage=42;
             }
             case 42->{
                 if(engine.take()==null)throw new IllegalStateException("Manual recording failed");
                 if(elapsed<17)return "manual";
-                check();engine.toggleTake();since=t;stage=43;
+                check("manual");engine.toggleTake();since=t;stage=43;
             }
             case 43->{
                 if(engine.take()!=null)return "finalizing";
                 System.out.println("TAKE_RESULT "+engine.notice().text());
                 if(!engine.notice().text().startsWith("Recording saved"))throw new IllegalStateException(engine.notice().text());
-                open(mc);since=t;stage=44;
+                open(mc);mark();since=t;stage=44;
             }
             case 44->{
                 if(elapsed<7)return "live-dashboard";
-                check();shot(mc);edit();ui.movieKey("Play");since=t;stage=9;
+                check("live-dashboard");shot(mc);edit();ui.movieKey("Play");mark();since=t;stage=9;
             }
             case 9->{
                 if(elapsed<14)return "capture-preview";
-                check();
+                check("capture-preview");
                 System.out.println("TRIAL_TRANSPORT "+ui.movie.transport+" "+ui.movie.s.time+" "+ui.movie.ruler.playhead());
                 if(ui.movie.s.time<dev.vclip.edit.Cut.SECOND)
                     throw new IllegalStateException("Preview stalled: "+ui.movie.s.status);
@@ -164,10 +185,13 @@ public final class MatchedTrial implements FrameTrial.Scenario {
                 if(Boolean.getBoolean("vclip.capturePass")){
                     ui.movie.s.player.stop();
                     engine.save();stage=11;since=t;
-                }else{export();stage++;}
+                }else{mark();export();stage++;}
             }
             case 11->{
                 if(engine.saving()||elapsed<2)return "saving";
+                String saved=engine.notice().text();
+                if(!saved.startsWith("Clip saved"))throw new IllegalStateException("Replay save failed: "+saved);
+                System.out.println("TRIAL_AUTO "+saved);
                 shot(mc);since=t;stage++;
             }
             case 12->{

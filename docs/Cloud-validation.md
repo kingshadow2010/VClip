@@ -1,5 +1,30 @@
 # Cloud validation for VClip Studio 2.0
 
+## Recording, replay saves and editor seeks
+
+### Local checks on the development branch
+
+The Windows trial used Java 25 to run Gradle with strict dependency verification, Minecraft 1.21.11 and an isolated game directory. The packaged smoke driver opened Studio, saved a fresh 1280×720 PNG and decoded it (`VCLIP_PNG_OK`, `VCLIP_STARTUP_OK`). This was a direct screenshot call before the toolbar label fix. It does not confirm gameplay hotkeys or the other 15 targets.
+
+`node --test "ci/*.test.mjs"` passed 16 tests. `python -B -m unittest discover -s src/bench -p test_verify_outputs.py` passed seven. The replay integration test finalized and decoded five-second 720p clips at 30 (libx264), 60 and 120 FPS (Intel QSV). These are generated input frames. They establish file integrity, not in-game capture speed.
+
+For editor tests use a full FFmpeg build via `VCLIP_EDIT_FFMPEG`. The capture-only Windows tools lacked filters required by 38 tests. The full Windows 9.1 build used here matched the [WinGet archive digest](https://github.com/microsoft/winget-pkgs/blob/master/manifests/g/Gyan/FFmpeg/9.1/Gyan.FFmpeg.installer.yaml). It is outside the mod and game installation. A subsequent recording test timed out when Windows refused to start the capture executable (CreateProcess error 5). Record rerun results separately.
+
+### Cross-platform checks
+
+The previous runs below predate these changes. Do not use those results to qualify this revision.
+
+* Windows pipe input waits for new data before reclaiming the oldest queued frame. Test both window and primary display on a Windows graphics session, including a stationary desktop, slow encoder, resize, device removal and restart. Verify that queue drops are counted, encoder-owned buffers stay intact and capture never changes source automatically. The diagnostic tests alone cannot qualify a device.
+* Paused video seeks check only the visible layers at the cursor. Playback and export still validate the whole project. Test missing files in gaps, boundaries, hidden tracks, cancellation and still images. Compare seek latency on the same 100, 256, 500 and 1,000-edit projects.
+* Each packaged startup must emit `VCLIP_PNG_OK` for a newly written, decoded dashboard image at the framebuffer dimensions and `VCLIP_STARTUP_OK`. This verifies registration and a direct screenshot path. Exercise F7, F8 and F9 separately in a world.
+* Compare replay save time, allocation and writer stalls at 30 and 60 FPS, including repeated saves inside one keyframe interval, sparse capture, eviction and saving a full buffer. Run `ReplaySnapshotTest` against the packaged code's replay implementation and decode saved files. Check duration and audio start time.
+* The 1.21.11 matched trial must emit `VCLIP_READBACK_OK <fps> 8` for each target before sampling. This uses a test framebuffer and a forced finish outside the measured window. Check channel order, orientation, timestamps and state restoration on the real default framebuffer as well. A software renderer cannot validate a GPU driver.
+* Run `TakeRunTest` and a manual recording spanning at least two keyframe-aligned runs. Compare file-open counts, queue pressure and encoded throughput at the same settings. Interrupt a take during each run and during remux, then check temporary files and existing recordings.
+* The matched trial must preserve both original clips, save a new manual recording and two distinct replays, and finish two exports. Inspect `media.md` for decoded frame counts, presentation gaps and stream offsets. Frame rate here includes held pictures. Audio offsets measure stream timing only. Verify actual synchronization with a recorded visual and audio cue before qualifying audio.
+* Run `node --test ci/trial*.test.mjs` and both candidate and packaged client workflows on the same revision. Run both 1280×720 profiles at 30 and 60 FPS with a 30-second buffer. A changed target must fail the trial. Keep strict dependency verification enabled. Review each target's test XML for skips. The packaged client report in `trial.md` separates render speed from encoding speed and includes frame-time tails, queue drops and held frames. Re-run the same measurement code on the baseline before drawing performance conclusions.
+
+## Previous verification
+
 **Development revision [8053a7c](https://github.com/kingshadow2010/VClip/commit/8053a7c68249722e55edb8d2b4c95d63808597a3).** Production is blocked. [Main](https://github.com/kingshadow2010/VClip/commit/19802d4c644aeb3d5fc792f5c7798b2a7d748e37) was preserved as `backup/main-pre-studio-19802d4`. No merge, release tag, upload or listing change was made.
 
 ## What changed

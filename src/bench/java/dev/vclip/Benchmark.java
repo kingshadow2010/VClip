@@ -263,6 +263,9 @@ public final class Benchmark implements ClientModInitializer {
         KeyMapping.click(KeyBindingHelper.getBoundKeyOf(key));
     }
     public static void configure(ReplayEngine engine,boolean enabled,int fps) {
+        configure(engine, enabled, fps, fps == 30 ? 30 : 5);
+    }
+    public static void configure(ReplayEngine engine,boolean enabled,int fps,int seconds) {
         // Keep all benchmark output inside the isolated instance, even on first migration.
         var c=new dev.vclip.config.Settings();
         c.ffmpeg=System.getenv().getOrDefault("VCLIP_TEST_FFMPEG","");
@@ -270,7 +273,7 @@ public final class Benchmark implements ClientModInitializer {
         if (Boolean.getBoolean("vclip.softwareBench")) c.encoderType="software";
         c.fps=fps;
         if (fps==120) c.resolution="480p";
-        c.clipDurationSeconds=fps==30?30:5;
+        c.clipDurationSeconds=seconds;
         c.verbose=true;
         engine.apply(c);
     }
