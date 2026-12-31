@@ -2702,6 +2702,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21">
+         <artifact name="intermediary-1.21-v2.jar">
+            <sha256 value="5567849f76f552ec3dac68bbb1da92d345e588bc28416cc176bfb9dda1bfd1ec" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.jar">
             <sha256 value="922a24a6ba124abb8e8140647ee855fc643373a930b5e3363aacc0262e748da0" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2710,6 +2713,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.1">
+         <artifact name="intermediary-1.21.1-v2.jar">
+            <sha256 value="e8bd6a4c39e235ee2dc73063558610775c72a2572fa0c6b32915b149074012a6" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.1.jar">
             <sha256 value="6059157dfb4a536ec151697004f74f6004b7d346b289c2f89849e0e585aa36fa" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2718,6 +2724,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.10">
+         <artifact name="intermediary-1.21.10-v2.jar">
+            <sha256 value="3e62afb37aded204166ffdc23ec2eea86f5e9119f11c89d670fa7dd44e00369e" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.10.jar">
             <sha256 value="d11ecd24a935d06d5d84de6cea0680248f4fdb0af01c6356537f654d30b179d3" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2726,6 +2735,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.11">
+         <artifact name="intermediary-1.21.11-v2.jar">
+            <sha256 value="f45b9530d0becae596fd48743e3ee1733cc2cdc69128cdb7d8d3571de163ab87" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.11.jar">
             <sha256 value="886da9b21bf26b24a18960ec868612630821f161d7e8b23cd64bbaa51298cabc" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2734,6 +2746,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.2">
+         <artifact name="intermediary-1.21.2-v2.jar">
+            <sha256 value="36969d35833530fca85a48fc33bb29c4f10f80efd635a4e3d8f5b2df40e38c6f" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.2.jar">
             <sha256 value="d484c72e9b4c010ad5be43122eebb4a90b32aedba64eb460d294f90f7f902f3a" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2742,6 +2757,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.3">
+         <artifact name="intermediary-1.21.3-v2.jar">
+            <sha256 value="8b38ede7155762250cb41b4a10ddb75fb0d450cb299abbde70987c8c4f503890" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.3.jar">
             <sha256 value="c595ab903ddac4472aac65bd9883b2fccf9095e1a6a62a52f4d7d0f79eaf730e" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2750,6 +2768,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.4">
+         <artifact name="intermediary-1.21.4-v2.jar">
+            <sha256 value="2ca8d753e5338f78a44379567b391978ec694c08f681880f81ce76999da8ef51" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.4.jar">
             <sha256 value="6aea9971d72e14f03f2c167ee2c24edd5eb0a59fc3eaedcbdf5c2ad0f0c36786" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2758,6 +2779,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.5">
+         <artifact name="intermediary-1.21.5-v2.jar">
+            <sha256 value="20827c1b85fe6ccee6ee25ac0b3c42d28813697d60eb51faa850190ff4450764" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.5.jar">
             <sha256 value="391a92396f2a3f8abbd6e8c67121cec374e5253189228370885939691812ec84" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2766,6 +2790,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.6">
+         <artifact name="intermediary-1.21.6-v2.jar">
+            <sha256 value="a5f6839bac61b7aa67acd6a33b955efcce2b2dafd3612088a1644a515ab67e79" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.6.jar">
             <sha256 value="6a5fe8a17708ea5a0d16e3ed9e91f8a77e8e1d5a4a251d96e6f6f0dd9de4c341" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2774,6 +2801,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.7">
+         <artifact name="intermediary-1.21.7-v2.jar">
+            <sha256 value="7b7ba4c8f8fc315be0c0f949a3d373130debc9782f817ff978fe005078ca4156" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.7.jar">
             <sha256 value="a6e215edeb3a21fee3fb6e642b096afe6266a70dc51fd47c54ea524b16641376" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2782,6 +2812,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.8">
+         <artifact name="intermediary-1.21.8-v2.jar">
+            <sha256 value="28c5e58cc82093327498edc7c62561b22421c8e80f51f3f90edb156b9b60262d" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.8.jar">
             <sha256 value="6e20d89719a0239ef93e9ee2548f1e45b61b186676d615127015474b06647395" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -2790,6 +2823,9 @@
          </artifact>
       </component>
       <component group="net.fabricmc" name="intermediary" version="1.21.9">
+         <artifact name="intermediary-1.21.9-v2.jar">
+            <sha256 value="6a7a4523a8c215e512148407ce815c261853ed853192ee6ca5363eaeb0dd2bf1" origin="maven.fabricmc.net SHA-256" />
+         </artifact>
          <artifact name="intermediary-1.21.9.jar">
             <sha256 value="f967f700e22c700e08d112b1605f3f5974d9a77ad1edbe10880fd930f8e3e047" origin="maven.fabricmc.net SHA-256" />
          </artifact>
@@ -9463,6 +9499,9 @@
          </artifact>
       </component>
       <component group="org.apache.groovy" name="groovy-bom" version="4.0.22">
+         <artifact name="groovy-bom-4.0.22.module">
+            <sha256 value="525d3f486bc0adf16f37e6002fd465ab2802a5bda5f4c6567fbefc728a68e666" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="groovy-bom-4.0.22.pom">
             <sha256 value="1e1f6b4222ae7bfd6332003edf70201835990dbd46106b16cddba8a53e3cdf65" origin="repo.maven.apache.org HTTPS" />
          </artifact>
@@ -9674,6 +9713,9 @@
          </artifact>
       </component>
       <component group="org.bouncycastle" name="bc-jdk18on-bom" version="1.84">
+         <artifact name="bc-jdk18on-bom-1.84.module">
+            <sha256 value="88ab8884a5e7412e98f091c146eec144d79e8f8c958f380bc2d4cd0f0ad46869" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="bc-jdk18on-bom-1.84.pom">
             <sha256 value="f0eee932bfb246b0dfbebc089261364c603dbadead18fc55fd6342c17c56f34c" origin="repo.maven.apache.org HTTPS" />
          </artifact>
@@ -9798,26 +9840,41 @@
          </artifact>
       </component>
       <component group="org.junit" name="junit-bom" version="5.10.0">
+         <artifact name="junit-bom-5.10.0.module">
+            <sha256 value="eb3ee6127608010694a898056e7407d117296003aba5f5db801df430b9887fcf" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="junit-bom-5.10.0.pom">
             <sha256 value="e006dd8894f9fc7b75fc32bb12fe5ed8be65667d5b454f99e2e0b8c5bb8d30b3" origin="repo.maven.apache.org HTTPS" />
          </artifact>
       </component>
       <component group="org.junit" name="junit-bom" version="5.10.1">
+         <artifact name="junit-bom-5.10.1.module">
+            <sha256 value="21b0afcfffe2ecb3770f5eb00ae7a19feaee94e771fa3918173850dae78067b7" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="junit-bom-5.10.1.pom">
             <sha256 value="21c4b0286f4b20069577ff4b20978a85c100ac8a46b6f1c8672fbaab337bc3f2" origin="repo.maven.apache.org HTTPS" />
          </artifact>
       </component>
       <component group="org.junit" name="junit-bom" version="5.10.3">
+         <artifact name="junit-bom-5.10.3.module">
+            <sha256 value="aa7940c9d68312e39d89a65285aa9af45f14d8f434d850ee8d93db6a56d167bb" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="junit-bom-5.10.3.pom">
             <sha256 value="10937d44c425984cb8739225d34712e1a3145641ca93ac3f7ef186fa25f6babc" origin="repo.maven.apache.org HTTPS" />
          </artifact>
       </component>
       <component group="org.junit" name="junit-bom" version="5.11.0">
+         <artifact name="junit-bom-5.11.0.module">
+            <sha256 value="f7edbe67f22042708c410abc547408e5c476f409f556236a1179221274a2ed2d" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="junit-bom-5.11.0.pom">
             <sha256 value="e67459d4882424ac6374f40db1c8f4a2e88946b340ba072c80be932a2be4644d" origin="repo.maven.apache.org HTTPS" />
          </artifact>
       </component>
       <component group="org.junit" name="junit-bom" version="5.11.0-M2">
+         <artifact name="junit-bom-5.11.0-M2.module">
+            <sha256 value="86477abcf490d6ca059aa9973cb108d22a506f49d1a5569bb32cc6cbf43c2cce" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="junit-bom-5.11.0-M2.pom">
             <sha256 value="4a3ffc4a4edcfec2cb5d619922706a9407161798571939f854dfda73e4e17cc8" origin="repo.maven.apache.org HTTPS" />
          </artifact>
@@ -9852,16 +9909,25 @@
          </artifact>
       </component>
       <component group="org.junit" name="junit-bom" version="5.14.2">
+         <artifact name="junit-bom-5.14.2.module">
+            <sha256 value="5d26f4440392326dd2483cf490143eea1495d5095459a0b9651a7b1b38e24ebf" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="junit-bom-5.14.2.pom">
             <sha256 value="ed2dcc7855bd460bccc93a1bf0c962e63b566ff7d8f1ded0f1f2593ba8183aaf" origin="repo.maven.apache.org HTTPS" />
          </artifact>
       </component>
       <component group="org.junit" name="junit-bom" version="5.14.4">
+         <artifact name="junit-bom-5.14.4.module">
+            <sha256 value="8a5e98d131de7d7aadb1ee88bfd86d66e62a7c2e2a4074a3b2498b03d236eb64" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="junit-bom-5.14.4.pom">
             <sha256 value="5706e8f29a0a07f56efbbea4a0670793414194bb8d24d8143ba1e787a2f32856" origin="repo.maven.apache.org HTTPS" />
          </artifact>
       </component>
       <component group="org.junit" name="junit-bom" version="5.9.3">
+         <artifact name="junit-bom-5.9.3.module">
+            <sha256 value="b401fd25901e582a524aa5343c4b39e28bc56e24961c1069bf2b4bbfcee46b93" origin="repo.maven.apache.org HTTPS" />
+         </artifact>
          <artifact name="junit-bom-5.9.3.pom">
             <sha256 value="4d0329cd9e72f2420e5ca15724cbfe6ffa6e5fd2888361516271190fdc342ed7" origin="repo.maven.apache.org HTTPS" />
          </artifact>
