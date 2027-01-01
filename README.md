@@ -41,7 +41,7 @@ Home, library, About and the photo editor were captured in Minecraft. The video 
 
 ## Development
 
-Read the [Studio validation report](docs/Studio-validation.md) for performance traces, verified workflows and remaining release blockers. The [Studio guide](docs/Studio-guide.md) covers manual takes, compound editing, the mixer, voice-over, subtitles, motion and export jobs.
+The [current validation report](docs/Cloud-validation.md) covers the 16 packaged launch checks, Windows capture, recording benchmarks and open release blockers. See [earlier Studio trials](docs/Studio-validation.md) for previous performance traces. The [Studio guide](docs/Studio-guide.md) covers manual takes, compound editing, the mixer, voice-over, subtitles, motion and export jobs.
 
 [Changelog](CHANGELOG.md) · [Architecture and roadmap](docs/Studio-roadmap.md) · [Test results and limits](docs/Studio-verification.md) · [Release checklist](docs/2.0-release.md)
 

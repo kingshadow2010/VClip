@@ -2,6 +2,11 @@
 
 ## 2.0.0-dev.1 · in development
 
+* Keep the original presentation slot through OpenGL readback. Short render hitches are less likely to collapse two frames into one slot.
+* Reduce allocations during replay saves and reuse the open file across pictures in the same manual recording segment.
+* Wait for new Windows capture data before dropping a queued frame under pressure.
+* Paused timeline seeks now check only visible media and skip superseded requests. Playback and export still check the full project.
+* Verify pinned Gradle dependencies on clean builds and decode a fresh Studio screenshot for each [packaged startup check](docs/Cloud-validation.md).
 * Home now puts recent recordings and screenshots beside live replay and storage details. Navigate with the left icon bar and change capture settings in the top bar.
 * Windows desktop replay can capture the primary display during a play session after explicit confirmation. Minecraft-only remains the default.
 * About displays build information and creator credits for qEthernxlz (Discord king_shadow_20).
