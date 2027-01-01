@@ -49,6 +49,18 @@ final class VideoWorkspace {
     boolean externalMonitor;
     // Set only when the retained canvas has left the time display and playhead blank.
     boolean transport;
+    boolean exportStrip;
+    private boolean canRetainExport(){
+        // A tooltip can extend 41 pixels above the cursor. Keep the original
+        // layer order when a tooltip or dialog might cover the strip.
+        int top=ui.H-216;
+        return externalMonitor&&s.export.running&&!full&&ui.modal==null&&!s.voicing()&&!s.tracking()
+                &&(ui.my<top-48||ui.my>top+42);
+    }
+    String exportLabel(){
+        var job=s.export;
+        return (int)(100*job.progress)+"%   "+job.status+job.remaining();
+    }
     long transportDuration;
     private boolean canRetain(){
         return overlay()&&!motion.open&&mode!=Mode.Color;
@@ -76,11 +88,11 @@ final class VideoWorkspace {
     private boolean wasPlaying,wasWriting;
     boolean idle(){if(s.voicing()||s.tracking())return false;
         return !ruler.waiting&&!bin.waiting&&ui.engine.settings().editorSuspend&&ui.modal==null
-                &&(!s.player.playing||transport&&canRetain())&&!s.export.running&&!s.writing;
+                &&(!s.player.playing||transport&&canRetain())&&(!s.export.running||exportStrip)&&!s.writing;
     }
     private long nextActivity;
     boolean redraw(){return transport!=canRetain()||(transport&&ruler.playhead()<0)||(s.voicing()||s.tracking())&&System.nanoTime()>=nextActivity||s.ready()&&ui.modal==null||ruler.changed()||wasWriting!=s.writing||wasPlaying!=s.player.playing||(mode==Mode.Audio&&s.player.playing?mixer.due():!overlay()&&shown!=s.player.frame)||wasBuilding!=s.player.building||wasLoading!=s.player.loading||
-                wasRunning!=s.export.running||!lastStatus.equals(s.status);}
+                wasRunning!=s.export.running||exportStrip!=canRetainExport()||!lastStatus.equals(s.status);}
     boolean exit(){
         if(full){full=false;return false;}
         if(s.export.running||s.writing){ui.message("Job in progress","Finish saving or cancel the export before leaving.");return false;}
@@ -469,6 +481,7 @@ final class VideoWorkspace {
         if(frame!=null&&frame!=shown&&wasPlaying&&!s.player.loading&&!s.player.playing&&frame.time()>s.time)s.time=frame.time();
         shown=frame;
         transport=canRetain();
+        exportStrip=canRetainExport();
         if(transport)transportDuration=s.cut().duration();
         wasWriting=s.writing;wasPlaying=s.player.playing;
         wasBuilding=s.player.building;wasLoading=s.player.loading;wasRunning=s.export.running;lastStatus=s.status;
@@ -489,7 +502,7 @@ final class VideoWorkspace {
         ui.button("Save",w-331,13,76,34,false,s.writing?null:()->save(false));
         ui.button("Save as",w-248,13,89,34,false,s.writing?null:()->save(true));
         var job=s.export;
-        ui.button(job.running?"Queue  "+(int)(100*job.progress)+"%":"Export",w-151,13,131,34,true,
+        ui.button(exportStrip?"Export queue":job.running?"Queue  "+(int)(100*job.progress)+"%":"Export",w-151,13,131,34,true,
                 job.running?this::queue:s.inside()?()->ui.message("Compound view","Return to the parent timeline to export the whole project."):s.cut().duration()>0?this::settings:null);
         var p=s.part();
         inspector(w,top-95,p);
@@ -516,13 +529,13 @@ final class VideoWorkspace {
         nextActivity=System.nanoTime()+100_000_000L;
         if(s.voicing())status=s.voiceMeter();
         else if(s.tracking())status="Tracking mask   "+s.tracked()+"%   ·   click to cancel";
-        ui.text(status.isEmpty()?"V  Select     A  Multi     B  Blade     G  Group     Shift+G  Ungroup":status,251,top-26,13,SUB,false,w-416);
+        if(!exportStrip)ui.text(status.isEmpty()?"V  Select     A  Multi     B  Blade     G  Group     Shift+G  Ungroup":status,251,top-26,13,SUB,false,w-416);
         String detail=status;
         if(s.voicing())ui.hit(251,top-42,w-416,32,"Stop microphone",s::stopVoice);
         else if(s.tracking())ui.hit(251,top-42,w-416,32,"Cancel tracking",s::cancelTracking);
-        else if(!status.isEmpty())ui.hit(251,top-42,w-416,32,"View status",()->ui.details("Studio status",detail));
+        else if(exportStrip||!status.isEmpty())ui.hit(251,top-42,w-416,32,"View status",()->ui.details("Studio status",exportStrip?exportLabel():detail));
         ui.text(s.cut().fps()+" FPS timeline",w-145,top-24,13,MINT,true,128);
-        if(job.running)ui.round(0,top-4,(int)(w*job.progress),4,1,MINT);
+        if(job.running&&!exportStrip)ui.round(0,top-4,(int)(w*job.progress),4,1,MINT);
         ruler.draw(top,transport);
     }
 }

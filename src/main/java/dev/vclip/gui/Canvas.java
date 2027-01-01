@@ -135,7 +135,9 @@ abstract class Canvas {
         text(tip,x+12,y+15,13,INK,false,w-24);
     }
     void round(int x,int y,int w,int h,int r,int color){
-        g.setColor(new Color(color==LILAC?accent:color)); g.fillRoundRect(x,y,w,h,r*2,r*2);
+        g.setColor(new Color(color==LILAC?accent:color));
+        if(r==0)g.fillRect(x,y,w,h);
+        else g.fillRoundRect(x,y,w,h,r*2,r*2);
     }
     void panel(int x,int y,int w,int h){
         round(x,y+3,w,h,14,0x090a0c);

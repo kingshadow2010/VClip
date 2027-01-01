@@ -77,7 +77,7 @@ jobs:
               "dev.vclip.gui.WorkspaceTest.homeCollections",
               "dev.vclip.gui.WorkspaceTest.photoTrialPreservesOriginalAndRotatesPixels",
           ]
-          if len(cases) < 126 or skipped != expected:
+          if len(cases) < 127 or skipped != expected:
               raise SystemExit("Unexpected JUnit coverage — check for missing tests or skipped media filters")
           PY
       - name: Launch the packaged client and open Studio

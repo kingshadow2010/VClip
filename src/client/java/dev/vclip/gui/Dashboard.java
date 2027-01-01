@@ -16,6 +16,10 @@ public final class Dashboard extends Screen {
     private static final Identifier TEXTURE=Identifier.fromNamespaceAndPath("vclip","dashboard");
     private static final Identifier VIDEO=Identifier.fromNamespaceAndPath("vclip","program");
     private static final Identifier CLOCK=Identifier.fromNamespaceAndPath("vclip","clock");
+    private static final Identifier EXPORT=Identifier.fromNamespaceAndPath("vclip","export");
+    private StudioTexture progressTexture;
+    private StatusStrip progressStrip;
+    private long nextProgress;
     private StudioTexture program,clockTexture;
     private PlaybackClock clock;
     private dev.vclip.edit.Monitor.Frame uploaded;
@@ -140,7 +144,39 @@ public final class Dashboard extends Screen {
     }
     private void releaseTexture(){
         releaseVideo();
+        releaseProgress();
         if(texture!=null){texture.close();texture=null;image=null;}
+    }
+    private void releaseProgress(){
+        if(progressTexture!=null)progressTexture.close();
+        progressTexture=null;
+        progressStrip=null;
+    }
+    private void blitProgress(GuiGraphics graphics,VideoWorkspace movie){
+        int w=logicalWidth-416,h=StatusStrip.HEIGHT,top=logicalHeight-216;
+        if(progressTexture==null){
+            int pw=Math.max(1,Math.round(w*image.getWidth()/(float)logicalWidth));
+            int ph=Math.max(1,Math.round(h*image.getHeight()/(float)logicalHeight));
+            progressStrip=new StatusStrip(w,pw,ph);
+            progressTexture=new StudioTexture(EXPORT,"VClip export progress",pw,ph);
+            nextProgress=0;
+        }
+        long now=System.nanoTime();
+        if(nextProgress==0||now>=nextProgress){
+            int[] data=progressStrip.update(movie.exportLabel(),false);
+            if(data!=null){
+                progressTexture.put(data);
+                progressTexture.upload();
+            }
+            nextProgress=now+250_000_000L;
+        }
+        var pose=graphics.pose();
+        pose.pushMatrix();
+        pose.scale(width/(float)logicalWidth,height/(float)logicalHeight);
+        progressTexture.draw(graphics,251,top-26-h/2,w,h);
+        int end=(int)(logicalWidth*Math.clamp(movie.s.export.progress,0,1));
+        if(end>0)graphics.fill(0,top-4,end,top,0xff000000|Canvas.MINT);
+        pose.popMatrix();
     }
     private int x(double p){return (int)(p*logicalWidth/width);}
     private int y(double p){return (int)(p*logicalHeight/height);}
@@ -150,12 +186,7 @@ public final class Dashboard extends Screen {
             draw.scale(image.getWidth()/(double)w,image.getHeight()/(double)h);
             ui.draw(draw,w,h,px,py,key);
         }finally{draw.dispose();}
-        int[] data=((DataBufferInt)image.getRaster().getDataBuffer()).getData();
-        for(int i=0;i<data.length;i++){
-            int c=data[i];
-            data[i]=(c&0xff00ff00)|((c&255)<<16)|((c>>16)&255);
-        }
-        return data;
+        return StatusStrip.abgr(image);
     }
     private boolean prepare(int tw,int th,int mx,int my){
         if(opening==null){
@@ -290,6 +321,8 @@ public final class Dashboard extends Screen {
         texture.draw(graphics,0,0,width,height);
         if(!refresh.busy()&&ui.movie!=null&&ui.movie.overlay())blitVideo(graphics,ui.movie);
         else if(program!=null){releaseVideo();next=0;}
+        if(!refresh.busy()&&ui.movie!=null&&ui.movie.exportStrip)blitProgress(graphics,ui.movie);
+        else if(progressTexture!=null)releaseProgress();
         pose.popMatrix();
     }
     @Override public boolean mouseClicked(MouseButtonEvent e,boolean doubleClick){

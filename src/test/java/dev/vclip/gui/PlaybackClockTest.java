@@ -4,6 +4,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PlaybackClockTest {
+    @Test void exportStatusChangesReuseTheStripAndSkipUnchangedUploads(){
+        for(int width:new int[]{960,1280,1366,1920,2560}){
+            int pixels=width-416;
+            var strip=new StatusStrip(pixels,pixels,StatusStrip.HEIGHT);
+            int[] first=strip.update("15%   Encoding",false);
+            int[] original=first.clone();
+            assertEquals(pixels*StatusStrip.HEIGHT,first.length);
+            assertNull(strip.update("15%   Encoding",false));
+            assertSame(first,strip.update("16%   Encoding",false));
+            assertFalse(java.util.Arrays.equals(original,first));
+            assertSame(first,strip.update("16%   Encoding",true));
+            for(int color:first)assertEquals(255,color>>>24);
+        }
+    }
     @Test void updateOnlyOnChangedTimeOrDurationAtEachScale(){
         for(int[] screen:new int[][]{{960,600},{1280,720},{1366,768},{1920,1080},{2560,1440}}){
             double scale=Surface.scale(screen[0],screen[1]);
