@@ -30,6 +30,8 @@ public final class ReadbackTrial {
         int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING), draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
         int render = glGetInteger(GL_RENDERBUFFER_BINDING), pack = glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING);
         int row = glGetInteger(GL_PACK_ROW_LENGTH);
+        int rows = glGetInteger(GL_PACK_SKIP_ROWS), skip = glGetInteger(GL_PACK_SKIP_PIXELS);
+        int align = glGetInteger(GL_PACK_ALIGNMENT);
         boolean scissor = glIsEnabled(GL_SCISSOR_TEST), srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
         int[] box = new int[4];
         glGetIntegerv(GL_SCISSOR_BOX, box);
@@ -41,20 +43,29 @@ public final class ReadbackTrial {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
             require(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE, "test framebuffer");
             glBindBuffer(GL_PIXEL_PACK_BUFFER, sentinel);
-            glPixelStorei(GL_PACK_ROW_LENGTH, W + 2);
             for (int i = 0; i < 8; i++) {
                 boolean blue = i % 2 == 0;
                 paint(blue);
+                if (blue) glEnable(GL_FRAMEBUFFER_SRGB);
+                else glDisable(GL_SCISSOR_TEST);
+                glPixelStorei(GL_PACK_ROW_LENGTH, blue ? W + 2 : 0);
+                glPixelStorei(GL_PACK_SKIP_ROWS, blue ? 1 : 0);
+                glPixelStorei(GL_PACK_SKIP_PIXELS, blue ? 2 : 0);
+                glPixelStorei(GL_PACK_ALIGNMENT, blue ? 8 : 4);
                 long stamp = 1_000_000_000L + i * 1_000_000_000L / fps;
                 capture.present(frames, cfg, source, W, H, stamp);
                 glFinish(); // Only the isolated test waits. Drain before the next slot.
                 capture.present(frames, cfg, source, W, H, stamp + 1);
                 capture.present(frames, cfg, source, W, H, stamp + 2);
                 require(glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING) == sentinel &&
-                        glGetInteger(GL_PACK_ROW_LENGTH) == W + 2 &&
+                        glGetInteger(GL_PACK_ROW_LENGTH) == (blue ? W + 2 : 0) &&
+                        glGetInteger(GL_PACK_SKIP_ROWS) == (blue ? 1 : 0) &&
+                        glGetInteger(GL_PACK_SKIP_PIXELS) == (blue ? 2 : 0) &&
+                        glGetInteger(GL_PACK_ALIGNMENT) == (blue ? 8 : 4) &&
+                        glIsEnabled(GL_FRAMEBUFFER_SRGB) == blue &&
                         glGetInteger(GL_READ_FRAMEBUFFER_BINDING) == source &&
                         glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING) == source &&
-                        glGetInteger(GL_RENDERBUFFER_BINDING) == color && glIsEnabled(GL_SCISSOR_TEST),
+                        glGetInteger(GL_RENDERBUFFER_BINDING) == color && glIsEnabled(GL_SCISSOR_TEST) == blue,
                         "GL state restoration");
                 require(frames.depth() == 1 && frames.dropped.sum() == 0, "frame pacing");
                 var frame = frames.poll();
@@ -78,6 +89,9 @@ public final class ReadbackTrial {
             glBindRenderbuffer(GL_RENDERBUFFER, render);
             glBindBuffer(GL_PIXEL_PACK_BUFFER, pack);
             glPixelStorei(GL_PACK_ROW_LENGTH, row);
+            glPixelStorei(GL_PACK_SKIP_ROWS, rows);
+            glPixelStorei(GL_PACK_SKIP_PIXELS, skip);
+            glPixelStorei(GL_PACK_ALIGNMENT, align);
             glScissor(box[0], box[1], box[2], box[3]);
             if (scissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
             if (srgb) glEnable(GL_FRAMEBUFFER_SRGB); else glDisable(GL_FRAMEBUFFER_SRGB);

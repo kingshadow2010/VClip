@@ -42,25 +42,29 @@ public final class GlCapture implements AutoCloseable {
             if (!submit) return;
             int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
             int draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
-            int render = glGetInteger(GL_RENDERBUFFER_BINDING);
+            boolean allocating = active == null;
+            int render = allocating ? glGetInteger(GL_RENDERBUFFER_BINDING) : 0;
             boolean scissor = glIsEnabled(GL_SCISSOR_TEST), srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
             int row = glGetInteger(GL_PACK_ROW_LENGTH), rows = glGetInteger(GL_PACK_SKIP_ROWS);
             int skip = glGetInteger(GL_PACK_SKIP_PIXELS), align = glGetInteger(GL_PACK_ALIGNMENT);
             try {
-                if (active==null) init(frames, cfg);
-                glDisable(GL_SCISSOR_TEST);
-                glDisable(GL_FRAMEBUFFER_SRGB);
-                glPixelStorei(GL_PACK_ROW_LENGTH,0);
-                glPixelStorei(GL_PACK_SKIP_ROWS,0);
-                glPixelStorei(GL_PACK_SKIP_PIXELS,0);
-                glPixelStorei(GL_PACK_ALIGNMENT,4);
-                glBindFramebuffer(GL_READ_FRAMEBUFFER,source);
-                glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);
+                if (allocating) init(frames, cfg);
+                // Most game frames already have default pack state. Avoid changing
+                // driver state twice per picture, but respect other render hooks.
+                if (scissor) glDisable(GL_SCISSOR_TEST);
+                if (srgb) glDisable(GL_FRAMEBUFFER_SRGB);
+                if (row != 0) glPixelStorei(GL_PACK_ROW_LENGTH,0);
+                if (rows != 0) glPixelStorei(GL_PACK_SKIP_ROWS,0);
+                if (skip != 0) glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+                if (align != 4) glPixelStorei(GL_PACK_ALIGNMENT,4);
+                if (allocating || read != source) glBindFramebuffer(GL_READ_FRAMEBUFFER,source);
+                if (!allocating) glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);
                 double scale = Math.min(w/(double)width,h/(double)height);
                 int dx = (w-(int)Math.round(width*scale))/2;
                 int dy = (h-(int)Math.round(height*scale))/2;
                 if (dx!=0 || dy!=0) glClearBufferfv(GL_COLOR,0,BLACK);
-                glBlitFramebuffer(0,height,width,0,dx,dy,w-dx,h-dy,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+                glBlitFramebuffer(0,height,width,0,dx,dy,w-dx,h-dy,GL_COLOR_BUFFER_BIT,
+                        width == w && height == h ? GL_NEAREST : GL_LINEAR);
                 int index = (head+size)%buffers.length;
                 glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
                 glBindBuffer(GL_PIXEL_PACK_BUFFER,buffers[index]);
@@ -73,13 +77,13 @@ public final class GlCapture implements AutoCloseable {
             } finally {
                 glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER,draw);
-                glBindRenderbuffer(GL_RENDERBUFFER,render);
+                if (allocating) glBindRenderbuffer(GL_RENDERBUFFER,render);
                 if (scissor) glEnable(GL_SCISSOR_TEST);
                 if (srgb) glEnable(GL_FRAMEBUFFER_SRGB);
-                glPixelStorei(GL_PACK_ROW_LENGTH,row);
-                glPixelStorei(GL_PACK_SKIP_ROWS,rows);
-                glPixelStorei(GL_PACK_SKIP_PIXELS,skip);
-                glPixelStorei(GL_PACK_ALIGNMENT,align);
+                if (row != 0) glPixelStorei(GL_PACK_ROW_LENGTH,row);
+                if (rows != 0) glPixelStorei(GL_PACK_SKIP_ROWS,rows);
+                if (skip != 0) glPixelStorei(GL_PACK_SKIP_PIXELS,skip);
+                if (align != 4) glPixelStorei(GL_PACK_ALIGNMENT,align);
             }
         } finally { glBindBuffer(GL_PIXEL_PACK_BUFFER,pack); }
     }
