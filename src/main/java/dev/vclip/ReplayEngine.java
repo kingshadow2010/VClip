@@ -222,15 +222,15 @@ public final class ReplayEngine implements AutoCloseable {
             status="Testing encoders";
             Tools tools=Tools.find(config,game);
             Settings profile=config;
-            String codec=tools.select(profile,softwareFallback,s->{
+            VideoSession session=tools.start(profile,softwareFallback,windowMode(),s->{
                 diagnostics=s;
                 if(config.verbose) LOG.info("{}",s);
             });
-            if (closed || !world || paused) return;
+            if (closed || !world || paused) {session.close();return;}
+            String codec=session.codec;
             diagnostics=codec.equals("libx264") && !config.encoderType.equals("software") ?
                 "Hardware unavailable · using libx264" : "Encoder ready · "+codec;
             Timeline clock=new Timeline();
-            VideoSession session=new VideoSession(profile,tools,codec,windowMode());
             try {
                 audioError="";
                 if(windowMode()) windowCapture=new WindowCapture(windowHandle,session,clock);

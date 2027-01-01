@@ -4,11 +4,14 @@ import dev.vclip.buffer.ReplayRing;
 import dev.vclip.capture.FrameQueue;
 import dev.vclip.config.Settings;
 import java.io.*;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** One immutable stream configuration. Render code only touches frames. */
 public final class VideoSession implements AutoCloseable {
+    static final int PRIMER_FRAMES = 3;
+    private final CountDownLatch ready;
     public final Settings cfg;
     public final String codec;
     public final Tools tools;
@@ -37,6 +40,7 @@ public final class VideoSession implements AutoCloseable {
         this.cfg = cfg;
         this.codec = codec;
         this.tools = tools;
+        ready = new CountDownLatch(Tools.primes(codec) ? 2 : 0);
         // Window capture converts before crossing either process pipe. GL reads packed BGRA.
         inputFormat = window ? (codec.equals("libx264") ? "yuv420p" : "nv12") : "bgra";
         frames = new FrameQueue(window ? cfg.width()*cfg.height()*3/2 : cfg.frameBytes());
@@ -47,6 +51,13 @@ public final class VideoSession implements AutoCloseable {
             try (InputStream in = process.getInputStream()) {
                 new AccessUnits((data, key) -> {
                     var stamp = slots.remove();
+                    if (stamp.slot() < 0) {
+                        if (!key) throw new IllegalStateException("Encoder did not produce independent startup pictures");
+                        if (stamp.slot() == -PRIMER_FRAMES) ready.countDown();
+                        return;
+                    }
+                    if (stamp.slot() == 0 && Tools.primes(codec) && !key)
+                        throw new IllegalStateException("Missing IDR at the gameplay boundary");
                     latencyNs += System.nanoTime()-stamp.start();
                     ring.append(data, key, stamp.slot());
                     Take target=take;
@@ -56,6 +67,22 @@ public final class VideoSession implements AutoCloseable {
             } catch (Exception | OutOfMemoryError e) { if (!closing) failure.compareAndSet(null,e); }
         });
         writer = Thread.ofPlatform().daemon().name("VClip frames").start(this::feed);
+        try {
+            long start = System.nanoTime();
+            while (!ready.await(50,TimeUnit.MILLISECONDS)) {
+                String problem = error();
+                if (problem != null) throw new IOException(problem);
+                if (System.nanoTime()-start > TimeUnit.SECONDS.toNanos(10))
+                    throw new IOException("No keyframe during " + codec + " startup");
+            }
+        } catch (InterruptedException e) {
+            close();
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("Encoder startup cancelled");
+        } catch (IOException e) {
+            close();
+            throw e;
+        }
     }
 
     public static long slot(long nanos, long origin, int fps) {
@@ -65,6 +92,18 @@ public final class VideoSession implements AutoCloseable {
     private void feed() {
         long nextSlot=0, firstSlot=0;
         try (OutputStream pipe = process.getOutputStream()) {
+            // Warm the actual pipe and device before ReplayEngine starts the clock
+            // or opens any audio source. Negative slots never enter a recording.
+            if (Tools.primes(codec)) {
+                var blank = frames.acquire();
+                try {
+                    for (int i=-PRIMER_FRAMES; i<0 && !closing; i++) {
+                        slots.add(new Submission(i,0));
+                        send(pipe,blank);
+                    }
+                } finally { frames.release(blank); }
+                ready.countDown();
+            }
             while (!closing) {
                 var frame = frames.poll();
                 if (frame == null) continue;
@@ -86,6 +125,7 @@ public final class VideoSession implements AutoCloseable {
                 try {
                     slots.add(new Submission(target, System.nanoTime()));
                     send(pipe, frame);
+                    submitted++;
                 } finally { frames.release(frame); }
                 nextSlot = target+1;
             }
@@ -102,7 +142,6 @@ public final class VideoSession implements AutoCloseable {
                 watchdog.begin(System.nanoTime());
             }
             pipe.flush();
-            submitted++;
         } finally {
             watchdog.finish();
         }

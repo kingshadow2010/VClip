@@ -148,6 +148,58 @@ class ReplayTest {
         assertThrows(java.io.IOException.class,()->Storage.delete(root,b));
     }
 
+    @Test void warmupDoesNotEnterReplayOrShiftItsClock() throws Exception {
+        String exe=System.getenv("VCLIP_TEST_FFMPEG");
+        Assumptions.assumeTrue(exe!=null);
+        var cfg=new Settings();
+        cfg.ffmpeg=exe;
+        cfg.fps=60;
+        var tools=Tools.find(cfg,root);
+        var codecs=new java.util.LinkedHashSet<>(java.util.List.of("libx264",tools.select(cfg,false,System.out::println)));
+        for(String codec:codecs){
+            if(!codec.equals("libx264")&&!codec.equals("h264_qsv"))continue;
+            try(var video=new VideoSession(cfg,tools,codec)){
+                assertEquals(0,video.ring.count());
+                assertEquals(0,video.submitted());
+                assertEquals(0,video.held());
+                assertEquals(0,video.latencyNs());
+                assertEquals(0,video.origin());
+                long start=System.nanoTime();
+                for(int i=0;i<6;i++){
+                    var frame=video.frames.acquire();
+                    assertNotNull(frame);
+                    java.util.Arrays.fill(frame.pixels,(byte)(i==0?255:20));
+                    video.frames.submit(frame,start+Math.round(i*1e9/cfg.fps));
+                    while(video.submitted()<=i){
+                        assertNull(video.error());
+                        assertTrue(System.nanoTime()-start<10_000_000_000L);
+                        Thread.sleep(1);
+                    }
+                }
+                while(video.ring.count()<2){
+                    assertNull(video.error());
+                    assertTrue(System.nanoTime()-start<10_000_000_000L);
+                    Thread.sleep(1);
+                }
+                var snapshot=video.snapshot();
+                assertEquals(start,snapshot.startNs());
+                assertEquals(0,video.frames.dropped.sum());
+                assertEquals(6,video.submitted());
+                assertTrue(snapshot.pictures()<=6);
+                var first=snapshot.units().getFirst();
+                assertTrue(first.key());
+                assertEquals(0,first.index());
+                Path h264=root.resolve(codec+".h264"),raw=root.resolve(codec+".yuv");
+                Files.write(h264,first.bytes());
+                Processes.run(java.util.List.of(exe,"-v","error","-i",h264.toString(),"-frames:v","1",
+                        "-pix_fmt","yuv420p","-f","rawvideo",raw.toString()),10);
+                try(var pixels=Files.newInputStream(raw)){
+                    assertTrue(pixels.read()>210,"First visible frame must be the white gameplay input");
+                }
+            }
+        }
+    }
+
     @Test void video() throws Exception {
         String ff=System.getenv("VCLIP_TEST_FFMPEG");
         Assumptions.assumeTrue(ff!=null,"Set VCLIP_TEST_FFMPEG to run real codecs");

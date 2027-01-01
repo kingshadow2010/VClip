@@ -47,19 +47,47 @@ public record Tools(String ffmpeg, String ffprobe) {
             case "h264_amf" -> Collections.addAll(cmd,"-usage","ultralowlatency","-quality","speed");
             default -> throw new IllegalArgumentException("Unknown encoder");
         }
+        if (!probe && primes(encoder)) {
+            // The first real picture must start a fresh GOP with its own headers.
+            if (encoder.equals("h264_qsv")) Collections.addAll(cmd,"-forced_idr","1");
+            Collections.addAll(cmd,"-force_key_frames","expr:lte(n,"+VideoSession.PRIMER_FRAMES+")");
+        }
         Collections.addAll(cmd,"-bsf:v","h264_metadata=aud=insert","-flush_packets","1","-f",probe?"null":"h264","pipe:1");
         return cmd;
     }
 
+    static boolean primes(String encoder) {
+        return encoder.equals("h264_qsv") || encoder.equals("libx264");
+    }
+
+    private static List<String> candidates(Settings cfg, boolean cpuOnly) {
+        return cpuOnly || cfg.encoderType.equals("software") ? List.of("libx264")
+                : List.of("h264_qsv","h264_nvenc","h264_amf","libx264");
+    }
+
     public String select(Settings cfg, boolean cpuOnly, java.util.function.Consumer<String> diagnostics)
             throws IOException, InterruptedException {
-        List<String> candidates = cpuOnly || cfg.encoderType.equals("software") ? List.of("libx264")
-                : List.of("h264_qsv","h264_nvenc","h264_amf","libx264");
-        for (String encoder : candidates) {
+        for (String encoder : candidates(cfg,cpuOnly)) {
             try {
                 Processes.run(command(cfg, encoder, true, "bgra"), 10);
                 return encoder;
             } catch (IOException ex) {
+                diagnostics.accept(encoder + ": " + ex.getMessage());
+                if (encoder.equals("libx264")) throw ex;
+            }
+        }
+        throw new IOException("No usable H.264 encoder");
+    }
+
+    public VideoSession start(Settings cfg, boolean cpuOnly, boolean window, java.util.function.Consumer<String> diagnostics)
+            throws IOException, InterruptedException {
+        for (String encoder : candidates(cfg,cpuOnly)) {
+            try {
+                // Avoid allocating a full capture queue for each unavailable GPU.
+                if (!encoder.equals("libx264")) Processes.run(command(cfg, encoder, true, "bgra"), 10);
+                return new VideoSession(cfg,this,encoder,window);
+            } catch (IOException ex) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Encoder startup cancelled");
                 diagnostics.accept(encoder + ": " + ex.getMessage());
                 if (encoder.equals("libx264")) throw ex;
             }
