@@ -1,6 +1,193 @@
 # Cloud validation for VClip Studio 2.0
 
-## Decision for `studio/2.0` at [5a0c29c](https://github.com/kingshadow2010/VClip/commit/5a0c29c4323b0377ccbb8d5de872748292e2fb46)
+## Development checks at [d6e906e](https://github.com/kingshadow2010/VClip/commit/d6e906e5966e36a4315245fde5a15fc6293ebf3f)
+
+**Keep 2.0 on the development branch.** Starting the encoder ahead of capture eliminated the observed queue overflow at startup. The machine still missed presentation deadlines, especially at 60 FPS. Treat frame holds separately from drops. A zero drop counter does not establish smooth playback.
+
+### Changes under test
+
+* [f675b8a](https://github.com/kingshadow2010/VClip/commit/f675b8a) skips unnecessary OpenGL state changes during readback. The packaged trial checks pixel orientation and state restoration with different pack offsets, row length, alignment, scissor and sRGB state.
+* [4deb227](https://github.com/kingshadow2010/VClip/commit/4deb227) reuses the editor surface for export progress updates. Only the small status strip needs to change between interactions. Full draws logged during export and concurrent capture/export went from 8 and 18 at dba1501 to 3 and 2 at 3f8a257. These counts include initial or expensive draws, not all frames. Fewer slow draws did not eliminate frame spikes.
+* [3f8a257](https://github.com/kingshadow2010/VClip/commit/3f8a257) primes the actual encoder process with three frames before opening its input to gameplay. The primer borrows one raw frame, contributes no playback time or statistics and never enters the recording. The first real frame must be independently decodable. A regression test decodes that frame and checks its luminance. Before the first measured gameplay window, queue drops fell from 46 to 0 at 30 FPS and from 35 to 0 at 60 FPS compared with 5a0c29c and dba1501 respectively. Gameplay throughput in these Serial GC runs fell from 25.90 to 19.18 and 56.16 to 53.16 FPS respectively. Startup improvement alone did not increase sustained throughput.
+* [d6e906e](https://github.com/kingshadow2010/VClip/commit/d6e906e) reuses up to three decoded images per preview request. Neither the published image nor the image held by the renderer can be recycled by the decoder. Scopes invalidate by frame identity. At 640×360 BGR and 24 FPS this changes the backing pixel allocation from 15.82 MiB per second to at most 1.98 MiB per request. This calculation excludes decoder, Java2D, GPU and other buffers. Tests exercise a slow reader over 1,000 frames and a change of reader ownership.
+
+### Windows Intel trials, Minecraft 1.21.11
+
+Packaged Fabric, Java 21, i3-1115G4, four logical CPUs, about 8 GiB system RAM, Intel Quick Sync H.264, 1280×720 capture, audio off. Run `gradlew -Pmc=1.21.11 -PpackagedTrial verifyPackagedClient` with JVM properties `vclip.hiddenTrial=true`, `vclip.checkReadback=true` and `vclip.trialFps=30` or `60`. The shorter 30 FPS runs add `-PcapturePass`. Run `src/bench/verify_outputs.py` against each fresh output set before starting another trial. No personal media is included.
+
+The benchmark JVM used a 192–960 MiB heap, four processors and Serial GC at 3f8a257. For d6e906e a local Gradle init script swapped `-XX:+UseSerialGC` for `-XX:+UseG1GC` and enabled GC and safepoint logging in the trial JVM. No launcher settings changed. **These are diagnostic comparisons.** The collector, preview code and background load varied. System CPU during 30 FPS gameplay changed from 100% to 69%. The trials cannot attribute improvements to a single change or establish overhead relative to vanilla.
+
+At 3f8a257 the 30 FPS manual file held its second picture from 0.033 to 0.967 s. The game logged a 917.62 ms frame and a contemporaneous 851.61 ms full collection (CodeCache GC Threshold, 851.74 ms safepoint). The equivalent G1 stage had an 85.67 ms worst game frame. The manual file averaged 29.40 visible frames/s with no holds of 100 ms or longer. The first dashboard visit still had a 602.49 ms frame. The later dashboard visit during capture had a 117.29 ms maximum. The replay spanning the editor transition held a picture for 300 ms. The shorter F8 replay spanning window changes and screenshot collection held one for 700 ms. Do not extrapolate the manual result to all replay clips.
+
+Tables use per-stage game frame times, mean sampled process and system CPU, and maximum sampled used Java heap. Encoded FPS counts real encoded frames over the window. Held slots repeat the previous picture to preserve timing. Drops count rejected frames. Latency and queue depth come from the capture diagnostics. Dashes mean unavailable. The startup stage here is encoder startup inside the world. It does not measure a fresh world load with replay already enabled.
+
+All four Windows runs reported eight successful GL readback checks. The 3f8a257 60 FPS log ends during shutdown, so only its measured stages and checked files count as evidence. The other three completed Gradle successfully. A settings log split the d6e906e 60 FPS export timing line after `TIMES`. The next line contained the complete numeric row `export 8.49 12.31 38.95 71.11`.
+
+### Saved files and transitions
+
+FFprobe and decoded output checks on d6e906e, 720p. Visible pictures per second exclude leading decode-only frames. These are separate from encoded FPS within the shorter gameplay windows. They do not measure how much motion the source scene contains.
+
+| Target | Output | Seconds | Visible pictures | Visible/s | Held slots | Holds ≥100 ms | Longest hold ms |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 30 | Manual | 16.767 | 493 | 29.40 | 10 | 0 | 66.67 |
+| 30 | Replay | 30.000 | 863 | 28.77 | 37 | 6 | 300.00 |
+| 30 | F8 after resize | 12.733 | 306 | 24.03 | 76 | 14 | 700.00 |
+| 60 | Manual | 15.567 | 838 | 53.83 | 96 | 2 | 216.67 |
+| 60 | Replay | 30.000 | 1579 | 52.63 | 221 | 6 | 216.67 |
+| 60 | F8 after resize | 12.517 | 633 | 50.57 | 118 | 5 | 316.67 |
+| 60 | Export without recording | 30.000 | 1800 | 60.00 | 0 | 0 | 16.67 |
+| 60 | Export during recording | 30.000 | 1800 | 60.00 | 0 | 0 | 16.67 |
+
+The manual 60 FPS stage recorded a 1,165.42 ms worst game frame, with no corresponding JVM safepoint that long. The finalized file starts on a keyframe and ends at the last included frame. Its shorter maximum hold does not rule out a stall at either boundary. Both constant-rate exports decoded. A complete export clock does not restore pictures missed during capture. The edited F9 PNGs matched the expected clockwise rotation pixel for pixel. Home screenshots covered five window sizes. Visual inspection at 960×600 and 1366×768 showed populated media cards and working status readouts. At 960×600 the temporary saved-clip message covers part of the bottom row.
+
+### Hosted gameplay
+
+The [30 FPS](https://github.com/kingshadow2010/VClip/actions/runs/53298356641/job/165058287998) and [60 FPS](https://github.com/kingshadow2010/VClip/actions/runs/53298356641/job/165058288027) jobs passed packaged-world checks including manual capture, replay, editing and export. Each trial exercised F7/F8/F9 through the game bindings and reported eight GL readback checks. The matching Fabric world without VClip (`bare`) reached only 22.35 and 17.71 median FPS respectively using llvmpipe software rendering. Compare each trial only to its own baseline. Neither VM could render enough frames to meet its recording target. No hardware throughput claim follows from these jobs.
+
+### Stage measurements
+
+<details>
+<summary>3f8a257 · 60 FPS · Serial GC · shutdown log incomplete</summary>
+
+| Stage | Median / 1% low FPS | p95 / p99 / max ms | CPU game / system % | Peak sampled heap MiB | Encoded FPS | Held / drops | Latency ms / depth |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| warm | 58.68 / 2.24 | 147.49 / 281.24 / 615.55 | 59.8 / 96.8 | 444 | — | — | — |
+| idle | 71.08 / 14.66 | 27.90 / 56.20 / 95.44 | 32.2 / 56.5 | 477 | — | — | — |
+| dashboard | 72.71 / 10.56 | 34.74 / 68.00 / 147.33 | 35.7 / 75.6 | 472 | — | — | — |
+| paused | 76.84 / 6.79 | 29.06 / 57.63 / 820.11 | 24.1 / 56.4 | 478 | — | — | — |
+| preview | 69.77 / 8.68 | 50.89 / 87.25 / 181.91 | 24.9 / 86.5 | 506 | — | — | — |
+| export | 62.65 / 2.38 | 78.28 / 217.62 / 2168.80 | 16.1 / 99.6 | 523 | — | — | — |
+| starting | 78.78 / 9.11 | 31.30 / 67.39 / 239.12 | 22.9 / 100.0 | 517 | — | — | — |
+| capture | 79.52 / 14.10 | 26.36 / 60.45 / 90.27 | 26.6 / 99.2 | 531 | 53.16 | 98 / 0 | 36.81 / 0 |
+| manual | 53.18 / 5.35 | 66.13 / 149.09 / 318.04 | 19.4 / 100.0 | 538 | 34.05 | 439 / 0 | 50.51 / 0 |
+| live-dashboard | 53.78 / 4.84 | 55.73 / 125.67 / 253.31 | 24.2 / 100.0 | 459 | 35.41 | 176 / 0 | 48.17 / 0 |
+| capture-preview | 28.06 / 1.79 | 118.96 / 209.36 / 1142.56 | 16.4 / 100.0 | 560 | 19.59 | 567 / 0 | 69.27 / 0 |
+| capture-export | 65.54 / 4.82 | 49.58 / 116.61 / 678.30 | 21.0 / 98.7 | 567 | 42.44 | 1031 / 0 | 40.78 / 0 |
+| saving | 70.28 / 19.13 | 22.91 / 49.74 / 52.32 | 33.7 / 95.2 | 436 | — | — | — |
+
+</details>
+
+<details>
+<summary>3f8a257 · 30 FPS · Serial GC · capture pass</summary>
+
+| Stage | Median / 1% low FPS | p95 / p99 / max ms | CPU game / system % | Peak sampled heap MiB | Encoded FPS | Held / drops | Latency ms / depth |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| warm | 21.37 / 1.57 | 440.53 / 604.27 / 666.85 | 38.7 / 100.0 | 441 | — | — | — |
+| idle | 38.49 / 2.04 | 110.20 / 373.21 / 565.89 | 19.1 / 100.0 | 469 | — | — | — |
+| dashboard | 24.81 / 1.72 | 215.54 / 351.86 / 676.19 | 18.2 / 100.0 | 466 | — | — | — |
+| starting | 38.15 / 3.30 | 116.86 / 211.17 / 395.35 | 16.3 / 100.0 | 477 | — | — | — |
+| capture | 47.71 / 3.27 | 88.18 / 184.90 / 455.70 | 18.3 / 100.0 | 492 | 19.18 | 148 / 0 | 68.02 / 0 |
+| manual | 59.49 / 3.25 | 56.42 / 137.32 / 917.62 | 21.2 / 98.7 | 525 | 22.82 | 125 / 0 | 61.18 / 0 |
+| live-dashboard | 66.10 / 11.74 | 34.88 / 59.06 / 113.42 | 29.1 / 97.8 | 438 | 28.24 | 13 / 0 | 47.21 / 0 |
+| capture-preview | 68.56 / 12.11 | 33.52 / 66.29 / 119.30 | 24.0 / 89.2 | 538 | 27.81 | 33 / 0 | 49.01 / 0 |
+| saving | 63.91 / 11.89 | 36.97 / 42.23 / 110.87 | 25.8 / 98.8 | 457 | — | — | — |
+
+</details>
+
+<details>
+<summary>d6e906e · 30 FPS · G1 · capture pass</summary>
+
+| Stage | Median / 1% low FPS | p95 / p99 / max ms | CPU game / system % | Peak sampled heap MiB | Encoded FPS | Held / drops | Latency ms / depth |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| warm | 63.67 / 1.64 | 121.12 / 351.63 / 923.57 | 47.0 / 85.9 | 451 | — | — | — |
+| idle | 63.88 / 18.29 | 25.82 / 45.02 / 76.42 | 21.5 / 54.6 | 458 | — | — | — |
+| dashboard | 63.34 / 3.53 | 46.66 / 166.37 / 602.49 | 33.5 / 95.2 | 490 | — | — | — |
+| starting | 64.65 / 14.91 | 24.09 / 50.45 / 114.35 | 25.7 / 77.5 | 500 | — | — | — |
+| capture | 65.11 / 11.49 | 34.75 / 56.95 / 194.77 | 19.8 / 69.0 | 505 | 28.56 | 20 / 0 | 47.42 / 0 |
+| manual | 64.59 / 16.54 | 23.08 / 49.64 / 85.67 | 17.5 / 50.1 | 493 | 29.41 | 10 / 0 | 44.78 / 0 |
+| live-dashboard | 64.87 / 15.37 | 28.51 / 45.66 / 117.29 | 23.6 / 65.1 | 531 | 28.89 | 7 / 0 | 45.40 / 0 |
+| capture-preview | 65.98 / 12.99 | 26.18 / 53.30 / 114.98 | 26.6 / 73.1 | 528 | 28.17 | 28 / 0 | 46.89 / 0 |
+| saving | 57.82 / 8.37 | 38.01 / 70.38 / 119.49 | 30.5 / 95.0 | 410 | — | — | — |
+
+</details>
+
+<details>
+<summary>d6e906e · 60 FPS · G1</summary>
+
+| Stage | Median / 1% low FPS | p95 / p99 / max ms | CPU game / system % | Peak sampled heap MiB | Encoded FPS | Held / drops | Latency ms / depth |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| warm | 62.46 / 1.82 | 79.26 / 302.42 / 975.92 | 54.9 / 93.2 | 450 | — | — | — |
+| idle | 72.89 / 5.94 | 40.07 / 84.00 / 453.41 | 28.8 / 92.3 | 473 | — | — | — |
+| dashboard | 117.97 / 15.24 | 14.67 / 37.63 / 170.67 | 32.0 / 66.8 | 500 | — | — | — |
+| paused | 118.92 / 28.07 | 10.91 / 26.59 / 46.43 | 24.6 / 37.8 | 472 | — | — | — |
+| preview | 118.63 / 26.93 | 11.11 / 32.61 / 54.85 | 25.5 / 42.2 | 508 | — | — | — |
+| export | 117.73 / 21.77 | 12.31 / 38.95 / 71.11 | 27.5 / 82.3 | 514 | — | — | — |
+| starting | 115.51 / 22.10 | 17.31 / 35.42 / 85.53 | 34.2 / 74.2 | 513 | — | — | — |
+| capture | 117.10 / 17.53 | 14.23 / 34.84 / 150.68 | 29.7 / 65.3 | 505 | 56.64 | 48 / 0 | 28.46 / 0 |
+| manual | 90.89 / 5.93 | 22.47 / 47.91 / 1165.42 | 22.7 / 71.1 | 509 | 50.07 | 97 / 0 | 31.74 / 0 |
+| live-dashboard | 67.12 / 4.99 | 62.05 / 105.30 / 284.99 | 27.4 / 100.0 | 542 | 35.52 | 176 / 0 | 43.02 / 0 |
+| capture-preview | 72.09 / 6.68 | 39.10 / 80.39 / 464.67 | 23.3 / 99.2 | 542 | 43.46 | 229 / 0 | 36.93 / 0 |
+| capture-export | 73.38 / 10.24 | 25.81 / 60.58 / 237.10 | 25.3 / 99.5 | 562 | 52.15 | 257 / 0 | 35.01 / 0 |
+| saving | 67.31 / 16.51 | 24.71 / 43.30 / 73.21 | 21.8 / 100.0 | 472 | — | — | — |
+
+</details>
+
+<details>
+<summary>d6e906e · hosted Linux · 30 FPS</summary>
+
+| Stage | Median / 1% low FPS | p95 / p99 / max ms | CPU game / system % | Peak sampled heap MiB | Encoded FPS | Held / drops | Latency ms / depth |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| warm | 20.02 / 4.15 | 73.41 / 118.15 / 507.60 | 75.1 / 74.9 | 510 | — | — | — |
+| bare | 22.35 / 17.86 | 50.93 / 52.54 / 63.75 | 73.6 / 73.2 | 511 | — | — | — |
+| idle | 21.18 / 15.64 | 52.98 / 59.65 / 66.59 | 73.4 / 73.0 | 478 | — | — | — |
+| dashboard | 20.26 / 10.55 | 61.68 / 70.22 / 113.91 | 75.2 / 75.4 | 479 | — | — | — |
+| paused | 20.42 / 15.68 | 55.74 / 59.32 / 70.71 | 75.3 / 75.4 | 477 | — | — | — |
+| preview | 19.99 / 15.67 | 56.28 / 61.06 / 65.97 | 74.3 / 75.7 | 483 | — | — | — |
+| export | 16.70 / 13.02 | 68.25 / 73.93 / 78.61 | 60.1 / 82.9 | 483 | — | — | — |
+| starting | 20.29 / 16.94 | 53.78 / 57.40 / 59.92 | 70.9 / 76.0 | 483 | — | — | — |
+| capture | 20.14 / 16.08 | 53.83 / 60.48 / 62.77 | 71.4 / 74.8 | 478 | 19.95 | 140 / 0 | 57.79 / 0 |
+| manual | 20.28 / 6.07 | 53.12 / 57.02 / 475.44 | 70.7 / 74.1 | 501 | 19.77 | 174 / 0 | 58.07 / 0 |
+| live-dashboard | 18.91 / 14.01 | 63.83 / 67.02 / 75.08 | 71.3 / 76.5 | 463 | 18.38 | 82 / 0 | 62.12 / 0 |
+| capture-preview | 18.51 / 14.95 | 58.32 / 64.53 / 68.63 | 72.0 / 76.7 | 547 | 18.21 | 164 / 0 | 63.06 / 0 |
+| capture-export | 15.44 / 12.38 | 72.88 / 77.84 / 81.88 | 58.3 / 84.9 | 563 | 15.12 | 203 / 0 | 75.28 / 0 |
+| saving | 19.64 / 14.47 | 62.54 / 64.38 / 69.09 | 65.9 / 80.6 | 384 | — | — | — |
+
+</details>
+
+<details>
+<summary>d6e906e · hosted Linux · 60 FPS</summary>
+
+| Stage | Median / 1% low FPS | p95 / p99 / max ms | CPU game / system % | Peak sampled heap MiB | Encoded FPS | Held / drops | Latency ms / depth |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| warm | 16.72 / 2.97 | 111.05 / 166.30 / 606.25 | 77.7 / 78.3 | 473 | — | — | — |
+| bare | 17.71 / 13.91 | 65.50 / 68.21 / 75.60 | 74.0 / 74.6 | 448 | — | — | — |
+| idle | 17.67 / 12.62 | 67.08 / 74.93 / 82.87 | 73.4 / 73.8 | 482 | — | — | — |
+| dashboard | 16.90 / 9.13 | 78.01 / 95.83 / 129.77 | 74.8 / 76.3 | 487 | — | — | — |
+| paused | 17.19 / 13.20 | 68.00 / 71.93 / 81.13 | 73.8 / 74.7 | 489 | — | — | — |
+| preview | 16.53 / 11.50 | 71.55 / 77.65 / 93.99 | 73.4 / 76.0 | 491 | — | — | — |
+| export | 13.03 / 9.83 | 91.03 / 98.79 / 104.61 | 59.8 / 84.1 | 499 | — | — | — |
+| starting | 16.19 / 13.06 | 71.65 / 76.01 / 76.77 | 70.2 / 77.1 | 494 | — | — | — |
+| capture | 16.36 / 13.30 | 68.03 / 70.49 / 81.02 | 71.2 / 74.9 | 485 | 16.28 | 614 / 0 | 71.76 / 0 |
+| manual | 16.32 / 12.30 | 69.20 / 76.80 / 82.48 | 70.9 / 75.0 | 507 | 16.00 | 747 / 0 | 72.79 / 0 |
+| live-dashboard | 15.66 / 9.33 | 84.04 / 93.95 / 114.51 | 71.0 / 77.4 | 514 | 14.91 | 318 / 0 | 77.70 / 0 |
+| capture-preview | 15.25 / 4.55 | 76.09 / 81.82 / 495.71 | 71.6 / 77.5 | 472 | 14.41 | 638 / 0 | 80.15 / 0 |
+| capture-export | 12.12 / 8.56 | 98.98 / 111.39 / 123.99 | 58.9 / 85.8 | 548 | 11.82 | 1108 / 0 | 97.08 / 0 |
+| saving | 15.41 / 11.70 | 76.80 / 81.86 / 85.51 | 69.3 / 79.2 | 537 | — | — | — |
+
+</details>
+
+### Windows reference without VClip
+
+The Windows Fabric development client completed `gradlew -Pmc=1.21.11 -Pbench -Pbare runClient` without VClip. It used the same isolated world, view distance 4, simulation distance 5, 120 FPS cap, yaw 45°, pitch 10° and a 960 MiB maximum heap with G1. System CPU averaged 99.8% during the measured window. Long frames also occurred without the recorder. The launch environment and background load differed from the packaged runs, so subtracting these numbers would give a misleading estimate of VClip overhead.
+
+| Stage | Median / 1% low FPS | p95 / p99 / max ms | CPU game / system % | Peak sampled heap MiB | Encoded FPS | Held / drops | Latency ms / depth |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| bare | 89.75 / 4.01 | 58.79 / 106.20 / 707.01 | 24.1 / 99.8 | 504 | — | — | — |
+
+### Build and compatibility
+
+* [Strict build matrix](https://github.com/kingshadow2010/VClip/actions/runs/53298356637) passed all 16 target jobs. Each of 1.21, 1.21.1 through 1.21.11 and 26.1 through 26.4 reported 130 JUnit cases, 125 passed and five skipped (two Windows capture and three workspace fixtures). All 16 logs contained JAR metadata validation and `VCLIP_STARTUP_OK`. This checks packaged Fabric startup. Gameplay trials were limited to 1.21.11. Publishing jobs were skipped.
+* Windows `gradlew.bat --dependency-verification strict --max-workers=2 -Pmc=1.21.11 clean build` passed with the same counts. `node --test "ci/*.test.mjs"` passed 16/16 and `python -B -m unittest discover -s src/bench -p test_verify_outputs.py` passed 8/8. The local 1.21.11 development JAR passed `node ci/check-jar.mjs 1.21.11 2.0.0-dev.1 <jar> --development` with Git's unzip on PATH. SHA-256 before and after the clean build was `43c3c6ad919a6800cbc89bffcf84d89eef23e34aa0ded6a75f3d494c67f3afd3`. This digest applies only to this local binary.
+* [Hosted Windows capture](https://github.com/kingshadow2010/VClip/actions/runs/53298356641/job/165058287637) still failed. Eight diagnostics passed, but both actual capture tests reported D3D11 device unavailable. No supported graphics device was demonstrated in that session.
+* The five skipped cases passed separately on Windows. With `VCLIP_STUDIO_SAMPLES=run/bench`, `test --tests dev.vclip.gui.WorkspaceTest` passed all three cases using media from the isolated game. They covered Home collections, editing and export, and image rotation with the original retained.
+* With `VCLIP_TEST_WINDOW=1`, `test --tests dev.vclip.WindowCaptureTest.captureAndFinalize` captured at least 360 pictures from the animated test window. FFprobe's decoded frame count matched the trimmed replay. This does not certify sustained 120 FPS.
+* With separate user authorization and `VCLIP_TEST_DISPLAY=1` for just that process, `test --tests dev.vclip.WindowCaptureTest.displayToReplay` passed. The primary monitor supplied at least 30 encoded pictures and a nonempty in-memory replay at 480p. No monitor footage was saved or uploaded. This verifies the two capture paths on this Windows PC, not on the hosted runner. It does not exercise driver loss, display hot plug or extended desktop recording.
+
+### Release status
+
+The remaining performance work is to isolate the intermittent long frame times under repeatable load and verify sustained 30 and 60 FPS on a dedicated graphics host. A short hidden-client run is not a long-session, GPU utilization, physical microphone, A/V synchronization, or cross-vendor test. Check device loss and recovery on compatible Windows hardware. Recheck publisher signatures, native licenses, release hashes and distribution approvals before proposing a candidate. No merge, tag, upload or changes to the existing releases were made.
+
+## Previous decision for `studio/2.0` at [5a0c29c](https://github.com/kingshadow2010/VClip/commit/5a0c29c4323b0377ccbb8d5de872748292e2fb46)
 
 **Development build only.** All 16 targets passed the strict build and packaged startup checks. The Windows graphics job failed. We also measured missed video frames and large stalls under load. Keep the release on hold. No changes to main, release tags, platform projects or existing releases.
 

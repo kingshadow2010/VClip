@@ -154,7 +154,8 @@ Timeline pictures identify source footage. When the file has audio, the strip al
 ## Troubleshooting
 
 * **No replay or editor preview.** Check the FFmpeg and ffprobe pair, retry detection in Settings and inspect the status text. For a filter error, select a full build explicitly. If automatic encoding fails, test Software.
-* **Stuttering video.** Lower resolution or FPS and compare held slots and actual encoded frames. Raising bitrate cannot restore missing frames. See the [measured results](Studio-verification.md).
+* **Stuttering video.** Check **Recording health** on Home. Compare recent FPS to the target and watch how **Dropped / held** changes during the same scene. Drops count pictures lost in the capture queue. Held slots extend the previous picture when a new one misses its deadline. A game or Java pause can cause a visible freeze even with zero drops. Increasing bitrate cannot recover those pictures.
+* **Find the bottleneck.** Compare a short recording during normal play with one during preview or export. If only the second stutters, pause playback or export after playing. For persistent drops, check the active encoder, then try a lower capture resolution or target FPS. The [recording trials](Cloud-validation.md) include both game frame times and saved video timing.
 * **No sound.** Confirm the source MP4 contains audio, check the recording mode and input count, then check segment volume, mute, solo and preview sound. Device permission and monitoring tests are still pending.
 * **Missing media.** Restore the original file and modification time, point Storage to the correct folder and refresh. Studio checks the path, file size and timestamp. If the source changed, start a new edit from the replacement.
 * **Failed export.** Check free space and write access, close other heavy encoding jobs, and try a shorter 720p software export. Keep originals and the project until the result plays correctly.

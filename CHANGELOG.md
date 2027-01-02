@@ -2,6 +2,11 @@
 
 ## 2.0.0-dev.1 · in development
 
+* Warm up the live Intel Quick Sync and x264 encoders before starting the replay clock. Warm-up pictures stay out of the clip.
+* Reduce OpenGL state changes during game capture. Preserve custom pixel pack settings used by other render hooks.
+* Reuse preview pixels safely and refresh the editor’s progress strip during export without repainting the entire timeline.
+* Document the [latest gameplay trials](docs/Cloud-validation.md), including missed frame deadlines under load.
+
 * Keep the original presentation slot through OpenGL readback. Short render hitches are less likely to collapse two frames into one slot.
 * Reduce allocations during replay saves and reuse the open file across pictures in the same manual recording segment.
 * Wait for new Windows capture data before dropping a queued frame under pressure.
