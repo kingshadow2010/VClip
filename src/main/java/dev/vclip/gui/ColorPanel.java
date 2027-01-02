@@ -32,7 +32,7 @@ final class ColorPanel {
     ColorPanel(Studio ui,VideoSession session,BiConsumer<Part,Param> animate){
         this.ui=ui;this.session=session;sliders=new InspectorSliders(ui,session,animate);
     }
-    void scope(BufferedImage frame,int width,int bottom){scopes.draw(ui,frame,width,bottom);}
+    void scope(dev.vclip.edit.Monitor.Frame frame,int width,int bottom){scopes.draw(ui,frame,width,bottom);}
     void finishCompare(){
         if(session.beforeGrade){session.beforeGrade=false;session.preview(false);}
     }

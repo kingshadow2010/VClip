@@ -386,7 +386,7 @@ final class VideoWorkspace {
         boolean browserFits=w>=1130&&mode!=Mode.Audio&&(mode!=Mode.Composite||bottom>=339);
         if(browserFits||mode==Mode.Media||mode==Mode.Color){
             int size=Math.clamp(binWidth==0?w/5:binWidth,205,Math.min(336,w/4));
-            if(mode==Mode.Color)color.scope(shown==null?null:shown.image(),size,bottom);
+            if(mode==Mode.Color)color.scope(shown,size,bottom);
             else if(mode==Mode.Composite||mode==Mode.Effects)layers.browser(mode==Mode.Composite,size,bottom);
             else bin.draw(size,bottom,this::insert);
             handle(16+size,bottom,2);
@@ -474,7 +474,7 @@ final class VideoWorkspace {
         if(ui.modal==null)s.receive();
         loadProfile();
         int w=ui.W,h=ui.H,top=h-216;
-        var frame=s.player.frame;
+        var frame=s.player.acquireFrame();
         if(frame!=shown&&frame!=null&&!s.player.loading&&frame.time()>=s.time&&s.player.playing){
             s.time=frame.time();ruler.follow();
         }

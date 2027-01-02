@@ -94,7 +94,7 @@ public final class Dashboard extends Screen {
         program=null;uploaded=null;rgba=null;
     }
     private void blitVideo(GuiGraphics graphics,VideoWorkspace movie){
-        var frame=movie.s.player.frame;
+        var frame=movie.s.player.acquireFrame();
         if(frame==null||movie.monitorW<=0)return;
         var im=frame.image();
         int w=im.getWidth(),h=im.getHeight();

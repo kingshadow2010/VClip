@@ -11,7 +11,7 @@ final class VideoScopes {
     private final int[] counts=new int[W*H*3],row=new int[960];
     private final BufferedImage plot=new BufferedImage(W,H,BufferedImage.TYPE_INT_RGB);
     private int mode=2;
-    private BufferedImage last;
+    private dev.vclip.edit.Monitor.Frame last;
     private void point(int channel,int x,int y){
         counts[(Math.clamp(y,0,H-1)*W+Math.clamp(x,0,W-1))*3+channel]++;
     }
@@ -50,16 +50,15 @@ final class VideoScopes {
             if(mode==1||mode==3){b=g*4/5;r=g/2;}
             plot.setRGB(i%W,i/W,grid+(r<<16)+(g<<8)+b);
         }
-        last=frame;
     }
     private static int level(int hits){return Math.min(200,(int)(Math.sqrt(hits)*68));}
-    void draw(Studio ui,BufferedImage frame,int width,int bottom){
+    void draw(Studio ui,dev.vclip.edit.Monitor.Frame frame,int width,int bottom){
         ui.panel(16,100,width,bottom-100);
         ui.button(MODES.get(mode),27,111,width-22,29,false,()->
             ui.choose("Preview scope",MODES,MODES.get(mode),value->{mode=MODES.indexOf(value);last=null;}));
         ui.icon("down",width-22,118,15,SUB);
         if(frame==null){ui.center("Waiting for preview",26,169,width-20,12,SUB,false);return;}
-        if(last!=frame)sample(frame);
+        if(last!=frame){sample(frame.image());last=frame;}
         int w=Math.min(width-22,(bottom-176)*W/H),h=w*H/W;
         ui.g.drawImage(plot,16+(width-w)/2,149,w,h,null);
         ui.text(switch(mode){

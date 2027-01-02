@@ -33,6 +33,30 @@ public final class Monitor implements AutoCloseable {
     private volatile BatchStream frames;
     public volatile boolean playing,loading;
     public volatile Frame frame;
+    private Frame reading;
+
+    /** Single render consumer. Pixels remain stable until its next acquisition. */
+    public synchronized Frame acquireFrame(){
+        return reading=frame;
+    }
+
+    // A decoder can run ahead while one buffer is displayed and another awaits display.
+    private synchronized int writableSlot(BufferedImage[] buffers){
+        var published=frame;
+        for(int i=0;i<buffers.length;i++){
+            var image=buffers[i];
+            if(image==null||((reading==null||reading.image()!=image)
+                    &&(published==null||published.image()!=image)))return i;
+        }
+        throw new IllegalStateException("No writable preview buffer");
+    }
+
+    BufferedImage nextImage(BufferedImage[] buffers,int width,int height){
+        int index=writableSlot(buffers);
+        if(buffers[index]==null)
+            buffers[index]=new BufferedImage(width,height,BufferedImage.TYPE_3BYTE_BGR);
+        return buffers[index];
+    }
 
     // Access the temporary file only on the decoder worker. Original audio and exports
     // always resolve from library entries, even when the monitor uses a proxy.
@@ -135,8 +159,9 @@ public final class Monitor implements AutoCloseable {
                     listen=audio;
                     if(generation!=id)return;
                     long clock=0;
+                    var buffers=new BufferedImage[3];
                     for(int i=0;generation==id;i++){
-                        var im=new BufferedImage(pixelsWide,height,BufferedImage.TYPE_3BYTE_BGR);
+                        var im=nextImage(buffers,pixelsWide,height);
                         byte[] pixels=((DataBufferByte)im.getRaster().getDataBuffer()).getData();
                         int n=pipe.readNBytes(pixels,0,pixels.length);
                         if(n==0&&i>0)break;
